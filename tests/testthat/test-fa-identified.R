@@ -164,26 +164,6 @@ test_that(".fb_fa_agreement() refuses one fit and fits over different levels", {
 # The stored ASReml 4.2 reference fits                              #
 # ---------------------------------------------------------------- #
 
-.fa_asreml_record <- function(name) {
-  path <- system.file(
-    "validation",
-    "asreml-4.2",
-    paste0(name, ".rds"),
-    package = "flexyBayes"
-  )
-  if (!nzchar(path)) {
-    path <- testthat::test_path(
-      "..",
-      "..",
-      "inst",
-      "validation",
-      "asreml-4.2",
-      paste0(name, ".rds")
-    )
-  }
-  readRDS(path)
-}
-
 .fa_asreml_names <- c(
   "20_fa_besag_met",
   "21_fa_besag_met_30",

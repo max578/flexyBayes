@@ -222,12 +222,7 @@
 # specific SDs, draws x levels, zero for rr() and at the levels in
 # zero =. Returns draws x levels x levels, with the level names of `arr_l`.
 .fb_fa_g <- function(arr_l, mat_psi) {
-  if (!is.numeric(arr_l) || length(dim(arr_l)) != 3L) {
-    stop(
-      "The loadings must be an array of draws x levels x factors.",
-      call. = FALSE
-    )
-  }
+  .fb_fa_check_loadings(arr_l)
   s1 <- dim(arr_l)[[1L]]
   p <- dim(arr_l)[[2L]]
   if (!is.numeric(mat_psi) || !is.matrix(mat_psi) || nrow(mat_psi) != s1) {
@@ -248,7 +243,7 @@
       call. = FALSE
     )
   }
-  if (!all(is.finite(arr_l)) || !all(is.finite(mat_psi))) {
+  if (!all(is.finite(mat_psi))) {
     stop("The draws carry values that are not finite.", call. = FALSE)
   }
 
@@ -270,6 +265,118 @@
   )
   arr_g[idx_diag] <- arr_g[idx_diag] + as.vector(mat_psi^2)
   arr_g
+}
+
+
+# .fb_fa_check_loadings(): refuse loadings that are not a finite numeric
+# array of draws x levels x factors.
+.fb_fa_check_loadings <- function(arr_l) {
+  if (!is.numeric(arr_l) || length(dim(arr_l)) != 3L) {
+    stop(
+      "The loadings must be an array of draws x levels x factors.",
+      call. = FALSE
+    )
+  }
+  if (!all(is.finite(arr_l))) {
+    stop("The draws carry values that are not finite.", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+
+# .fb_fa_rotate(): loadings sampled with no constraint, aligned for
+# reporting.
+#
+# The target is the principal axes of the posterior mean of Lambda Lambda',
+# the common part of G: its leading k eigenvectors times the square roots of
+# their eigenvalues, factor 1 explaining the most, each column signed so its
+# loadings sum to a positive number. That is the rotation ASReml reports.
+# The target is invariant, so it does not depend on the orientation any
+# draw happens to sit in. Each draw is turned onto it by the orthogonal
+# matrix closest in least squares (orthogonal Procrustes: with
+# Lambda' T = U D V', R = U V'), which for k = 1 is a sign flip.
+#
+# `arr_l` is draws x levels x factors. Returned: `L`, the aligned loadings
+# in the same shape; `R`, draws x factors x factors, with L = arr_l R draw
+# by draw, so scores turn as F R; `target`, levels x factors; and `plt`,
+# .fb_fa_plt() of the draws, each column pointing the way the target's does.
+.fb_fa_rotate <- function(arr_l) {
+  .fb_fa_check_loadings(arr_l)
+  s1 <- dim(arr_l)[[1L]]
+  p <- dim(arr_l)[[2L]]
+  k <- dim(arr_l)[[3L]]
+  levs <- dimnames(arr_l)[[2L]]
+  nm_f <- paste0("fa", seq_len(k))
+
+  # The target -----------------------------------------------------------
+  arr_c <- .fb_fa_g(arr_l, matrix(0, s1, p))
+  mat_c <- matrix(colMeans(matrix(arr_c, nrow = s1)), p, p)
+  eg <- eigen(mat_c, symmetric = TRUE)
+  mat_t <- eg$vectors[, seq_len(k), drop = FALSE] %*%
+    diag(sqrt(pmax(eg$values[seq_len(k)], 0)), k)
+  sgn <- ifelse(colSums(mat_t) < 0, -1, 1)
+  mat_t <- mat_t %*% diag(sgn, k)
+  dimnames(mat_t) <- list(levs, nm_f)
+
+  # Each draw turned onto the target ---------------------------------------
+  arr_rot <- arr_l
+  arr_r <- array(NA_real_, c(s1, k, k), list(NULL, nm_f, nm_f))
+  for (i1 in seq_len(s1)) {
+    mat_l <- matrix(arr_l[i1, , ], p, k)
+    mat_r <- if (k == 1L) {
+      matrix(if (sum(mat_l * mat_t) < 0) -1 else 1, 1L, 1L)
+    } else {
+      sv <- svd(crossprod(mat_l, mat_t))
+      sv$u %*% t(sv$v)
+    }
+    arr_r[i1, , ] <- mat_r
+    arr_rot[i1, , ] <- mat_l %*% mat_r
+  }
+
+  mat_ref <- .fb_fa_plt(array(mat_t, c(1L, p, k)))[1L, , , drop = TRUE]
+  list(
+    L = arr_rot,
+    R = arr_r,
+    target = mat_t,
+    plt = .fb_fa_plt(arr_rot, matrix(mat_ref, p, k))
+  )
+}
+
+
+# .fb_fa_plt(): ASReml's raw loadings, zero above the diagonal, from each
+# draw of loadings sampled with no constraint.
+#
+# With Lambda_1 the loadings of the first k levels, t(Lambda_1) = Q R and
+# Lambda Q is zero above its diagonal: its leading block is t(R), the
+# Cholesky factor of Lambda_1 Lambda_1' up to the column signs, and
+# Lambda Q Q' Lambda' = Lambda Lambda'. The form depends only on G's common
+# part, not on the draw's orientation. ASReml leaves each column's sign to
+# its optimiser. Here a column points the way the same column of `mat_ref`
+# does, levels x factors, and with no `mat_ref` its own-level loading is
+# positive.
+.fb_fa_plt <- function(arr_l, mat_ref = NULL) {
+  .fb_fa_check_loadings(arr_l)
+  s1 <- dim(arr_l)[[1L]]
+  p <- dim(arr_l)[[2L]]
+  k <- dim(arr_l)[[3L]]
+  lead <- seq_len(k)
+  zero <- upper.tri(matrix(0, p, k))
+  arr_out <- arr_l
+  for (i1 in seq_len(s1)) {
+    mat_l <- matrix(arr_l[i1, , ], p, k)
+    # tol = 0: no column pivoting, so the levels keep their order.
+    mat_q <- qr.Q(qr(t(mat_l[lead, , drop = FALSE]), tol = 0))
+    mat_p <- mat_l %*% mat_q
+    mat_p[zero] <- 0
+    sgn <- if (is.null(mat_ref)) {
+      sign(diag(mat_p[lead, , drop = FALSE]))
+    } else {
+      sign(colSums(mat_p * mat_ref))
+    }
+    sgn[sgn == 0] <- 1
+    arr_out[i1, , ] <- mat_p %*% diag(sgn, k)
+  }
+  arr_out
 }
 
 
