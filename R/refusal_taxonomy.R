@@ -929,6 +929,18 @@
     since_version = "0.7.0"
   )
   .register_refusal(
+    reason_code = "fa_zero_invalid",
+    description = paste0(
+      "The `zero` argument of fa(f, k, zero = ) does not name levels of f ",
+      "as strings, each once, or it was given to rr(), whose specific ",
+      "variances are all zero already."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",

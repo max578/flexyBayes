@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=199
+      .refusal_registry: locked=TRUE n_keys=200
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -150,6 +150,7 @@
         fa_rank_exceeds_dim
         fa_rank_invalid
         fa_rank_missing
+        fa_zero_invalid
         factor_analytic_not_repeatable
         family_argument_not_recognised
         family_response_domain_violation

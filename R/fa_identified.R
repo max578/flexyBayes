@@ -1,12 +1,79 @@
-# Factor-analytic genotype-by-environment covariance, fa(f, k):g: the choice
-# of anchor levels, the identified covariance of a fit, and the agreement of
-# several fits on it.
+# Factor-analytic genotype-by-environment covariance, fa(f, k):g and
+# rr(f, k):g: the checks on the term's arguments, the choice of anchor
+# levels, the identified covariance of a fit, and the agreement of several
+# fits on it.
 #
 # The INLA emit fixes the loading of factor j to one at its anchor level and
 # enters factor j only at the anchor and the levels placed after it. That is
 # a reparameterisation of G = Lambda Lambda' + Psi only when the anchors'
 # loadings are not zero, so the anchors are chosen from the data, not
 # taken from factor-level order.
+
+# .fb_fa_zero_levels(): the levels written in fa(f, k, zero = ), whose
+# specific variance is fixed at zero. Strings only, each once.
+.fb_fa_zero_levels <- function(expr, fn) {
+  if (!"zero" %in% names(expr)) {
+    return(character(0))
+  }
+  written <- paste(deparse(expr), collapse = "")
+  refuse <- function(why) {
+    stop(.fb_refusal_condition(
+      reason_code = "fa_zero_invalid",
+      message = paste0("`", written, "`: ", why)
+    ))
+  }
+  if (identical(fn, "rr")) {
+    refuse(paste0(
+      "rr() has no specific variances to fix at zero. Write ",
+      "fa(f, k, zero = ...) to fix some of them."
+    ))
+  }
+  raw <- expr[["zero"]]
+  args <- if (is.call(raw) && identical(raw[[1L]], as.name("c"))) {
+    as.list(raw)[-1L]
+  } else {
+    list(raw)
+  }
+  is_string <- function(a) is.character(a) && length(a) == 1L && !is.na(a)
+  vals <- if (length(args) > 0L && all(vapply(args, is_string, TRUE))) {
+    unlist(args)
+  } else {
+    NULL
+  }
+  if (is.null(vals) || anyDuplicated(vals) > 0L) {
+    refuse(paste0(
+      "`zero` names levels of the first argument as strings, each once, ",
+      "for example zero = c(\"E1\", \"E3\")."
+    ))
+  }
+  vals
+}
+
+
+# .fb_fa_check_zero(): refuse a `zero` level that is not a level of f.
+.fb_fa_check_zero <- function(term) {
+  unknown <- setdiff(term$zero %||% character(0), term$outer_levels)
+  if (length(unknown) == 0L) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "fa_zero_invalid",
+    message = paste0(
+      "fa(",
+      term$outer,
+      ", ",
+      term$k,
+      ", zero = ) names ",
+      paste0("\"", unknown, "\"", collapse = ", "),
+      ", which ",
+      if (length(unknown) > 1L) "are not levels" else "is not a level",
+      " of ",
+      term$outer,
+      "."
+    )
+  ))
+}
+
 
 # .fb_fa_levels(): the levels of f in the order the emit enters factors:
 # the k anchors first, then the other levels in factor order.

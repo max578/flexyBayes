@@ -45,8 +45,11 @@
     idh = one(),
     # at(f) or at(f, level).
     at = list(min_pos = 1L, max_pos = 2L, named = character(0)),
-    # fa(f, k): both required, and k is validated as a literal count below.
-    fa = list(min_pos = 2L, max_pos = 2L, named = character(0)),
+    # fa(f, k) and rr(f, k): both required, and k is validated as a literal
+    # count below. `zero` names the levels whose specific variance is zero;
+    # rr() answers to it only to refuse it with the reason.
+    fa = list(min_pos = 2L, max_pos = 2L, named = "zero"),
+    rr = list(min_pos = 2L, max_pos = 2L, named = "zero"),
     # pol(x) or pol(x, degree).
     pol = list(min_pos = 1L, max_pos = 2L, named = character(0)),
     # dsum(~ units | f): one formula body.
@@ -164,21 +167,24 @@
   }
 
   if (split$n_pos < contract$min_pos) {
-    # fa() without its rank is the one case worth naming on its own: the
-    # missing argument is a number the user has to choose, not a variable
-    # they forgot to type.
-    if (identical(fn, "fa") && split$n_pos >= 1L) {
+    # fa() or rr() without its rank is the one case worth naming on its
+    # own: the missing argument is a number the user has to choose, not a
+    # variable they forgot to type.
+    if (fn %in% c("fa", "rr") && split$n_pos >= 1L) {
       stop(.fb_refusal_condition(
         reason_code = "fa_rank_missing",
         message = sprintf(
           paste0(
-            "`%s` does not say how many factors to fit. fa() needs a rank: ",
-            "write fa(%s, 1) for a single common factor, fa(%s, 2) for two. ",
+            "`%s` does not say how many factors to fit. %s() needs a rank: ",
+            "write %s(%s, 1) for a single common factor, %s(%s, 2) for two. ",
             "The rank must be a positive whole number written in the ",
             "formula, not a variable."
           ),
           written,
+          fn,
+          fn,
           .dep(expr, 2),
+          fn,
           .dep(expr, 2)
         ),
         form = fn,
