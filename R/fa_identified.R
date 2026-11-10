@@ -75,6 +75,75 @@
 }
 
 
+# .fb_fa_spelling(): the term as it was written, fa(env, k):gen,
+# gen:rr(env, k) or fa(env, k):vm(gen, K), without `zero`.
+.fb_fa_spelling <- function(term, rr = isTRUE(term$rr)) {
+  fa <- paste0(if (rr) "rr" else "fa", "(", term$outer, ", ", term$k, ")")
+  inner <- term$inner
+  if (identical(term$inner_cov, "vm")) {
+    mat <- term$mat
+    inner <- paste0(
+      "vm(",
+      inner,
+      if (is.character(mat) && !is.na(mat)) paste0(", ", mat) else "",
+      ")"
+    )
+  }
+  if (isFALSE(term$fa_left)) {
+    paste0(inner, ":", fa)
+  } else {
+    paste0(fa, ":", inner)
+  }
+}
+
+
+# .fb_fa_check_rank(): refuse a rank k that the p levels of f cannot
+# identify.
+#
+# G has p(p + 1) / 2 distinct entries. fa(f, k) spends pk - k(k - 1) / 2 of
+# them on the loadings and one on each specific variance not fixed at zero.
+# With every specific variance free the count is Ledermann's bound,
+# (p - k)^2 >= p + k (Ledermann 1937). rr() has no specific variances and
+# is bounded by k < p only, which .enrich() checks.
+.fb_fa_check_rank <- function(term) {
+  k <- term$k
+  p <- term$n_outer
+  if (isTRUE(term$rr) || is.null(k) || is.null(p) || k >= p) {
+    return(invisible(NULL))
+  }
+  n_zero <- length(term$zero %||% character(0))
+  slack <- function(k) (p - k)^2 - (p + k) + 2L * n_zero
+  if (slack(k) >= 0L) {
+    return(invisible(NULL))
+  }
+  k_all <- seq_len(p - 1L)
+  k_max <- max(c(0L, k_all[slack(k_all) >= 0L]))
+  stop(.fb_refusal_condition(
+    reason_code = "fa_rank_not_identified",
+    message = paste0(
+      .fb_fa_spelling(term),
+      " on ",
+      p,
+      " levels of ",
+      term$outer,
+      " has more loadings and specific variances than G has distinct ",
+      "entries (the Ledermann bound, (p - k)^2 >= p + k, with one more ",
+      "entry for each specific variance fixed at zero), so the split into ",
+      "common and specific variance is not identified. ",
+      if (k_max >= 1L) {
+        paste0("With ", p, " levels fa() takes k <= ", k_max, ". ")
+      } else {
+        ""
+      },
+      .fb_fa_spelling(term, rr = TRUE),
+      " has no specific variances and needs only k < ",
+      p,
+      "."
+    )
+  ))
+}
+
+
 # .fb_fa_levels(): the levels of f in the order the emit enters factors:
 # the k anchors first, then the other levels in factor order.
 .fb_fa_levels <- function(term, levs) {

@@ -640,7 +640,8 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("socket_engine_cannot_fit" %in% entries)
   expect_true("socket_draws_not_canonical" %in% entries)
   expect_true("fa_zero_invalid" %in% entries)
-  expect_equal(length(entries), 200L)
+  expect_true("fa_rank_not_identified" %in% entries)
+  expect_equal(length(entries), 201L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -672,9 +673,10 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # two: a model a socket engine cannot fit, and draws from its hook that
   # miss a canonical name (= 199). The factor-analytic spellings add
   # fa_zero_invalid, a `zero` argument that does not name levels of f, or
-  # one given to rr() (= 200).
+  # one given to rr() (= 200), and fa_rank_not_identified, a rank the
+  # Ledermann bound refuses (= 201).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 200L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 201L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)

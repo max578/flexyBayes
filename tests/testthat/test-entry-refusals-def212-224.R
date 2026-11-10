@@ -208,7 +208,7 @@ test_that("DEF-216: the aggregated routes' refusals are flexybayes refusals with
   err <- expect_error(
     .er_quiet(flexybayes_stream(
       y ~ x,
-      random = ~ fa(trt, 2):g,
+      random = ~ fa(trt, 1):g,
       source = d,
       fit = FALSE,
       verbose = FALSE

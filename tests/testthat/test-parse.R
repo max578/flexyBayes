@@ -111,8 +111,8 @@ test_that("parse_formula reads us(env):id(geno) as a `us_gxe` term", {
 
 test_that("parse_formula reads fa(env,2):id(geno) as a `fa_gxe` term", {
   dat <- data.frame(
-    geno = factor(rep(1:5, 4)),
-    env = factor(rep(1:4, each = 5))
+    geno = factor(rep(1:5, 5)),
+    env = factor(rep(1:5, each = 5))
   )
   terms <- flexyBayes:::.parse_formula(~ fa(env, 2):id(geno), dat)
   expect_length(terms, 1)
@@ -288,12 +288,19 @@ test_that("fa(x, k) with k >= n_outer raises fa_rank_exceeds_dim", {
     expect_match(conditionMessage(err), "Use k <= 3")
   }
 
-  # The boundary just below n_outer (k = 3 with 4 levels) is accepted and
-  # enriched with the data-derived n_outer.
-  terms <- flexyBayes:::.parse_formula(~ fa(env, 3):geno, d)
+  # Below n_outer, fa() is held to the Ledermann bound (k = 1 with 4
+  # levels), and rr(), which has no specific variances, is not: the
+  # boundary k = 3 is accepted and enriched with the data-derived n_outer.
+  err <- tryCatch(
+    flexyBayes:::.parse_formula(~ fa(env, 3):geno, d),
+    error = function(e) e
+  )
+  expect_s3_class(err, "flexybayes_refusal_fa_rank_not_identified")
+  terms <- flexyBayes:::.parse_formula(~ rr(env, 3):geno, d)
   fa_term <- Find(function(tm) identical(tm$type, "fa_gxe"), terms)
   expect_false(is.null(fa_term))
   expect_identical(fa_term$k, 3L)
+  expect_true(fa_term$rr)
   expect_identical(fa_term$n_outer, 4L)
 
   # since_version metadata is correctly recorded as the new code's release.

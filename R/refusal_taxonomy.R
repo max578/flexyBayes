@@ -941,6 +941,21 @@
     since_version = "0.20.0"
   )
   .register_refusal(
+    reason_code = "fa_rank_not_identified",
+    description = paste0(
+      "A factor-analytic term fa(f, k):g whose loadings and free specific ",
+      "variances outnumber the p(p + 1) / 2 distinct entries of G for p ",
+      "levels of f. With every specific variance free this is the ",
+      "Ledermann bound (p - k)^2 >= p + k. Above it the split of G into ",
+      "common and specific parts is not identified. rr(f, k):g, which has ",
+      "no specific variances, is bounded by k < p only."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",

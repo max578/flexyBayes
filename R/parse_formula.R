@@ -1206,6 +1206,7 @@
           ))
         }
         .fb_fa_check_zero(term)
+        .fb_fa_check_rank(term)
       }
       if (term$inner %in% names(data)) {
         f <- factor(data[[term$inner]])

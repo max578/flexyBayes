@@ -132,6 +132,75 @@ test_that("rr() takes the grammar contract fa() takes", {
   )
 })
 
+# --- the Ledermann bound ------------------------------------------------- #
+
+test_that("a rank the levels cannot identify is refused by name", {
+  d4 <- .pf_data(n_env = 4L)
+  err <- .pf_condition(~ fa(env, 2):gen, d4)
+  expect_s3_class(err, "flexybayes_refusal_fa_rank_not_identified")
+  msg <- conditionMessage(err)
+  expect_match(msg, "fa(env, 2):gen on 4 levels of env", fixed = TRUE)
+  expect_match(msg, "fa() takes k <= 1", fixed = TRUE)
+  expect_match(msg, "rr(env, 2):gen", fixed = TRUE)
+  # The written order is kept in the message, and the bound is the same.
+  err <- .pf_condition(~ gen:fa(env, 2), d4)
+  expect_match(conditionMessage(err), "gen:fa(env, 2) on 4 levels", fixed = TRUE)
+  # rr() has no specific variances and needs only k < p.
+  expect_identical(.pf_term(~ rr(env, 3):gen, d4)$k, 3L)
+  # Two levels identify no fa() factor, so no rank is offered.
+  err <- .pf_condition(~ fa(env, 1):gen, .pf_data(n_env = 2L))
+  expect_s3_class(err, "flexybayes_refusal_fa_rank_not_identified")
+  expect_no_match(conditionMessage(err), "takes k <=", fixed = TRUE)
+  # The bound itself, at equality: (p - k)^2 = p + k is identified.
+  expect_identical(.pf_term(~ fa(env, 1):gen, .pf_data(n_env = 3L))$k, 1L)
+  expect_identical(.pf_term(~ fa(env, 3):gen, .pf_data(n_env = 6L))$k, 3L)
+})
+
+test_that("the bound is the parameter count, with fixed specific variances", {
+  # Independent of the closed form: count the free loadings, pk - k(k-1)/2,
+  # and the free specific variances, p minus the levels fixed at zero,
+  # against the p(p + 1)/2 distinct entries of G.
+  for (p in 2:7) {
+    d <- .pf_data(n_env = p, n_gen = 3L)
+    for (k in seq_len(p - 1L)) {
+      for (z in c(0L, 1L, 2L)) {
+        if (z >= p) {
+          next
+        }
+        zero <- if (z == 0L) {
+          ""
+        } else {
+          paste0(
+            ", zero = c(",
+            paste0("\"E", seq_len(z), "\"", collapse = ", "),
+            ")"
+          )
+        }
+        random <- stats::as.formula(paste0("~ fa(env, ", k, zero, "):gen"))
+        n_free <- p * k - k * (k - 1L) / 2 + (p - z)
+        identified <- n_free <= p * (p + 1L) / 2
+        out <- .pf_condition(random, d)
+        if (identified) {
+          expect_identical(
+            out[[1L]]$type,
+            "fa_gxe",
+            label = paste("p", p, "k", k, "z", z)
+          )
+        } else {
+          expect_s3_class(out, "flexybayes_refusal_fa_rank_not_identified")
+        }
+      }
+    }
+  }
+})
+
+test_that("a rank at or above the level count keeps its own refusal", {
+  err <- .pf_condition(~ fa(env, 4):gen, .pf_data(n_env = 4L))
+  expect_s3_class(err, "flexybayes_refusal_fa_rank_exceeds_dim")
+  err <- .pf_condition(~ rr(env, 4):gen, .pf_data(n_env = 4L))
+  expect_s3_class(err, "flexybayes_refusal_fa_rank_exceeds_dim")
+})
+
 # --- still refused at dispatch ------------------------------------------ #
 
 test_that("every fa spelling is refused at dispatch on both engines", {

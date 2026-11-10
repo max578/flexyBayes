@@ -44,7 +44,7 @@
   ),
   missing_column = list(fixed = y ~ nosuch, random = ~g),
   missing_random_column = list(fixed = y ~ x, random = ~nosuch),
-  fa_term = list(fixed = y ~ x, random = ~ fa(trt, 2):g),
+  fa_term = list(fixed = y ~ x, random = ~ fa(trt, 1):g),
   bad_backend = list(fixed = y ~ x, random = ~g, backend = "stan_direct"),
   bad_aggregate = list(fixed = y ~ x, random = ~g, aggregate = "foo"),
   bad_link = list(
