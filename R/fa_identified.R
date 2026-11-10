@@ -216,12 +216,60 @@
 }
 
 
-# .fb_fa_g(): G = Lambda diag(sd_factor^2) Lambda' + diag(psi^2).
-.fb_fa_g <- function(mat_l, vec_sf, vec_psi) {
-  mat_l %*%
-    diag(vec_sf^2, nrow = length(vec_sf)) %*%
-    t(mat_l) +
-    diag(vec_psi^2, nrow = length(vec_psi))
+# .fb_fa_g(): G = Lambda Lambda' + diag(psi^2) on every posterior draw.
+#
+# `arr_l` holds the loadings, draws x levels x factors, and `mat_psi` the
+# specific SDs, draws x levels, zero for rr() and at the levels in
+# zero =. Returns draws x levels x levels, with the level names of `arr_l`.
+.fb_fa_g <- function(arr_l, mat_psi) {
+  if (!is.numeric(arr_l) || length(dim(arr_l)) != 3L) {
+    stop(
+      "The loadings must be an array of draws x levels x factors.",
+      call. = FALSE
+    )
+  }
+  s1 <- dim(arr_l)[[1L]]
+  p <- dim(arr_l)[[2L]]
+  if (!is.numeric(mat_psi) || !is.matrix(mat_psi) || nrow(mat_psi) != s1) {
+    stop(
+      "The specific SDs must be a matrix with one row for each of the ",
+      s1,
+      " draws of the loadings.",
+      call. = FALSE
+    )
+  }
+  if (ncol(mat_psi) != p) {
+    stop(
+      "The loadings cover ",
+      p,
+      " levels and the specific SDs ",
+      ncol(mat_psi),
+      ".",
+      call. = FALSE
+    )
+  }
+  if (!all(is.finite(arr_l)) || !all(is.finite(mat_psi))) {
+    stop("The draws carry values that are not finite.", call. = FALSE)
+  }
+
+  # Column a + p (b - 1) of each product holds entry (a, b) of every draw,
+  # the order array() fills draws x levels x levels in.
+  at_a <- rep(seq_len(p), times = p)
+  at_b <- rep(seq_len(p), each = p)
+  vec_g <- numeric(s1 * p * p)
+  for (j1 in seq_len(dim(arr_l)[[3L]])) {
+    mat_lj <- matrix(arr_l[, , j1], nrow = s1)
+    vec_g <- vec_g + as.vector(mat_lj[, at_a] * mat_lj[, at_b])
+  }
+  levs <- dimnames(arr_l)[[2L]]
+  arr_g <- array(vec_g, c(s1, p, p), list(NULL, levs, levs))
+  idx_diag <- cbind(
+    rep(seq_len(s1), times = p),
+    rep(seq_len(p), each = s1),
+    rep(seq_len(p), each = s1)
+  )
+  arr_g[idx_diag] <- arr_g[idx_diag] + as.vector(mat_psi^2)
+  arr_g
 }
 
 
@@ -262,18 +310,15 @@
     mat
   })
 
-  arr_g <- array(NA_real_, c(nrow(dr), s1, s1))
+  # Each factor's loadings times its SD, so G is Lambda Lambda' + Psi.
+  arr_l <- array(0, c(nrow(dr), s1, k))
+  for (j1 in seq_len(k)) {
+    arr_l[, , j1] <- lst_l[[j1]] * dr[[nm_sf[[j1]]]]
+  }
+  arr_g <- .fb_fa_g(arr_l, as.matrix(dr[nm_psi]))
   arr_r <- arr_g
   for (i1 in seq_len(nrow(dr))) {
-    mat_l <- vapply(lst_l, function(m) m[i1, ], numeric(s1))
-    mat_l <- matrix(mat_l, nrow = s1)
-    mat_g <- .fb_fa_g(
-      mat_l,
-      unlist(dr[i1, nm_sf]),
-      unlist(dr[i1, nm_psi])
-    )
-    arr_g[i1, , ] <- mat_g
-    arr_r[i1, , ] <- stats::cov2cor(mat_g)
+    arr_r[i1, , ] <- stats::cov2cor(arr_g[i1, , ])
   }
 
   mat_g <- apply(arr_g, c(2L, 3L), stats::median)
@@ -389,7 +434,10 @@
     function(lev) sd_of(.fb_inla_fa_specific(term$outer, term$inner, lev)),
     numeric(1L)
   )
-  mat_g <- .fb_fa_g(mat_l, vec_sf, vec_psi)
+  mat_g <- .fb_fa_g(
+    array(mat_l %*% diag(vec_sf, k), c(1L, length(levs), k)),
+    matrix(vec_psi, 1L)
+  )[1L, , ]
   dimnames(mat_g) <- list(levs, levs)
   list(G = mat_g, cor = stats::cov2cor(mat_g))
 }
