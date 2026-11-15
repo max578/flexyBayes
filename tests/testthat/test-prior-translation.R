@@ -519,3 +519,17 @@ test_that("prior_summary() does not claim the engine default for a b() row", {
   expect_match(txt2, "the other fixed effects carry", fixed = TRUE)
   expect_false(grepl("except", txt2, fixed = TRUE))
 })
+
+test_that("a student_t() prior on b() reaches brms with the location it states", {
+  # 0.19.0 and earlier wrote student_t(df, 0, scale) whatever location was
+  # stated. Named and positional forms normalise to the same arguments.
+  cases <- list(
+    list(fb_prior(b("x") ~ student_t(df = 3, location = 1.5, scale = 2)), "student_t(3, 1.5, 2)"),
+    list(fb_prior(b("x") ~ student_t(3, -0.5, 2)), "student_t(3, -0.5, 2)"),
+    list(fb_prior(b("x") ~ student_t(df = 3, scale = 2)), "student_t(3, 0, 2)")
+  )
+  for (cs in cases) {
+    row <- flexyBayes:::.one_brms_spec(cs[[1L]]$specs[[1L]])
+    expect_identical(row$string, cs[[2L]])
+  }
+})

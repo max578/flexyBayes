@@ -244,7 +244,13 @@
         2L,
         default = 1
       ))
-      string <- sprintf("student_t(%s, 0, %s)", .fmt_num(df_v), .fmt_num(sc_v))
+      loc_v <- as.numeric(spec$args$location %||% 0)
+      string <- sprintf(
+        "student_t(%s, %s, %s)",
+        .fmt_num(df_v),
+        .fmt_num(loc_v),
+        .fmt_num(sc_v)
+      )
       return(.brms_b_row(nm, string))
     }
     .brms_unsupported(spec$family, "b()")
