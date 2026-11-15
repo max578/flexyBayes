@@ -520,10 +520,19 @@ test_that("both families fit on brms, and agree with INLA without the field", {
     random <- ~ rep + rep:depth + plot
     fb <- .ord_quiet(flexybayes(stage ~ depth, random = random, data = d,
       family = fam, backend = "brms", verbose = FALSE, mcmc_verbose = FALSE,
-      chains = 2L, n_samples = 1000L, warmup = 1000L, seed = 1L,
-      control = list(adapt_delta = 0.95)))
+      chains = 2L, n_samples = 2000L, warmup = 1000L, seed = 1L,
+      control = list(adapt_delta = 0.999)))
     fi <- .ord_quiet(flexybayes(stage ~ depth, random = random, data = d,
       family = fam, backend = "inla", verbose = FALSE))
+    # The brms fit is the reference the agreement below is read against, so
+    # a reference that did not mix fails the block. At adapt_delta 0.99 the
+    # sampler still diverged on 6 of 10 seeds.
+    dg <- .fb_brms_diagnostics(fb)
+    ev <- .fb_conv_brms_sampler_evidence(fb)
+    expect_identical(ev$n_divergent, 0L, label = fam)
+    expect_lte(dg$max_rhat, .FB_CONV_RHAT_MAX, label = fam)
+    expect_gte(dg$min_ess_bulk, .FB_CONV_ESS_MIN, label = fam)
+    expect_gte(ev$min_ess_tail, .FB_CONV_ESS_MIN, label = fam)
     expect_s3_class(fb, c("flexybayes_ordinal", "flexybayes_brms"))
     expect_identical(names(coef(fb)), c("depth80", "depth120"))
     tb <- tidy(fb)
