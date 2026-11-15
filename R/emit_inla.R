@@ -3663,12 +3663,11 @@ emit_inla <- function(
     "fit is effectively an independent-errors model and the split of that ",
     "variance between the field and the residual is not identified. The ",
     "convergence block reports a converged mode regardless, because the ",
-    "optimiser did converge. Four routes: fit the model without the field; ",
-    "complete the grid if responses are missing, by supplying the ",
+    "optimiser did converge. Three routes: fit the model without the ",
+    "field; complete the grid if responses are missing, by supplying the ",
     "field-book rows with the response set to NA or with ",
-    "fb_complete_grid(); fit the same model on the brms engine for a ",
-    "second reading; or state what is known about the field's size with ",
-    "fb_prior(). Silence via ",
+    "fb_complete_grid(); or state what is known about the field's size ",
+    "with fb_prior(). Silence via ",
     "options(flexyBayes.silence_spatial_collapse_warning = TRUE).",
     call. = FALSE
   )

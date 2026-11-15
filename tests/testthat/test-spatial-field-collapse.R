@@ -71,12 +71,38 @@ test_that("a field with no spatial signal warns at fit time", {
   expect_match(msg, "independent-errors model", fixed = TRUE)
   # Why it converged anyway.
   expect_match(msg, "converged mode regardless", fixed = TRUE)
-  # All four remedies.
+  # All three remedies.
   expect_match(msg, "fit the model without the field", fixed = TRUE)
   expect_match(msg, "fb_complete_grid()", fixed = TRUE)
-  expect_match(msg, "brms engine", fixed = TRUE)
   expect_match(msg, "fb_prior()", fixed = TRUE)
   expect_match(msg, "silence_spatial_collapse_warning", fixed = TRUE)
+  # brms refuses every random-side AR1 field, so the warning cannot offer
+  # it as a second reading.
+  expect_no_match(msg, "brms", fixed = TRUE)
+})
+
+test_that("the collapse warning offers no engine that refuses the field", {
+  # No INLA fit: the warning is driven from a stub whose reasons are
+  # non-empty, so this runs on every platform.
+  local_mocked_bindings(
+    .fb_spatial_collapse_reasons = function(object) "a stub reason",
+    .package = "flexyBayes"
+  )
+  withr::local_options(flexyBayes.silence_spatial_collapse_warning = FALSE)
+  w <- tryCatch(
+    flexyBayes:::.fb_warn_spatial_field_collapsed(list()),
+    warning = function(w) w
+  )
+  expect_s3_class(w, "warning")
+  msg <- conditionMessage(w)
+  expect_no_match(msg, "brms", fixed = TRUE)
+  expect_match(msg, "Three routes", fixed = TRUE)
+  # The engine the warning would have offered refuses the field.
+  ir <- list(random_terms = list(list(type = "ar1_spatial")))
+  expect_identical(
+    flexyBayes:::.capability_brms(ir),
+    "stan_cannot_represent_ar1_field"
+  )
 })
 
 test_that("the collapsed field is flagged in the varcomp table too", {
