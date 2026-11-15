@@ -1,3 +1,18 @@
+# flexyBayes 0.19.1
+
+* A `student_t()` prior on `b()` now reaches brms with the location it
+  states. Before, brms received the prior centred at zero whatever location
+  was given. Fits that stated no location, or a location of zero, are
+  unchanged. INLA refuses this prior by name, as before.
+* The warning for a spatial field that collapsed on INLA no longer suggests
+  refitting on brms, which refuses every AR1 field. It names the routes that
+  exist.
+* `fb_kfold()` no longer prints INLA's note about the identity link once per
+  fold.
+* The message INLA gives when it refuses a model points to the vignette
+  that lists what the package fits, `vignette("flexyBayes-03-syntax")`,
+  instead of a help page that does not exist.
+
 # flexyBayes 0.19.0
 
 * Two ordinal families: `family = "cumulative"` (proportional odds) and
