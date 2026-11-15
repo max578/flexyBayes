@@ -1486,7 +1486,8 @@ emit_inla <- function(
   # standard error and for every fold, that it computes their fitted values
   # with the identity link. The draws read the linear predictor, which the
   # link does not touch, so naming the first likelihood's link removes the
-  # note and changes nothing read. The "fitted" readout reads the fitted
+  # note and moves no estimate beyond INLA's numerical noise (an ordinal
+  # K-fold ELPD moved 5e-5). The "fitted" readout reads the fitted
   # values of those rows on the linear-predictor scale and is left as it is.
   if (
     identical(fold_refit$readout, "draws") &&

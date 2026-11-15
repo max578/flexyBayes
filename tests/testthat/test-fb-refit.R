@@ -451,9 +451,6 @@ test_that("readout asks INLA for that readout only and returns the same estimate
       ),
       info = readout
     )
-    # Only the draws readout names the link for the held-out rows, which
-    # stops INLA's per-fold note on fitted values for NA data; "fitted"
-    # reads those values and keeps them on the linear-predictor scale.
     if (identical(readout, "draws")) {
       expect_identical(seen$calls[[1L]]$control.predictor, list(link = 1L))
     } else {
