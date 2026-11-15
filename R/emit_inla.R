@@ -1481,6 +1481,19 @@ emit_inla <- function(
     inla_args$control.inla <- list(int.strategy = integration$strategy)
   }
   inla_args$num.threads <- .fb_inla_thread_plan(inla_args$num.threads)
+  # A refit read for its draws has missing responses on the held-out rows.
+  # Without a link for those rows the INLA program prints, on its own
+  # standard error and for every fold, that it computes their fitted values
+  # with the identity link. The draws read the linear predictor, which the
+  # link does not touch, so naming the first likelihood's link removes the
+  # note and changes nothing read. The "fitted" readout reads the fitted
+  # values of those rows on the linear-predictor scale and is left as it is.
+  if (
+    identical(fold_refit$readout, "draws") &&
+      is.null(inla_args$control.predictor)
+  ) {
+    inla_args$control.predictor <- list(link = 1L)
+  }
   # The offset reaches INLA through inla()'s `offset` argument, evaluated
   # here from the model description, not as `offset()` in the formula.
   # INLA 26.8.7 honours the two identically (fixed effects, stored linear

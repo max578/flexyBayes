@@ -437,6 +437,7 @@ test_that("readout asks INLA for that readout only and returns the same estimate
     seen$calls[[1L]]$control.compute,
     list(config = TRUE, return.marginals = TRUE, dic = TRUE, waic = TRUE)
   )
+  expect_null(seen$calls[[1L]]$control.predictor)
   for (readout in c("varcomp", "fitted", "draws")) {
     seen$calls <- list()
     lean <- fb_refit(fit, data = fd, na_action = "augment", readout = readout)
@@ -450,6 +451,14 @@ test_that("readout asks INLA for that readout only and returns the same estimate
       ),
       info = readout
     )
+    # Only the draws readout names the link for the held-out rows, which
+    # stops INLA's per-fold note on fitted values for NA data; "fitted"
+    # reads those values and keeps them on the linear-predictor scale.
+    if (identical(readout, "draws")) {
+      expect_identical(seen$calls[[1L]]$control.predictor, list(link = 1L))
+    } else {
+      expect_null(seen$calls[[1L]]$control.predictor, info = readout)
+    }
     expect_null(lean$inla$marginals.fixed)
     expect_lt(fbrf_rel(fbrf_medians(lean), fbrf_medians(full)), FBRF_TOL)
   }
