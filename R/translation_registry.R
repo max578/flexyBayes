@@ -101,6 +101,10 @@
   "Correlated random slope, on INLA" = "refused",
   "Uncorrelated random slope" =
     "one-to-one: the intercept and slope standard deviations each take a field",
+  "Ordinal response, cumulative" =
+    "one-to-one: a Dirichlet(1) prior on the thresholds on both engines",
+  "Ordinal response, continuation ratio" =
+    "engine default: the thresholds keep each engine's intercept prior",
   "Temporal AR1 on the random side" =
     "engine default: the field's precision and correlation keep INLA's priors",
   "Separable residual AR1 x AR1" =
@@ -394,6 +398,42 @@
       condition = "",
       oracle = "lme4 REML at this anchor",
       anchor = "test-random-slopes-uncor.R"
+    ),
+    list(
+      structure = "Ordinal response, cumulative",
+      spelling = "`family = \"cumulative\"`",
+      vintage = "lme4 / brms",
+      engine = "inla, brms",
+      class = "covariance-family",
+      condition = paste(
+        "The thresholds are INLA's pom parameterisation, read back through",
+        "the engine's declared transforms. A random-side AR1 field fits on",
+        "INLA only; brms refuses it by name."
+      ),
+      oracle = paste(
+        "MASS::polr and a written-out maximum likelihood fit at this anchor",
+        "(fixed effects only); brms's density functions for the category",
+        "probabilities; Monte Carlo for the random-effect quadrature; no",
+        "ASReml comparison"
+      ),
+      anchor = "test-ordinal.R"
+    ),
+    list(
+      structure = "Ordinal response, continuation ratio",
+      spelling = "`family = \"cratio\"`",
+      vintage = "lme4 / brms",
+      engine = "inla, brms",
+      class = "covariance-family",
+      condition = paste(
+        "INLA fits the expansion to one binary row per boundary reached. A",
+        "random-side AR1 field fits on INLA only; brms refuses it by name."
+      ),
+      oracle = paste(
+        "A written-out maximum likelihood fit at this anchor (fixed effects",
+        "only); brms's density functions for the category probabilities;",
+        "Monte Carlo for the random-effect quadrature; no ASReml comparison"
+      ),
+      anchor = "test-ordinal.R"
     ),
     list(
       structure = "Temporal AR1 on the random side",
