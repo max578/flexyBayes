@@ -558,7 +558,14 @@ test_that("print.lgm_refusal() emits the structured refusal template", {
   # brms is named only when flexyBayes fits the model there, and a
   # mixture term it does not.
   expect_false(any(grepl("backend = \"brms\"", text, fixed = TRUE)))
-  expect_true(any(grepl("?lgm_gate", text, fixed = TRUE)))
+  expect_true(any(grepl(
+    "vignette(\"flexyBayes-03-syntax\")",
+    text,
+    fixed = TRUE
+  )))
+  # No Rd provides ?lgm_gate, and the override is internal.
+  expect_false(any(grepl("?lgm_gate", text, fixed = TRUE)))
+  expect_false(any(grepl("override", text, fixed = TRUE)))
   # The citation stays in the latent-class rule's own reason only.
   expect_false(any(grepl("on the roadmap", text, fixed = TRUE)))
   expect_lte(length(text), 8L)
@@ -619,7 +626,11 @@ test_that("an explicit inla request refused by the gate raises a typed condition
     fixed = TRUE
   )
   expect_match(conditionMessage(err), "backend = \"brms\"", fixed = TRUE)
-  expect_match(conditionMessage(err), "?lgm_gate", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "vignette(\"flexyBayes-03-syntax\")",
+    fixed = TRUE
+  )
 
   # The check-list object itself rides on the condition, so a caller can
   # read the rules instead of parsing the printed text.

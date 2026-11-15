@@ -192,8 +192,9 @@ is_lgm_refusal <- function(x) inherits(x, "lgm_refusal")
 #' incantation. The R Journal review of 0.10.0 read one of these and said
 #' so. A refusal is read by someone who wanted a fit, so it now carries the
 #' reasons and one route onward, `rule_id` and `diagnostic` stay on the
-#' object for anything that wants to branch on them, and `?lgm_gate`
-#' documents the override.
+#' object for anything that wants to branch on them, and the footer names
+#' the syntax vignette, which lists what the package fits and the
+#' alternative to each refused spelling.
 #'
 #' @param x   An `lgm_refusal` object, as returned by the feasibility
 #'   gate when a model falls outside the latent Gaussian class.
@@ -213,12 +214,18 @@ print.lgm_refusal <- function(x, ...) {
   }
   # Point at brms only when flexyBayes fits the model there. The footer used
   # to say so unconditionally, including for models the brms route refuses.
+  # It used to name ?lgm_gate, a topic no Rd provides, and an override
+  # that is internal.
   footer <- if (isFALSE(x$brms_fits)) {
-    "See ?lgm_gate"
+    "See"
   } else {
-    "Fit it with backend = \"brms\", or see ?lgm_gate"
+    "Fit it with backend = \"brms\", or see"
   }
-  cat(footer, " for the rule ids and the override.\n", sep = "")
+  cat(
+    footer,
+    " vignette(\"flexyBayes-03-syntax\") for what flexyBayes fits.\n",
+    sep = ""
+  )
   invisible(x)
 }
 
