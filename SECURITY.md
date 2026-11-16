@@ -8,8 +8,8 @@ are not patched.
 
 | Version | Supported |
 |---------|-----------|
-| 0.18.x  | yes |
-| 0.10.x to 0.17.x | best effort |
+| 0.19.x  | yes |
+| 0.10.x to 0.18.x | best effort |
 | 0.3.x to 0.9.x | best effort (never released publicly) |
 | < 0.3   | no |
 

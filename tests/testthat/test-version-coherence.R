@@ -158,6 +158,22 @@ test_that("no superseded version is described as the current one", {
   }
 })
 
+test_that("SECURITY.md's table supports exactly the current minor line", {
+  # A table row carries no currency marker, so the prose check above
+  # cannot see it.
+  root <- .vc_root()
+  skip_if(is.na(root), "not running from the source tree")
+  path <- file.path(root, "SECURITY.md")
+  skip_if_not(file.exists(path), "SECURITY.md is not in this tree")
+
+  minor <- sub("^([0-9]+\\.[0-9]+)\\..*$", "\\1.x", .vc_release_line())
+  lines <- readLines(path, warn = FALSE)
+  yes_rows <- grep("^\\|[^|]*\\|[[:space:]]*yes[[:space:]]*\\|", lines,
+                   value = TRUE, ignore.case = TRUE)
+  versions <- trimws(sub("^\\|([^|]*)\\|.*$", "\\1", yes_rows))
+  expect_identical(versions, minor)
+})
+
 test_that(".zenodo.json's version field equals the released version", {
   # Zenodo mints a DOI for a deposited artefact, so its version field names
   # the release, not the open development line above it.
