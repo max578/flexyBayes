@@ -281,5 +281,9 @@ test_that("fb_log_posterior() abstains typed on a live brms fit", {
   err <- tryCatch(fb_log_posterior(fit), condition = function(e) e)
   expect_s3_class(err, "fb_c4_unavailable")
   expect_match(conditionMessage(err), "brms backend")
-  expect_false(grepl("honest", conditionMessage(err), fixed = TRUE))
+  expect_match(
+    conditionMessage(err),
+    "plausible-but-wrong log-density",
+    fixed = TRUE
+  )
 })
