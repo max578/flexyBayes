@@ -1686,7 +1686,7 @@ writeLines(
     )
     # The artefact ships, so it records WHICH build was under test and
     # never WHO ran it: the home directory collapses to `~` and the login
-    # name to a placeholder, and the library path is not written at all
+    # name to `<user>`, and the library path is not written at all
     # (a scratch install path is outside the home directory, so the `~`
     # substitution alone would not have caught the name inside it).
     out <- sub(path.expand("~"), "~", out, fixed = TRUE)

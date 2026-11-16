@@ -110,7 +110,7 @@ jobs:
           }
           cat("running", length(files), "anchor files\n")
           # Sequential by design: testthat's parallel runner stalls on
-          # INLA / brms fits (reference_testthat_parallel_stall).
+          # INLA / brms fits.
           res <- testthat::test_dir(
             "tests/testthat",
             filter = paste0("^(", paste(sub("^test-", "", sub("\\.R$", "", files)),
