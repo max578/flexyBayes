@@ -18,7 +18,8 @@
 # TRUE when the toolchain works, FALSE when it does not. Runs only after a
 # fit has already failed, so its cost never falls on a working install.
 .fb_cxx_toolchain_works <- function() {
-  dir <- file.path(tempdir(), paste0("fb_cxx_", as.integer(runif(1L, 1, 1e8))))
+  # tempfile() names the directory without drawing from the user's RNG.
+  dir <- tempfile("fb_cxx_")
   if (!dir.create(dir, showWarnings = FALSE, recursive = TRUE)) {
     return(NA)
   }

@@ -23,6 +23,20 @@ test_that("the probe compiles a three-line program where a toolchain exists", {
   expect_true(isTRUE(ok), info = paste(attr(ok, "output"), collapse = "\n"))
 })
 
+test_that("the probe leaves the user's random-number stream where it was", {
+  # A seeded analysis must give the same numbers after a failed fit.
+  skip_on_cran()
+  skip_if_not_installed("pkgbuild")
+  skip_if_not(
+    isTRUE(pkgbuild::has_build_tools(debug = FALSE)),
+    "no C++ build tools on this machine"
+  )
+  set.seed(1L)
+  before <- get(".Random.seed", envir = globalenv())
+  .fb_cxx_toolchain_works()
+  expect_identical(get(".Random.seed", envir = globalenv()), before)
+})
+
 test_that("a healthy toolchain is not blamed for an unrelated failure", {
   # The falsification. A model that fails for its own reasons must come
   # back with the engine's own words and NO toolchain claim, or the
