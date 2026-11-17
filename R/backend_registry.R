@@ -10,10 +10,11 @@
 # the one concept still hard-coded. This registry supplies the
 # extension point that philosophy always implied.
 #
-# Same shape as the other four registries: an environment allocated at
-# namespace load, filled by .register_backend() during .onLoad(), locked
-# immediately after by .lock_backend_registry(). parent = emptyenv() so a
-# key miss cannot fall through to the package namespace.
+# An environment allocated at namespace load and filled by
+# .register_backend() during .onLoad(). .lock_backend_registry() then locks
+# the bindings of those engines but leaves the environment open, so an engine
+# registered later joins under a new name. parent = emptyenv() so a key miss
+# cannot fall through to the package namespace.
 #
 # DISPATCH ROLE (v0.5.0).
 # The registry is the single source of truth for backend *facts*:
@@ -88,6 +89,15 @@
 #   rename_to       chr(1)  reserved for a future user-facing rename. NA
 #                           for every backend today.
 #   registered_in_adr chr(1)
+# The engine socket (0.20.0). Each hook is a function or NULL; NULL means
+# the engine still runs through its `engine` emit function:
+#   emit(fb, data, settings)          IR to an engine program or object.
+#   run(program, data, settings)      the engine call.
+#   draws(raw)                        posterior::draws_array, ASReml names.
+#   prior_readback(program, raw)      the priors the engine received.
+#   point_value(fb, pars, data)       log density for the point-value gate.
+#   route_rank      int(1)  order in which `auto` tries the engine, lowest
+#                           first; NA when `auto` never tries it.
 .register_backend <- function(
   name,
   status,
@@ -98,7 +108,13 @@
   default_in_auto,
   capability_predicate = function(fb) TRUE,
   rename_to = NA_character_,
-  registered_in_adr = "0031"
+  registered_in_adr = "0031",
+  emit = NULL,
+  run = NULL,
+  draws = NULL,
+  prior_readback = NULL,
+  point_value = NULL,
+  route_rank = NA_integer_
 ) {
   # Validate inputs before checking mutability, so a caller passing an
   # unknown status / grammar sees the actionable vocabulary error and not
@@ -146,15 +162,35 @@
     )
   }
 
-  if (environmentIsLocked(.backend_registry)) {
+  hooks <- list(
+    emit = emit,
+    run = run,
+    draws = draws,
+    prior_readback = prior_readback,
+    point_value = point_value
+  )
+  for (h in names(hooks)) {
+    if (!is.null(hooks[[h]]) && !is.function(hooks[[h]])) {
+      stop(
+        ".register_backend(): `",
+        h,
+        "` must be a function or NULL.",
+        call. = FALSE
+      )
+    }
+  }
+  if (
+    length(route_rank) != 1L ||
+      !(is.na(route_rank) || (is.numeric(route_rank) && route_rank >= 1))
+  ) {
     stop(
-      ".register_backend(): the backend registry is locked. ",
-      "Backends must be registered before .lock_backend_registry() ",
-      "fires at end of .onLoad().",
+      ".register_backend(): `route_rank` must be a positive integer or NA.",
       call. = FALSE
     )
   }
 
+  # Registration stays open after .onLoad() so an engine can join without a
+  # core edit; the lock protects the names already registered.
   if (exists(name, envir = .backend_registry, inherits = FALSE)) {
     stop(
       ".register_backend(): backend '",
@@ -177,11 +213,40 @@
       default_in_auto = default_in_auto,
       capability_predicate = capability_predicate,
       rename_to = rename_to,
-      registered_in_adr = registered_in_adr
+      registered_in_adr = registered_in_adr,
+      emit = emit,
+      run = run,
+      draws = draws,
+      prior_readback = prior_readback,
+      point_value = point_value,
+      route_rank = as.integer(route_rank)
     ),
     envir = .backend_registry
   )
 
+  invisible(NULL)
+}
+
+# .unregister_backend(): removes an engine registered after .onLoad(). The
+# engines registered at load are locked and refused.
+.unregister_backend <- function(name) {
+  if (!exists(name, envir = .backend_registry, inherits = FALSE)) {
+    stop(
+      ".unregister_backend(): backend '",
+      name,
+      "' is not registered.",
+      call. = FALSE
+    )
+  }
+  if (bindingIsLocked(name, .backend_registry)) {
+    stop(
+      ".unregister_backend(): backend '",
+      name,
+      "' is locked.",
+      call. = FALSE
+    )
+  }
+  rm(list = name, envir = .backend_registry)
   invisible(NULL)
 }
 
@@ -243,11 +308,25 @@
 
 # --- lock --------------------------------------------------------- #
 
+# Locks the bindings of every engine registered so far. The environment
+# itself stays open, so a later engine registers under a new name.
 .lock_backend_registry <- function() {
-  if (!environmentIsLocked(.backend_registry)) {
-    lockEnvironment(.backend_registry, bindings = TRUE)
+  for (nm in ls(envir = .backend_registry, all.names = TRUE)) {
+    lockBinding(nm, .backend_registry)
   }
   invisible(NULL)
+}
+
+# .auto_route_order(): the auto candidates in the order `auto` tries them,
+# by route_rank.
+.auto_route_order <- function() {
+  nms <- .auto_default_backend_names()
+  ranks <- vapply(
+    nms,
+    function(nm) .lookup_backend(nm)$route_rank,
+    integer(1L)
+  )
+  nms[order(ranks, nms, na.last = TRUE)]
 }
 
 # --- capability predicates ---------------------------------------- #
@@ -428,7 +507,8 @@
     paradigm = "laplace_approximation",
     available_pkg = "INLA",
     default_in_auto = TRUE,
-    capability_predicate = .capability_inla
+    capability_predicate = .capability_inla,
+    route_rank = 1L
   )
   .register_backend(
     name = "brms",

@@ -235,11 +235,12 @@
   rejected <- list()
   if (!is_explicit) {
     chosen <- chosen_backend
-    candidates <- c("inla")
+    candidates <- .auto_route_order()
     for (cand in setdiff(candidates, chosen)) {
       cand_reason <- switch(
         cand,
-        "inla" = .inla_rejection_reason(gate_outcome, inla_installed)
+        "inla" = .inla_rejection_reason(gate_outcome, inla_installed),
+        "not_chosen"
       )
       rejected[[length(rejected) + 1L]] <- list(
         backend = cand,

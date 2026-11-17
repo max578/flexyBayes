@@ -206,9 +206,8 @@
   # against the match.arg vocabularies and .routing_policy_table().
   .populate_backend_registry_v050()
 
-  # Lock the backend registry. Further .register_backend() calls beyond
-  # this point raise, not mutate the locked environment. Future
-  # engines (NIMBLE) register here in later releases.
+  # Lock the engines registered above. A later .register_backend() call
+  # adds a new name and cannot replace one of these.
   .lock_backend_registry()
 }
 

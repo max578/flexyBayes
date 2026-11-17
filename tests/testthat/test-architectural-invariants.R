@@ -132,11 +132,21 @@ test_that("the constructor schemas are stable (snapshot)", {
 # (c) Closed-vocabulary registry-locked invariant                   #
 # ---------------------------------------------------------------- #
 
+# The backend registry locks its entries and stays open to new engine
+# names (the engine socket); the other four lock the whole environment.
+.fb_registry_locked <- function(r, reg) {
+  if (identical(r, ".backend_registry")) {
+    keys <- ls(reg, all.names = TRUE)
+    return(length(keys) > 0L && all(vapply(keys, bindingIsLocked, logical(1L), env = reg)))
+  }
+  environmentIsLocked(reg)
+}
+
 test_that("all five registries are locked after .onLoad()", {
   for (r in .FB_REGISTRIES) {
     reg <- get(r, envir = asNamespace("flexyBayes"))
     expect_true(
-      environmentIsLocked(reg),
+      .fb_registry_locked(r, reg),
       info = paste("registry not locked:", r)
     )
   }
@@ -145,7 +155,8 @@ test_that("all five registries are locked after .onLoad()", {
 test_that("a locked registry refuses user-side binding injection", {
   for (r in .FB_REGISTRIES) {
     reg <- get(r, envir = asNamespace("flexyBayes"))
-    expect_error(assign("user_injected_key", 1L, envir = reg))
+    key <- if (identical(r, ".backend_registry")) "inla" else "user_injected_key"
+    expect_error(assign(key, 1L, envir = reg), info = r)
   }
 })
 
@@ -154,7 +165,7 @@ test_that("the registry key inventory is stable (snapshot)", {
     reg <- get(r, envir = asNamespace("flexyBayes"))
     list(
       registry = r,
-      locked = environmentIsLocked(reg),
+      locked = .fb_registry_locked(r, reg),
       n_keys = length(ls(reg, all.names = TRUE)),
       keys = sort(ls(reg, all.names = TRUE))
     )
