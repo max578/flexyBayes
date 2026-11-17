@@ -275,3 +275,53 @@ test_that("format.fb_terms() returns a one-line summary", {
   expect_match(s, "2 fixed")
   expect_match(s, "1 random")
 })
+
+# ---------------------------------------------------------------- #
+# Reserved fields: schema and responses                            #
+# ---------------------------------------------------------------- #
+
+test_that("new_fb_terms() records the schema and one response", {
+  obj <- new_fb_terms(
+    response = "yield",
+    family = "poisson",
+    link = "log",
+    offsets = "offset(log(area))",
+    source = "asreml"
+  )
+  expect_identical(obj$schema, .FB_IR_SCHEMA)
+  expect_length(obj$responses, 1L)
+  r1 <- obj$responses[[1L]]
+  expect_identical(r1$name, "yield")
+  expect_identical(r1$family, "poisson")
+  expect_identical(r1$link, "log")
+  expect_identical(r1$offsets, "offset(log(area))")
+})
+
+test_that("validate_fb_terms() refuses a response set that disagrees with the scalars", {
+  obj <- new_fb_terms(response = "y", family = gaussian(), source = "asreml")
+  bad <- obj
+  bad$responses[[1L]]$name <- "z"
+  expect_error(validate_fb_terms(bad), "`responses\\[\\[1\\]\\]\\$name`")
+  bad <- obj
+  bad$responses[[1L]]$family <- "poisson"
+  expect_error(validate_fb_terms(bad), "`responses\\[\\[1\\]\\]\\$family`")
+  bad <- obj
+  bad$responses[[1L]]$link <- "log"
+  expect_error(validate_fb_terms(bad), "`responses\\[\\[1\\]\\]\\$link`")
+})
+
+test_that("validate_fb_terms() refuses a second response and an unknown schema", {
+  obj <- new_fb_terms(response = "y", family = gaussian(), source = "asreml")
+  two <- obj
+  two$responses[[2L]] <- two$responses[[1L]]
+  expect_error(validate_fb_terms(two), "exactly one response")
+  old <- obj
+  old$schema <- 0L
+  expect_error(validate_fb_terms(old), "`schema`")
+})
+
+test_that(".fb_finish_fit() records the IR schema on the fit", {
+  fb <- new_fb_terms(response = "y", family = gaussian(), source = "asreml")
+  fit <- .fb_finish_fit(list(extras = list()), fb, NULL, "omit", NULL)
+  expect_identical(fit$extras$schema, .FB_IR_SCHEMA)
+})

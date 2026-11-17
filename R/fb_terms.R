@@ -18,6 +18,24 @@
 # Constructor                                                      #
 # ---------------------------------------------------------------- #
 
+# Version of the IR's field layout. Raised whenever a field changes type or
+# meaning, so a reader tests this number instead of the package version.
+.FB_IR_SCHEMA <- 1L
+
+# The response set. Holds exactly one response until multi-response models
+# are admitted; element 1 repeats the scalar `response`, `family`, `link` and
+# `offsets`, which stay the fields every reader uses. The weights of response 1
+# stay in `addition_terms`, so `weights` is NULL here.
+.fb_response_set <- function(response, family, link, offsets) {
+  list(list(
+    name = response,
+    family = family,
+    link = link,
+    weights = NULL,
+    offsets = offsets
+  ))
+}
+
 # Build an fb_terms object from validated fields.
 #
 # All inputs are expected to be pre-shaped by the caller
@@ -83,7 +101,9 @@ new_fb_terms <- function(
     priors = priors,
     data_summary = data_summary,
     capabilities = capabilities,
-    source = source
+    source = source,
+    schema = .FB_IR_SCHEMA,
+    responses = .fb_response_set(response, family, link, offsets)
   )
   class(obj) <- c("fb_terms", "list")
   # Reserved-scheme guard for every vm()/ped() term (see
@@ -199,6 +219,37 @@ validate_fb_terms <- function(x) {
 
   if (!x$source %in% c("asreml", "brms")) {
     stop('`source` must be "asreml" or "brms".', call. = FALSE)
+  }
+
+  if (!identical(x$schema, .FB_IR_SCHEMA)) {
+    stop(
+      "`schema` must be ",
+      .FB_IR_SCHEMA,
+      ", the IR layout of this flexyBayes version.",
+      call. = FALSE
+    )
+  }
+
+  if (!is.list(x$responses) || length(x$responses) != 1L) {
+    stop(
+      "`responses` must hold exactly one response; multi-response ",
+      "models are not admitted.",
+      call. = FALSE
+    )
+  }
+  r1 <- x$responses[[1L]]
+  for (field in c("name", "family", "link", "offsets")) {
+    scalar <- if (identical(field, "name")) x$response else x[[field]]
+    if (!identical(r1[[field]], scalar)) {
+      stop(
+        "`responses[[1]]$",
+        field,
+        "` must equal the IR's `",
+        if (identical(field, "name")) "response" else field,
+        "`.",
+        call. = FALSE
+      )
+    }
   }
 
   invisible(x)

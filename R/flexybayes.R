@@ -1128,6 +1128,7 @@ flexybayes <- function(
   # not recoverable from the fit otherwise, and the two are different
   # models whenever a covariance is indexed by the design.
   if (is.list(fit) && !is.null(fit$extras)) {
+    fit$extras$schema <- fb$schema
     fit$extras$na_action <- na_meta
     # The aggregated and worker-hosted routes do not record the policy
     # in their emit.
