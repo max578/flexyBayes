@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=192
+      .refusal_registry: locked=TRUE n_keys=195
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -204,6 +204,9 @@
         model_matrix_not_recoverable
         model_variable_not_in_data
         multivariate_smooth_unsupported
+        native_stan_cmdstan_below_floor
+        native_stan_cmdstan_not_found
+        native_stan_requires_cmdstanr
         nested_index_name_collision
         nested_variable_not_in_data
         newdata_offset_missing

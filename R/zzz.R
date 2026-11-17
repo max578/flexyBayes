@@ -159,6 +159,9 @@
   .populate_refusal_registry_pooled_prior()
   # Ordinal responses and exact K-fold (R/ordinal.R).
   .populate_refusal_registry_ordinal()
+  # The native Stan route without cmdstanr, without CmdStan, or with
+  # a CmdStan below the floor (R/stan_runner.R).
+  .populate_refusal_registry_stan_runner()
 
   # Lock the refusal-reason registry (v0.3.8 scaffold).
   # The lock makes the registry immutable to user code once the

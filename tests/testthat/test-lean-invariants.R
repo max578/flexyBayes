@@ -205,6 +205,9 @@ test_that("Imports and namespace imports stay within the listed set", {
     "mgcv",
     "Matrix",
     "parallel",
+    # A base R package, so declaring it installs nothing. The native Stan
+    # runner hashes programs and finds its cache folder with it (0.20.0).
+    "tools",
     "utils"
   )
   dcf <- read.dcf(
