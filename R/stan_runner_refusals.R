@@ -60,7 +60,7 @@
     description = paste0(
       "The model has a family, term, residual, prior, offset or response ",
       "addition term that no native Stan module lowers, or data the route ",
-      "does not carry, such as a missing response. It is refused by name, ",
+      "does not carry. It is refused by name, ",
       "never fitted as the nearest model a module does lower."
     ),
     message_template = paste0(
