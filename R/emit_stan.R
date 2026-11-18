@@ -347,12 +347,22 @@
 #' The functions block holds the family's module, then the helper modules,
 #' then the term and prior modules.
 #'
+#' With `blups = TRUE` the program is the one that draws a marginal
+#' term's effects on demand: the same data, parameters and model, the data
+#' block extended by the terms' `blup_data` lines, and a generated
+#' quantities block that declares the terms' `blup_declare` outputs and
+#' fills them by the `blup` statements, with `eta` rebuilt in a local
+#' block. Its parameters are the sampling program's, so it runs over a
+#' fit's draws with cmdstanr's `$generate_quantities()`.
+#'
 #' @param ir An `fb_terms` object.
+#' @param blups `TRUE` for the program that draws a marginal term's
+#'   effects.
 #' @return A character vector of program lines, with attributes `modules`
 #'   (the module ids used) and `stan_floor` (the highest floor among them).
 #' @noRd
 #' @keywords internal
-.fb_emit_stan <- function(ir) {
+.fb_emit_stan <- function(ir, blups = FALSE) {
   plan <- .fb_stan_lowering_plan(ir)
   all_modules <- .fb_stan_modules()
   module_ids <- unique(c(plan$family, plan$helpers, plan$terms, plan$priors))
@@ -399,6 +409,17 @@
   )
 
   transformed <- collect("transformed")
+  generated <- if (isTRUE(blups)) {
+    c(
+      "generated quantities {",
+      collect("blup_declare", terms),
+      "  {",
+      paste0("  ", collect("eta")),
+      collect("blup", terms),
+      "  }",
+      "}"
+    )
+  }
   program <- c(
     "// flexyBayes native Stan program, IR schema 1",
     "functions {",
@@ -407,6 +428,7 @@
     "data {",
     "  int<lower=1> N;",
     collect("data", c(list(family, fixed), terms)),
+    if (isTRUE(blups)) collect("blup_data", terms),
     "}",
     "parameters {",
     collect("parameters"),
@@ -418,7 +440,8 @@
     collect("eta"),
     collect("priors"),
     collect("likelihood"),
-    "}"
+    "}",
+    generated
   )
   floors <- vapply(modules, `[[`, character(1), "stan_floor")
   structure(

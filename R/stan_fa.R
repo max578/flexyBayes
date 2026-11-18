@@ -382,6 +382,20 @@
   term <- .fb_stan_fa_require_filled(ir$random_terms[[i]])
   s <- function(fmt) gsub("%d", i, fmt, fixed = TRUE)
   free <- .fb_stan_fa_free(term)
+  rows_b <- s(c(
+    "  array[N] int<lower=1, upper=N> fa_idx_%d;",
+    "  array[fa_p_%d] int<lower=1> fa_start_%d;",
+    "  array[fa_p_%d] int<lower=0> fa_len_%d;",
+    "  array[fa_p_%d] int<lower=0> fa_m_%d;",
+    "  int<lower=1> fa_mmax_%d;",
+    "  matrix[N, fa_mmax_%d] fa_V_%d;",
+    "  matrix[fa_p_%d, fa_mmax_%d] fa_s_%d;",
+    "  matrix[N, fa_n_%d] fa_H_%d;",
+    "  int<lower=1> fa_nq_%d;",
+    "  matrix[fa_nq_%d, fa_n_%d] fa_Q_%d;",
+    "  array[fa_p_%d] int<lower=1> fa_qstart_%d;",
+    "  array[fa_p_%d] matrix[fa_n_%d, fa_n_%d] fa_Rres_%d;"
+  ))
   sizes <- s(c(
     "  int<lower=1> fa_p_%d;",
     "  int<lower=1> fa_k_%d;",
@@ -404,20 +418,7 @@
       "  matrix[fa_n_%d, fa_n_%d] fa_QK_%d;",
       "  vector[fa_n_%d] fa_dK_%d;"
     )),
-    B = s(c(
-      "  array[N] int<lower=1, upper=N> fa_idx_%d;",
-      "  array[fa_p_%d] int<lower=1> fa_start_%d;",
-      "  array[fa_p_%d] int<lower=0> fa_len_%d;",
-      "  array[fa_p_%d] int<lower=0> fa_m_%d;",
-      "  int<lower=1> fa_mmax_%d;",
-      "  matrix[N, fa_mmax_%d] fa_V_%d;",
-      "  matrix[fa_p_%d, fa_mmax_%d] fa_s_%d;",
-      "  matrix[N, fa_n_%d] fa_H_%d;",
-      "  int<lower=1> fa_nq_%d;",
-      "  matrix[fa_nq_%d, fa_n_%d] fa_Q_%d;",
-      "  array[fa_p_%d] int<lower=1> fa_qstart_%d;",
-      "  array[fa_p_%d] matrix[fa_n_%d, fa_n_%d] fa_Rres_%d;"
-    ))
+    B = rows_b
   )
   shared <- "y | eta, rep_vector(sigma, N), Lambda_%d, psi_full_%d"
   likelihood <- switch(
@@ -440,8 +441,41 @@
       "rep_vector(1, N), fa_H_%d, fa_Q_%d, fa_qstart_%d, fa_Rres_%d);"
     )
   )
+  # The effects given the data, for the program that draws them on demand.
+  # K2 reads them through the form-B data, whichever form the fit used.
+  blup_args <- switch(
+    term$fa_form,
+    K1 = paste0(
+      "fa_marg_cond_%s(y, eta, rep_vector(sigma, N), Lambda_%d, ",
+      "psi_full_%d, fa_env_%d, fa_idx_%d, fa_start_%d, fa_len_%d, ",
+      "rep_vector(1, N), rep_vector(0, N));"
+    ),
+    paste0(
+      "fa_k2m_cond_%s(y, eta, rep_vector(sigma, N), Lambda_%d, ",
+      "psi_full_%d, fa_idx_%d, fa_start_%d, fa_len_%d, fa_m_%d, fa_V_%d, ",
+      "fa_s_%d, rep_vector(1, N), fa_H_%d, fa_Q_%d, fa_qstart_%d, ",
+      "fa_Rres_%d, fa_LK_%d);"
+    )
+  )
+  blup_call <- function(what) {
+    s(sub("%s", what, blup_args, fixed = TRUE))
+  }
   list(
     data = c(sizes, rows),
+    blup_data = switch(
+      term$fa_form,
+      K1 = character(0),
+      A = c(rows_b, s("  matrix[fa_n_%d, fa_n_%d] fa_LK_%d;")),
+      B = s("  matrix[fa_n_%d, fa_n_%d] fa_LK_%d;")
+    ),
+    blup_declare = s(c(
+      "  matrix[fa_n_%d, fa_k_%d + fa_p_%d] fa_mean_%d;",
+      "  matrix[fa_n_%d, fa_k_%d + fa_p_%d] fa_draw_%d;"
+    )),
+    blup = c(
+      paste0(s("    fa_mean_%d = "), blup_call("mean")),
+      paste0(s("    fa_draw_%d = "), blup_call("rng"))
+    ),
     parameters = s(c(
       "  vector[fa_p_%d * fa_k_%d] lambda_%d;",
       "  vector<lower=0>[fa_nfree_%d] psi_%d;"
@@ -506,25 +540,69 @@
       ek <- eigen(term$fa_K, symmetric = TRUE)
       list(fa_gen = gen, fa_env = env, fa_QK = ek$vectors, fa_dK = ek$values)
     },
-    B = {
-      b <- .fb_fa_k2_basis(gen, env, rep(1, length(gen)), t(chol(term$fa_K)), p)
-      list(
-        fa_idx = b$idx,
-        fa_start = b$start,
-        fa_len = b$len,
-        fa_m = b$m,
-        fa_mmax = b$mmax,
-        fa_V = b$V,
-        fa_s = b$s,
-        fa_H = b$H,
-        fa_nq = b$nq,
-        fa_Q = b$Q,
-        fa_qstart = b$qstart,
-        fa_Rres = b$Rres
-      )
-    }
+    B = .fb_stan_fa_basis_data(term, gen, env)
   )
   out <- c(out, rows)
+  stats::setNames(out, paste0(names(out), "_", i))
+}
+
+
+#' The form-B data of a K2 term, unsuffixed
+#'
+#' @param term An `fa_gxe` term with its relationship matrix filled.
+#' @param gen,env The genotype and environment number of each row.
+#' @return A named list, the names of the program's form-B data without
+#'   the `_i` suffix.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_basis_data <- function(term, gen, env) {
+  b <- .fb_fa_k2_basis(
+    gen,
+    env,
+    rep(1, length(gen)),
+    t(chol(term$fa_K)),
+    length(term$outer_levels)
+  )
+  list(
+    fa_idx = b$idx,
+    fa_start = b$start,
+    fa_len = b$len,
+    fa_m = b$m,
+    fa_mmax = b$mmax,
+    fa_V = b$V,
+    fa_s = b$s,
+    fa_H = b$H,
+    fa_nq = b$nq,
+    fa_Q = b$Q,
+    fa_qstart = b$qstart,
+    fa_Rres = b$Rres
+  )
+}
+
+
+#' The further data of fa term i in the program that draws its effects
+#'
+#' K1 needs none. K2 reads its effects through the form-B data and the
+#' Cholesky factor of K, so a form-A fit adds the form-B data and both forms
+#' add `fa_LK_i`.
+#'
+#' @param ir An `fb_terms` object, its fa terms filled.
+#' @param i The term's position among the random terms.
+#' @param data The analysis data.
+#' @return A named list, the names suffixed `_i`.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_blup_data <- function(ir, i, data) {
+  term <- .fb_stan_fa_require_filled(ir$random_terms[[i]])
+  if (identical(term$fa_form, "K1")) {
+    return(list())
+  }
+  out <- list(fa_LK = t(chol(term$fa_K)))
+  if (identical(term$fa_form, "A")) {
+    gen <- match(as.character(data[[term$inner]]), term$inner_levels)
+    env <- match(as.character(data[[term$outer]]), term$outer_levels)
+    out <- c(.fb_stan_fa_basis_data(term, gen, env), out)
+  }
   stats::setNames(out, paste0(names(out), "_", i))
 }
 
@@ -641,6 +719,7 @@
     marginal = TRUE,
     lower = .fb_stan_fa_lower,
     stan_data = .fb_stan_fa_data,
+    blup_stan_data = .fb_stan_fa_blup_data,
     prior_slots = .fb_stan_fa_prior_slots,
     reference_layout = .fb_stan_fa_reference_layout,
     reference_density = .fb_stan_fa_reference_density
@@ -749,4 +828,261 @@
     list(NULL, NULL, names(cols))
   )
   posterior::as_draws_array(arr)
+}
+
+
+# --- the effects, drawn on demand ------------------------------------------ #
+
+#' The seed the effects of an fa fit are drawn under
+#'
+#' @param object A `flexybayes_stan` fit.
+#' @return The fit's own seed, or 1.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_draw_seed <- function(object) {
+  seed <- object$extras$call_info$seed
+  ok <- is.numeric(seed) &&
+    length(seed) == 1L &&
+    is.finite(seed) &&
+    abs(seed) <= .Machine$integer.max
+  if (ok) as.integer(seed) else 1L
+}
+
+
+#' The effects and scores of the fa term at every posterior draw
+#'
+#' The fa term's effects are integrated out of the sampling program. They
+#' are drawn here, on request, by a second program: the sampling program
+#' with a generated quantities block ([.fb_emit_stan()] with
+#' `blups = TRUE`), compiled once and cached by its text, and run over the
+#' fit's draws with cmdstanr's `$generate_quantities()`. At each draw it
+#' gives the conditional mean of the scores F and the effects U given the
+#' data, and one draw from their conditional distribution, under the fit's
+#' seed. The scores are turned with the loadings the fit reports
+#' (`loading_` rows, [.fb_fa_rotate()]): with L = Lambda R at a draw, the
+#' scores are F R, so F R (Lambda R)' = F Lambda'.
+#'
+#' The result is kept for the session, keyed by the fit's output files, so
+#' `summary()` and `coef()` on one fit run the program once.
+#'
+#' @param object A `flexybayes_stan` fit with an fa term.
+#' @return A list of draws x genotypes x levels arrays `u_mean` and
+#'   `u_draw`, and draws x genotypes x factors arrays `f_mean` and `f_draw`,
+#'   draws chain by chain.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_effects <- function(object) {
+  key <- paste(
+    c(object$stan$output_files(), .fb_stan_fa_draw_seed(object)),
+    collapse = "|"
+  )
+  hit <- .fb_stan_fa_effects_cache[[key]]
+  if (!is.null(hit)) {
+    return(hit)
+  }
+  out <- .fb_stan_fa_effects_run(object)
+  assign(key, out, envir = .fb_stan_fa_effects_cache)
+  out
+}
+
+# The session's drawn effects, by fit.
+.fb_stan_fa_effects_cache <- new.env(parent = emptyenv())
+
+#' The IR a native fa fit was emitted from
+#'
+#' The fit's `fb` slot holds the IR the engine filled
+#' ([.fb_stan_fa_fill()]); the dispatcher records the unfilled one in
+#' `extras$fb_terms`. An unfilled fa term is filled again from the fit's
+#' data and known matrices, which gives the same fields.
+#'
+#' @param object A `flexybayes_stan` fit.
+#' @return An `fb_terms` object, its fa term filled.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_fit_ir <- function(object) {
+  ir <- object$fb %||% .fb_fit_ir(object)
+  i <- .fb_stan_fa_position(ir)
+  if (!is.na(i) && is.null(ir$random_terms[[i]]$fa_form)) {
+    ir <- .fb_stan_fa_fill(
+      ir,
+      object$data,
+      object$extras$call_info$known_matrices
+    )
+  }
+  ir
+}
+
+
+#' Run the program that draws the fa term's effects
+#'
+#' @param object A `flexybayes_stan` fit with an fa term.
+#' @return As [.fb_stan_fa_effects()].
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_effects_run <- function(object) {
+  ir <- .fb_stan_fa_fit_ir(object)
+  i <- .fb_stan_fa_position(ir)
+  term <- .fb_stan_fa_require_filled(ir$random_terms[[i]])
+  n <- length(term$inner_levels)
+  p <- length(term$outer_levels)
+  k <- as.integer(term$k)
+
+  # The program and its data ----------------------------------------------
+  program <- .fb_emit_stan(ir, blups = TRUE)
+  stan_data <- c(
+    .fb_stan_data(ir, object$data, .fb_to_fixed_only_formula(ir)),
+    .fb_stan_fa_blup_data(ir, i, object$data)
+  )
+  model <- .fb_stan_compile(program, stan_floor = attr(program, "stan_floor"))
+  # cmdstanr prints a progress line per chain and has no switch for it.
+  gq <- NULL
+  utils::capture.output(
+    gq <- .fb_stan_keep_user_seed(model$generate_quantities(
+      fitted_params = object$stan,
+      data = stan_data,
+      seed = .fb_stan_fa_draw_seed(object),
+      output_dir = .fb_stan_output_dir(),
+      sig_figs = 12L,
+      parallel_chains = .fb_stan_parallel_chains(object$stan$num_chains())
+    ))
+  )
+
+  # Draws x genotypes x columns ---------------------------------------------
+  read <- function(name) {
+    cols <- sprintf(
+      "%s_%d[%d,%d]",
+      name,
+      i,
+      rep(seq_len(n), k + p),
+      rep(seq_len(k + p), each = n)
+    )
+    dm <- posterior::as_draws_matrix(gq$draws(variables = paste0(name, "_", i)))
+    S <- nrow(dm)
+    array(as.numeric(unclass(dm[, cols])), c(S, n, k + p))
+  }
+  cond_mean <- read("fa_mean")
+  cond_draw <- read("fa_draw")
+
+  # Scores turned with the reported loadings --------------------------------
+  lam <- posterior::as_draws_matrix(
+    object$stan$draws(variables = sprintf("lambda_%d", i))
+  )
+  S <- nrow(lam)
+  if (dim(cond_mean)[[1L]] != S) {
+    stop(
+      "flexyBayes internal error: the drawn effects of ",
+      .fb_fa_spelling(term),
+      " do not line up with the fit's draws.",
+      call. = FALSE
+    )
+  }
+  arr_l <- array(
+    as.numeric(unclass(lam[, sprintf("lambda_%d[%d]", i, seq_len(p * k))])),
+    c(S, p, k)
+  )
+  rot <- .fb_fa_rotate(arr_l)$R
+  turn <- function(arr) {
+    out <- arr[,, seq_len(k), drop = FALSE]
+    for (i1 in seq_len(S)) {
+      out[i1, , ] <- matrix(arr[i1, , seq_len(k)], n, k) %*%
+        matrix(rot[i1, , ], k, k)
+    }
+    out
+  }
+  list(
+    u_mean = cond_mean[,, k + seq_len(p), drop = FALSE],
+    u_draw = cond_draw[,, k + seq_len(p), drop = FALSE],
+    f_mean = turn(cond_mean),
+    f_draw = turn(cond_draw)
+  )
+}
+
+
+#' ASReml's coefficient names of an fa term's effects and scores
+#'
+#' `<fa>_<level>:<g>_<genotype>`, or the other way round when the term was
+#' written `g:fa(f, k)`, with `<g>` spelled `vm(g, K)` for a relationship
+#' matrix.
+#'
+#' @param term An `fa_gxe` term.
+#' @param lev_f The level of f, or `Comp<j>`, of each row.
+#' @param lev_g The genotype of each row.
+#' @return A character vector.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_coef_names <- function(term, lev_f, lev_g) {
+  spelled <- .fb_fa_spelling(term)
+  head_fa <- paste0(
+    if (isTRUE(term$rr)) "rr" else "fa",
+    "(",
+    term$outer,
+    ", ",
+    term$k,
+    ")"
+  )
+  inner <- if (isFALSE(term$fa_left)) {
+    sub(paste0(":", head_fa), "", spelled, fixed = TRUE)
+  } else {
+    sub(paste0(head_fa, ":"), "", spelled, fixed = TRUE)
+  }
+  part_fa <- paste0(head_fa, "_", lev_f)
+  part_g <- paste0(inner, "_", lev_g)
+  if (isFALSE(term$fa_left)) {
+    paste0(part_g, ":", part_fa)
+  } else {
+    paste0(part_fa, ":", part_g)
+  }
+}
+
+
+#' The random-effect rows of the fa term
+#'
+#' Each genotype's effect in each level of f (`level` `"<level>:<g>"`,
+#' levels outer and genotypes inner), then its score on each factor
+#' (`level` `"Comp<j>:<g>"`), in the orientation of the fit's `loading_`
+#' rows. The estimate averages the conditional mean over the draws; the SD
+#' and the 95% interval come from one conditional draw per posterior draw.
+#' Row names are ASReml's coefficient names.
+#'
+#' @param object A `flexybayes_stan` fit with an fa term.
+#' @return A data frame in the columns every engine's table has.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_random <- function(object) {
+  ir <- .fb_stan_fa_fit_ir(object)
+  term <- ir$random_terms[[.fb_stan_fa_position(ir)]]
+  eff <- .fb_stan_fa_effects(object)
+  S <- dim(eff$u_mean)[[1L]]
+  n <- length(term$inner_levels)
+  p <- length(term$outer_levels)
+  k <- as.integer(term$k)
+  mat_mean <- cbind(matrix(eff$u_mean, S), matrix(eff$f_mean, S))
+  mat_draw <- cbind(matrix(eff$u_draw, S), matrix(eff$f_draw, S))
+  lev_f <- c(
+    rep(term$outer_levels, each = n),
+    paste0("Comp", rep(seq_len(k), each = n))
+  )
+  lev_g <- rep(term$inner_levels, p + k)
+  tab <- .fb_random_rows(
+    group = .fb_fa_spelling(term),
+    level = paste0(lev_f, ":", lev_g),
+    estimate = colMeans(mat_mean),
+    std_error = apply(mat_draw, 2L, stats::sd),
+    conf_low = apply(
+      mat_draw,
+      2L,
+      stats::quantile,
+      probs = 0.025,
+      names = FALSE
+    ),
+    conf_high = apply(
+      mat_draw,
+      2L,
+      stats::quantile,
+      probs = 0.975,
+      names = FALSE
+    )
+  )
+  rownames(tab) <- .fb_stan_fa_coef_names(term, lev_f, lev_g)
+  tab
 }

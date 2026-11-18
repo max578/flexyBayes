@@ -188,7 +188,8 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
       ". The effects of that term are integrated out of the likelihood, ",
       "so the linear predictor leaves them out, and a value read from it ",
       "row by row would describe a different model. summary(fit) gives the ",
-      "term's genotype covariance."
+      "term's genotype covariance, and coef(fit, what = \"random\") its ",
+      "effects given the data."
     ),
     method = what
   ))
@@ -217,6 +218,9 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
 
 #' The random-effect table of a native Stan fit
 #'
+#' An fa term's block is drawn on demand ([.fb_stan_fa_random()]) and named
+#' as the term was written.
+#'
 #' @param object A `flexybayes_stan` fit, or a fit from a socket engine.
 #' @param draws The fit's canonical draws.
 #' @return A named list of data frames, one per grouping factor, in the
@@ -228,9 +232,11 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
   if (length(ir$random_terms) == 0L) {
     return(list())
   }
-  .fb_stan_fa_refuse_method(object, "The random-effect table")
   dm <- posterior::as_draws_matrix(draws)
   out <- lapply(ir$random_terms, function(term) {
+    if (identical(term$type, "fa_gxe")) {
+      return(.fb_stan_fa_random(object))
+    }
     cols <- sprintf("r_%s[%s]", term$var, term$var_levels)
     x <- unclass(dm[, cols, drop = FALSE])
     .fb_random_rows(
@@ -242,6 +248,12 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
       conf_high = apply(x, 2L, stats::quantile, probs = 0.975, names = FALSE)
     )
   })
-  names(out) <- vapply(ir$random_terms, `[[`, character(1), "var")
+  names(out) <- vapply(
+    ir$random_terms,
+    function(term) {
+      if (identical(term$type, "fa_gxe")) .fb_fa_spelling(term) else term$var
+    },
+    character(1)
+  )
   out
 }

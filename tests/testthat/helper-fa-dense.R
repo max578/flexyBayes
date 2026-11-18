@@ -62,7 +62,9 @@
 
 # Conditional means of (vec(F), vec(U)) given y by the full Gaussian formula,
 # n x (k + p) (scores, then effects), and the joint conditional covariance of
-# genotype g's (f_g, u_g) for the genotypes asked for.
+# genotype g's (f_g, u_g) for the genotypes asked for. K is the genotypes'
+# relationship matrix: Cov(vec(F)) = I_k (x) K and Cov(vec(U)) = G (x) K
+# (the identity for K1).
 .fad_cond <- function(
   y,
   mu,
@@ -74,18 +76,19 @@
   n,
   wt,
   kv,
-  cov_for = integer(0)
+  cov_for = integer(0),
+  K = diag(n)
 ) {
   p <- nrow(Lambda)
   k <- ncol(Lambda)
   G <- .fad_G(Lambda, psi)
   Z <- .fad_Z(gen, env, n, p)
   V <- Z %*%
-    kronecker(G, diag(n)) %*%
+    kronecker(G, K) %*%
     t(Z) +
     diag(sigma^2 / wt + kv, length(gen))
-  C_fy <- kronecker(t(Lambda), diag(n)) %*% t(Z)
-  C_uy <- kronecker(G, diag(n)) %*% t(Z)
+  C_fy <- kronecker(t(Lambda), K) %*% t(Z)
+  C_uy <- kronecker(G, K) %*% t(Z)
   a <- solve(V, y - mu)
   mean <- cbind(matrix(C_fy %*% a, n, k), matrix(C_uy %*% a, n, p))
   cov <- list()
@@ -93,7 +96,7 @@
     jf <- (seq_len(k) - 1L) * n + g
     ju <- (seq_len(p) - 1L) * n + g
     Cx_y <- rbind(C_fy[jf, , drop = FALSE], C_uy[ju, , drop = FALSE])
-    prior <- rbind(cbind(diag(k), t(Lambda)), cbind(Lambda, G))
+    prior <- K[g, g] * rbind(cbind(diag(k), t(Lambda)), cbind(Lambda, G))
     cov[[as.character(g)]] <- prior - Cx_y %*% solve(V, t(Cx_y))
   }
   list(mean = mean, cov = cov)
