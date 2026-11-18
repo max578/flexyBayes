@@ -1,8 +1,9 @@
 # Native Stan runner refusals: registry population for R/stan_runner.R.
 #
-# The three codes are thrown by .fb_stan_toolchain() and triggered in
+# Three codes are thrown by .fb_stan_toolchain() and triggered in
 # tests/testthat/test-stan-runner.R with cmdstanr's absence, CmdStan's
-# absence and an older CmdStan simulated.
+# absence and an older CmdStan simulated. native_stan_not_lowered is thrown
+# by the emitter (R/emit_stan.R) and triggered in test-emit-stan.R.
 
 .populate_refusal_registry_stan_runner <- function() {
   .register_refusal(
@@ -47,6 +48,21 @@
       "to CmdStan %s."
     ),
     registered_in_adr = "0.20.0 native Stan runner",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+
+  .register_refusal(
+    reason_code = "native_stan_not_lowered",
+    description = paste0(
+      "The model has a family, term, residual, prior, offset or response ",
+      "addition term that no native Stan module lowers. It is refused by ",
+      "name, never fitted as the nearest model a module does lower."
+    ),
+    message_template = paste0(
+      "%s: the native Stan route has no module for %s."
+    ),
+    registered_in_adr = "0.20.0 native Stan emitter",
     plan_field = NA_character_,
     since_version = "0.20.0"
   )

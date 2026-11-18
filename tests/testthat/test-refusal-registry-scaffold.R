@@ -635,7 +635,8 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("native_stan_requires_cmdstanr" %in% entries)
   expect_true("native_stan_cmdstan_not_found" %in% entries)
   expect_true("native_stan_cmdstan_below_floor" %in% entries)
-  expect_equal(length(entries), 195L)
+  expect_true("native_stan_not_lowered" %in% entries)
+  expect_equal(length(entries), 196L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -661,9 +662,10 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # response or call the cumulative and continuation-ratio routes do not
   # take, and fb_kfold(), with four for its folds and data (= 192).
   # 0.20.0 adds the native Stan runner's three: cmdstanr not installed,
-  # no CmdStan found, and a CmdStan below the floor (= 195).
+  # no CmdStan found, and a CmdStan below the floor (= 195), and the
+  # emitter's one, a part of the model no module lowers (= 196).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 195L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 196L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)
