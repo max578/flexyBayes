@@ -646,3 +646,107 @@
     reference_density = .fb_stan_fa_reference_density
   )
 }
+
+
+# --- the fit surface ---------------------------------------------------- #
+
+#' The position of the fa term among the random terms
+#'
+#' @param ir An `fb_terms` object.
+#' @return An integer, or `NA` when the model has no fa term.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_position <- function(ir) {
+  hit <- which(vapply(
+    ir$random_terms,
+    function(t) identical(t$type, "fa_gxe"),
+    logical(1)
+  ))
+  if (length(hit) == 0L) NA_integer_ else hit[[1L]]
+}
+
+
+#' The derived draws of the fa term, under canonical names
+#'
+#' The loadings and specific SDs are sampled with no constraint, so a
+#' sampled loading has no meaning across draws. Each draw is read through
+#' what it identifies: G = Lambda Lambda' + diag(psi^2), its correlations,
+#' the specific SDs, and the loadings turned onto the principal axes of the
+#' posterior mean of Lambda Lambda' ([.fb_fa_rotate()]). Names, with `g`
+#' the inner factor and `<f><a>` the outer factor's name and level:
+#'
+#'   var_<g>__<f><a>              G at level a
+#'   cov_<g>__<f><a>__<f><b>      G between levels a and b, a before b
+#'   cor_<g>__<f><a>__<f><b>      the correlation between them
+#'   specific_<g>__<f><a>         the specific SD (none for rr() or a
+#'                                level of `zero =`)
+#'   loading_<g>__fa<j>_<f><a>    the aligned loading of factor j
+#'
+#' @param ir An `fb_terms` object, its fa term filled.
+#' @param raw The program's draws, a `draws_array`.
+#' @return A `draws_array` with the chains of `raw`, or `NULL` when the
+#'   model has no fa term.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_derived_draws <- function(ir, raw) {
+  i <- .fb_stan_fa_position(ir)
+  if (is.na(i)) {
+    return(NULL)
+  }
+  term <- ir$random_terms[[i]]
+  p <- length(term$outer_levels)
+  k <- as.integer(term$k)
+  free <- .fb_stan_fa_free(term)
+  n_iter <- posterior::niterations(raw)
+  n_chain <- posterior::nchains(raw)
+  S <- n_iter * n_chain
+  dm <- posterior::as_draws_matrix(raw)
+
+  lam_cols <- sprintf("lambda_%d[%d]", i, seq_len(p * k))
+  arr_l <- array(
+    as.numeric(unclass(dm[, lam_cols])),
+    c(S, p, k),
+    list(NULL, term$outer_levels, paste0("fa", seq_len(k)))
+  )
+  mat_psi <- matrix(0, S, p)
+  if (length(free) > 0L) {
+    psi_cols <- sprintf("psi_%d[%d]", i, seq_along(free))
+    mat_psi[, free] <- as.numeric(unclass(dm[, psi_cols]))
+  }
+  arr_g <- .fb_fa_g(arr_l, mat_psi)
+  rot <- .fb_fa_rotate(arr_l)$L
+
+  lev <- paste0(term$outer, term$outer_levels)
+  stem <- paste0(term$inner, "__")
+  cols <- list()
+  for (a in seq_len(p)) {
+    cols[[paste0("var_", stem, lev[[a]])]] <- arr_g[, a, a]
+  }
+  upper <- which(upper.tri(diag(p)), arr.ind = TRUE)
+  upper <- upper[order(upper[, 2L], upper[, 1L]), , drop = FALSE]
+  for (i1 in seq_len(nrow(upper))) {
+    a <- upper[i1, 1L]
+    b <- upper[i1, 2L]
+    pair <- paste0(stem, lev[[a]], "__", lev[[b]])
+    cols[[paste0("cov_", pair)]] <- arr_g[, a, b]
+    cols[[paste0("cor_", pair)]] <- arr_g[, a, b] /
+      sqrt(arr_g[, a, a] * arr_g[, b, b])
+  }
+  for (a in free) {
+    cols[[paste0("specific_", stem, lev[[a]])]] <- mat_psi[, a]
+  }
+  for (j in seq_len(k)) {
+    for (a in seq_len(p)) {
+      cols[[paste0("loading_", stem, "fa", j, "_", lev[[a]])]] <- rot[, a, j]
+    }
+  }
+
+  # Rows of the draws matrix run chain by chain, so they fill the array's
+  # iterations first.
+  arr <- array(
+    unlist(cols, use.names = FALSE),
+    c(n_iter, n_chain, length(cols)),
+    list(NULL, NULL, names(cols))
+  )
+  posterior::as_draws_array(arr)
+}

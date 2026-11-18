@@ -982,6 +982,19 @@
     since_version = "0.20.0"
   )
   .register_refusal(
+    reason_code = "fa_method_not_available",
+    description = paste0(
+      "A method that reads a fit row by row, refused on a fit with a ",
+      "factor-analytic term, whose effects are integrated out of the ",
+      "likelihood and are not in the linear predictor the method reads. ",
+      "The condition's `method` names the method."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",

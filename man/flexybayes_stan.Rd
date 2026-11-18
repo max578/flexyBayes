@@ -10,6 +10,8 @@
 \alias{as_draws_df.flexybayes_stan}
 \alias{as_draws_matrix.flexybayes_stan}
 \alias{predict.flexybayes_stan}
+\alias{fitted.flexybayes_stan}
+\alias{residuals.flexybayes_stan}
 \alias{fb_log_posterior.flexybayes_stan}
 \title{Methods for a fit on the native Stan route}
 \usage{
@@ -28,6 +30,10 @@
 \method{as_draws_matrix}{flexybayes_stan}(x, n_draws = 1000L, ...)
 
 \method{predict}{flexybayes_stan}(object, ...)
+
+\method{fitted}{flexybayes_stan}(object, ...)
+
+\method{residuals}{flexybayes_stan}(object, ...)
 
 \method{fb_log_posterior}{flexybayes_stan}(fit, ...)
 }

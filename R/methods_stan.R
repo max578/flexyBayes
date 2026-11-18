@@ -7,6 +7,8 @@
 # own slots or refuses: confint(), prior_summary(), canonical_names(),
 # fb_as_draws_simple() and the posterior draws generics. predict() and
 # fb_log_posterior() refuse by name until the native route has them.
+# fitted() and residuals() are the parent's on a fit with no fa term and
+# refuse on one that has it.
 
 #' Methods for a fit on the native Stan route
 #'
@@ -137,6 +139,20 @@ predict.flexybayes_stan <- function(object, ...) {
 
 #' @rdname flexybayes_stan
 #' @export
+fitted.flexybayes_stan <- function(object, ...) {
+  .fb_stan_fa_refuse_method(object, "fitted()")
+  NextMethod()
+}
+
+#' @rdname flexybayes_stan
+#' @export
+residuals.flexybayes_stan <- function(object, ...) {
+  .fb_stan_fa_refuse_method(object, "residuals()")
+  NextMethod()
+}
+
+#' @rdname flexybayes_stan
+#' @export
 fb_log_posterior.flexybayes_stan <- function(fit, ...) {
   .fb_c4_abstain(
     backend = "the native Stan backend",
@@ -146,6 +162,36 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
       "is not in this version."
     )
   )
+}
+
+
+#' Refuse a row-by-row method on a fit with an fa term
+#'
+#' @param object A `flexybayes_stan` fit.
+#' @param what The call, as the user wrote it.
+#' @return `NULL`, invisibly, on a fit with no fa term; otherwise does not
+#'   return.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_refuse_method <- function(object, what) {
+  ir <- .fb_fit_ir(object)
+  i <- .fb_stan_fa_position(ir)
+  if (is.na(i)) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "fa_method_not_available",
+    message = paste0(
+      what,
+      " is not available on a fit with ",
+      .fb_fa_spelling(ir$random_terms[[i]]),
+      ". The effects of that term are integrated out of the likelihood, ",
+      "so the linear predictor leaves them out, and a value read from it ",
+      "row by row would describe a different model. summary(fit) gives the ",
+      "term's genotype covariance."
+    ),
+    method = what
+  ))
 }
 
 
@@ -182,6 +228,7 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
   if (length(ir$random_terms) == 0L) {
     return(list())
   }
+  .fb_stan_fa_refuse_method(object, "The random-effect table")
   dm <- posterior::as_draws_matrix(draws)
   out <- lapply(ir$random_terms, function(term) {
     cols <- sprintf("r_%s[%s]", term$var, term$var_levels)

@@ -208,6 +208,20 @@
 
   # An fb_prior(): one half-normal per variance slot -------------------------
   keys <- vapply(prior$specs, .fb_manifest_spec_key, character(1))
+  # The package default names an fa term's inner factor, the key its
+  # specific variances take on INLA. Here the fa module states that term's
+  # priors itself, so the default entry is dropped unless a plain term has
+  # the same key. A prior the user states there is refused below.
+  if (!is.null(attr(prior, "fb_prior_default_scale"))) {
+    fa_inner <- vapply(
+      ir$random_terms[which(own)],
+      function(t) t$inner %||% NA_character_,
+      character(1)
+    )
+    keep <- !keys %in% setdiff(fa_inner, slots$target_key[-1L])
+    prior$specs <- prior$specs[keep]
+    keys <- keys[keep]
+  }
   for (spec in prior$specs) {
     type <- spec$target$type %||% ""
     key <- .fb_manifest_spec_key(spec)
@@ -425,7 +439,8 @@
 #'
 #' The random effects are named "r_<group>[<level>]", one per level of the
 #' grouping factor in its recorded order. The standardised effects `z_<i>`
-#' have no canonical name.
+#' have no canonical name, nor do an fa term's sampled loadings and specific
+#' SDs, which are read through [.fb_stan_fa_derived_draws()].
 #'
 #' @param ir An `fb_terms` object.
 #' @param fixed_names The fixed-effect column names, in program order.
@@ -440,6 +455,9 @@
   )
   for (i in seq_along(ir$random_terms)) {
     term <- ir$random_terms[[i]]
+    if (identical(term$type, "fa_gxe")) {
+      next
+    }
     levels <- term$var_levels
     map <- c(
       map,
@@ -474,15 +492,21 @@ register_canonical_mapper("stan", .mapper_stan)
 #' The draws of a native Stan fit under canonical names
 #'
 #' @param fit A `flexybayes_stan` fit.
-#' @return A `posterior::draws_array`, chains kept.
+#' @return A `posterior::draws_array`, chains kept, with an fa term's
+#'   derived draws after the mapped ones.
 #' @noRd
 #' @keywords internal
 .fb_stan_canonical_draws <- function(fit) {
-  map <- .mapper_stan(fit, .fb_fit_ir(fit))$map
-  draws <- fit$stan$draws(format = "draws_array")
-  draws <- posterior::subset_draws(draws, variable = names(map))
+  ir <- .fb_fit_ir(fit)
+  map <- .mapper_stan(fit, ir)$map
+  raw <- fit$stan$draws(format = "draws_array")
+  draws <- posterior::subset_draws(raw, variable = names(map))
   posterior::variables(draws) <- unname(map[posterior::variables(draws)])
-  draws
+  fa <- .fb_stan_fa_derived_draws(ir, raw)
+  if (is.null(fa)) {
+    return(draws)
+  }
+  posterior::bind_draws(draws, fa, along = "variable")
 }
 
 
@@ -758,7 +782,11 @@ register_canonical_mapper("stan", .mapper_stan)
 ) {
   X <- stan_data$X
   fixed_names <- colnames(X)
-  groups <- vapply(fb$random_terms, `[[`, character(1), "var")
+  groups <- vapply(
+    fb$random_terms,
+    function(t) t$var %||% NA_character_,
+    character(1)
+  )
   shell <- list(
     stan = stan_fit,
     fb = fb,
@@ -776,8 +804,11 @@ register_canonical_mapper("stan", .mapper_stan)
   fixed_draws <- dm_plain[, fixed_names, drop = FALSE]
   coefs <- colMeans(fixed_draws)
   vcov_mx <- stats::cov(fixed_draws)
+  # An fa term's effects are integrated out of the likelihood and are not
+  # in the linear predictor.
   eta <- as.numeric(X %*% coefs)
-  for (i in seq_along(groups)) {
+  fa_at <- .fb_stan_fa_position(fb)
+  for (i in setdiff(seq_along(groups), fa_at)) {
     levels <- fb$random_terms[[i]]$var_levels
     cols <- sprintf("r_%s[%s]", groups[[i]], levels)
     u <- colMeans(dm_plain[, cols, drop = FALSE])
@@ -830,7 +861,14 @@ register_canonical_mapper("stan", .mapper_stan)
       the_call = the_call,
       variance_comps = .fb_stan_variance_comps(
         dm_plain,
-        c(paste0("sd_", groups), "sigma")
+        c(
+          sprintf("sd_%s", groups[setdiff(seq_along(groups), fa_at)]),
+          "sigma",
+          setdiff(
+            colnames(dm_plain),
+            .fb_stan_canonical_map(fb, fixed_names)
+          )
+        )
       ),
       convergence = .fb_stan_convergence(stan_fit, draws),
       stan_program = as.character(program),

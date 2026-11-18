@@ -643,7 +643,8 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("fa_rank_not_identified" %in% entries)
   expect_true("fa_rank_not_validated" %in% entries)
   expect_true("fa_kernel_cannot_carry" %in% entries)
-  expect_equal(length(entries), 203L)
+  expect_true("fa_method_not_available" %in% entries)
+  expect_equal(length(entries), 204L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -679,9 +680,10 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # Ledermann bound refuses (= 201). The native fa modules add
   # fa_rank_not_validated, a rank no validation has admitted, and
   # fa_kernel_cannot_carry, what the kernel does not carry beside the term
-  # (= 203).
+  # (= 203). Their fit surface adds fa_method_not_available, a row-by-row
+  # method on a fit whose fa effects are integrated out (= 204).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 203L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 204L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)
