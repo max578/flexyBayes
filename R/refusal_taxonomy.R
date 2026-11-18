@@ -956,6 +956,32 @@
     since_version = "0.20.0"
   )
   .register_refusal(
+    reason_code = "fa_rank_not_validated",
+    description = paste0(
+      "A factor-analytic term whose rank k has not passed flexyBayes's ",
+      "validation for its kernel and surface (fa() or rr()). The term is ",
+      "refused by name, with diag(f):g as the model to write instead."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
+    reason_code = "fa_kernel_cannot_carry",
+    description = paste0(
+      "Something beside a factor-analytic term that its likelihood kernel ",
+      "does not carry: a second factor-analytic term, a family other than ",
+      "the Gaussian on the identity link, or a relationship matrix the ",
+      "kernel cannot read. The condition's `feature` names which, and the ",
+      "message names the model to write instead."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",

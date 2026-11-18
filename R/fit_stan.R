@@ -27,7 +27,8 @@
 #' @param fixed_formula The two-sided fixed formula.
 #' @return A named list: `N`, `y`, `K`, `X` (with the design's column
 #'   names), and `J_i`, `idx_i` for each random term `i`, the levels in the
-#'   order of `term$var_levels`. Refuses by name a missing response, a
+#'   order of `term$var_levels`, or the data its module's `stan_data()`
+#'   returns. Refuses by name a missing response, a
 #'   missing fixed-effect value and a grouping value outside the recorded
 #'   levels.
 #' @noRd
@@ -66,7 +67,12 @@
   }
 
   out <- list(N = length(y), y = y, K = ncol(X), X = X)
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
   for (i in seq_along(ir$random_terms)) {
+    if (!is.null(modules[[i]]$stan_data)) {
+      out <- c(out, modules[[i]]$stan_data(ir, i, data))
+      next
+    }
     term <- ir$random_terms[[i]]
     idx <- match(as.character(data[[term$var]]), term$var_levels)
     if (anyNA(idx)) {
@@ -156,11 +162,23 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_ir_prior_slots <- function(ir) {
-  n <- length(ir$random_terms)
-  groups <- vapply(ir$random_terms, `[[`, character(1), "var")
-  types <- vapply(ir$random_terms, `[[`, character(1), "type")
+  # A term whose module states its own slots (an fa term) brings them;
+  # every other term has one standard deviation.
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
+  own <- vapply(modules, function(m) !is.null(m$prior_slots), logical(1))
+  own_slots <- do.call(
+    rbind,
+    c(
+      list(.fb_stan_empty_slots()),
+      lapply(which(own), function(i) modules[[i]]$prior_slots(ir, i))
+    )
+  )
+  sd_terms <- which(!own)
+  n <- length(sd_terms)
+  groups <- vapply(ir$random_terms[sd_terms], `[[`, character(1), "var")
+  types <- vapply(ir$random_terms[sd_terms], `[[`, character(1), "type")
   slots <- data.frame(
-    parameter = c("b", "sigma", sprintf("sd_%d", seq_len(n))),
+    parameter = c("b", "sigma", sprintf("sd_%d", sd_terms)),
     section = c("fixed", "residual", rep("random", n)),
     target_key = c("b", "sigma", groups),
     structure = c("fixed", "units", types),
@@ -182,7 +200,7 @@
     slots$distribution <- c("normal", rep("lognormal", n + 1L))
     slots$location <- 0
     slots$scale <- c(prior$fixed_sd, rep(prior$vc_sd, n + 1L))
-    return(slots)
+    return(rbind(slots, own_slots))
   }
   if (!inherits(prior, "fb_prior")) {
     .fb_stan_not_lowered("a prior other than fb_prior() or the scalar pair")
@@ -237,7 +255,23 @@
     NA_real_,
     vapply(spec_of, function(s) as.numeric(s$spec$args$scale), numeric(1))
   )
-  slots
+  rbind(slots, own_slots)
+}
+
+
+# The columns of the slot table, with no rows.
+.fb_stan_empty_slots <- function() {
+  data.frame(
+    parameter = character(0),
+    section = character(0),
+    target_key = character(0),
+    structure = character(0),
+    input_id = character(0),
+    distribution = character(0),
+    location = numeric(0),
+    scale = numeric(0),
+    stringsAsFactors = FALSE
+  )
 }
 
 
@@ -523,9 +557,18 @@ register_canonical_mapper("stan", .mapper_stan)
   requested_backend = "stan",
   requested_aggregate = "auto"
 ) {
-  if (length(known_matrices) > 0L) {
+  .fb_stan_fa_check(fb)
+  reads_known <- vapply(
+    fb$random_terms,
+    function(t) {
+      identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")
+    },
+    logical(1)
+  )
+  if (length(known_matrices) > 0L && !any(reads_known)) {
     .fb_stan_not_lowered("a known relationship matrix")
   }
+  fb <- .fb_stan_fa_fill(fb, data, known_matrices)
   program <- .fb_emit_stan(fb)
   if (isTRUE(return_code)) {
     return(paste(program, collapse = "\n"))
@@ -822,7 +865,7 @@ register_canonical_mapper("stan", .mapper_stan)
 # n_samples and control.
 
 .fb_stan_hook_emit <- function(fb, data, settings) {
-  .fb_emit_stan(fb)
+  .fb_emit_stan(.fb_stan_fa_fill(fb, data, settings$known_matrices))
 }
 
 .fb_stan_hook_run <- function(program, data, settings) {

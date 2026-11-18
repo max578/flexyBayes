@@ -141,3 +141,508 @@
     Rres = Rres
   )
 }
+
+
+# --- the term ----------------------------------------------------------- #
+
+#' The kernel an fa term needs
+#'
+#' @param term An `fa_gxe` term of the IR.
+#' @return `"K1"` for a plain genotype factor, `"K2"` for a relationship
+#'   matrix over the genotypes.
+#' @noRd
+#' @keywords internal
+.fb_fa_kernel <- function(term) {
+  if (identical(term$inner_cov %||% "id", "vm")) "K2" else "K1"
+}
+
+
+#' The ranks a validation run has admitted
+#'
+#' None has been admitted: rule v5 decides. The internal option
+#' `flexyBayes.fa_validation` opens k = 1 to 4 so that a validation
+#' harness can fit the ranks it is validating; no help page names it.
+#'
+#' @param kernel `"K1"` or `"K2"`.
+#' @param surface `"fa"` or `"rr"`.
+#' @return An integer vector.
+#' @noRd
+#' @keywords internal
+.fb_fa_ranks_open <- function(kernel, surface) {
+  if (isTRUE(getOption("flexyBayes.fa_validation", FALSE))) {
+    return(1:4)
+  }
+  integer(0)
+}
+
+
+#' Refuse an fa term the native route does not fit
+#'
+#' One fa term per model, at a rank a validation run has admitted.
+#'
+#' @param ir An `fb_terms` object.
+#' @return `NULL`, invisibly, or a refusal.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_check <- function(ir) {
+  terms <- Filter(
+    function(t) identical(t$type, "fa_gxe"),
+    ir$random_terms
+  )
+  if (length(terms) == 0L) {
+    return(invisible(NULL))
+  }
+  if (length(terms) > 1L) {
+    stop(.fb_refusal_condition(
+      reason_code = "fa_kernel_cannot_carry",
+      message = paste0(
+        "The model carries ",
+        length(terms),
+        " factor-analytic terms (",
+        paste(vapply(terms, .fb_fa_spelling, character(1)), collapse = ", "),
+        "), and flexyBayes fits one per model. Keep one, and write the ",
+        "others as diag(f):g."
+      ),
+      feature = "multiple_terms"
+    ))
+  }
+  term <- terms[[1L]]
+  surface <- if (isTRUE(term$rr)) "rr" else "fa"
+  admitted <- .fb_fa_ranks_open(.fb_fa_kernel(term), surface)
+  if (!isTRUE(term$k %in% admitted)) {
+    stop(.fb_refusal_condition(
+      reason_code = "fa_rank_not_validated",
+      message = paste0(
+        .fb_fa_spelling(term),
+        " asks for a factor-analytic covariance of rank k = ",
+        term$k,
+        ". ",
+        if (length(admitted) > 0L) {
+          paste0(
+            "flexyBayes fits ",
+            surface,
+            "() at k = ",
+            paste(admitted, collapse = ", "),
+            ", the ranks that have passed its validation, "
+          )
+        } else {
+          paste0("No rank of ", surface, "() has passed its validation, ")
+        },
+        "so this term is not fitted. Write diag(",
+        term$outer,
+        "):",
+        term$inner,
+        " for one variance per level of ",
+        term$outer,
+        "."
+      ),
+      k = term$k,
+      admitted = admitted
+    ))
+  }
+  invisible(NULL)
+}
+
+
+#' The relationship matrix of a K2 term, in the order of its levels
+#'
+#' @param term An `fa_gxe` term with `inner_cov` `"vm"`.
+#' @param known_matrices The fit's `known_matrices`.
+#' @return A dense matrix over `term$inner_levels`.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_relationship <- function(term, known_matrices) {
+  sym <- term$cov_representation$data %||% term$mat
+  refuse <- function(why) {
+    stop(.fb_refusal_condition(
+      reason_code = "fa_kernel_cannot_carry",
+      message = paste0(.fb_fa_spelling(term), ": ", why),
+      feature = "relationship_matrix"
+    ))
+  }
+  if (!identical(term$cov_representation$format %||% "dense", "dense")) {
+    refuse(paste0(
+      "the native route reads a relationship matrix as a dense ",
+      "covariance, and ",
+      sym,
+      " is given as \"",
+      term$cov_representation$format,
+      "\". Pass the covariance matrix itself."
+    ))
+  }
+  M <- known_matrices[[sym]]
+  if (is.null(M)) {
+    refuse(paste0(
+      "the relationship matrix ",
+      sym,
+      " is not in known_matrices. Pass it as known_matrices = list(",
+      sym,
+      " = <matrix>)."
+    ))
+  }
+  K <- as.matrix(M)
+  lev <- term$inner_levels
+  if (is.null(rownames(K)) && nrow(K) == length(lev)) {
+    dimnames(K) <- list(lev, lev)
+  }
+  if (!all(lev %in% rownames(K)) || !all(lev %in% colnames(K))) {
+    refuse(paste0(
+      "the relationship matrix ",
+      sym,
+      " does not name every level of ",
+      term$inner,
+      " in its row and column names."
+    ))
+  }
+  K[lev, lev]
+}
+
+
+#' Fill what the fa modules read from the data into each fa term
+#'
+#' Records on the term the kernel form (`"K1"`, `"A"` or `"B"`), the
+#' loading prior's scale (the pooled SD of the cell means within the levels
+#' of f) and, for K2, the relationship matrix in level order. The emitter,
+#' the program's data and the dense reference all read these fields.
+#'
+#' @param ir An `fb_terms` object.
+#' @param data The analysis data.
+#' @param known_matrices The fit's `known_matrices`.
+#' @return `ir`, with its fa terms filled.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_fill <- function(ir, data, known_matrices = NULL) {
+  for (i in seq_along(ir$random_terms)) {
+    term <- ir$random_terms[[i]]
+    if (!identical(term$type, "fa_gxe")) {
+      next
+    }
+    term$fa_loading_scale <- .fb_fa_loading_scale(
+      data,
+      term,
+      .fb_working_response(ir, data)
+    )
+    if (identical(.fb_fa_kernel(term), "K2")) {
+      term$fa_K <- .fb_stan_fa_relationship(term, known_matrices)
+      gen <- match(as.character(data[[term$inner]]), term$inner_levels)
+      env <- match(as.character(data[[term$outer]]), term$outer_levels)
+      term$fa_form <- if (
+        .fb_fa_k2_form_a(
+          gen,
+          env,
+          rep(1, length(gen)),
+          length(term$inner_levels),
+          length(term$outer_levels)
+        )
+      ) {
+        "A"
+      } else {
+        "B"
+      }
+    } else {
+      term$fa_form <- "K1"
+    }
+    ir$random_terms[[i]] <- term
+  }
+  ir
+}
+
+
+# --- the module --------------------------------------------------------- #
+
+# The levels of f whose specific SD is sampled: all but those `zero =`
+# names, and none for rr().
+.fb_stan_fa_free <- function(term) {
+  if (isTRUE(term$rr)) {
+    return(integer(0))
+  }
+  which(!term$outer_levels %in% term$zero)
+}
+
+.fb_stan_fa_require_filled <- function(term) {
+  if (is.null(term$fa_form) || is.null(term$fa_loading_scale)) {
+    stop(
+      "flexyBayes internal error: the fa term reached the native emitter ",
+      "before .fb_stan_fa_fill().",
+      call. = FALSE
+    )
+  }
+  invisible(term)
+}
+
+
+#' The program fragments of fa term i
+#'
+#' @param ir An `fb_terms` object, its fa terms filled.
+#' @param i The term's position among the random terms.
+#' @return A list of fragments, as a module's `lower()` returns. The
+#'   `likelihood` fragment replaces the family's.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_lower <- function(ir, i) {
+  term <- .fb_stan_fa_require_filled(ir$random_terms[[i]])
+  s <- function(fmt) gsub("%d", i, fmt, fixed = TRUE)
+  free <- .fb_stan_fa_free(term)
+  sizes <- s(c(
+    "  int<lower=1> fa_p_%d;",
+    "  int<lower=1> fa_k_%d;",
+    "  int<lower=1> fa_n_%d;",
+    "  int<lower=0> fa_np_%d;",
+    "  int<lower=0> fa_nfree_%d;",
+    "  array[fa_nfree_%d] int<lower=1, upper=fa_p_%d> fa_free_%d;"
+  ))
+  rows <- switch(
+    term$fa_form,
+    K1 = s(c(
+      "  array[N] int<lower=1, upper=fa_p_%d> fa_env_%d;",
+      "  array[N] int<lower=1, upper=N> fa_idx_%d;",
+      "  array[fa_n_%d] int<lower=1> fa_start_%d;",
+      "  array[fa_n_%d] int<lower=0> fa_len_%d;"
+    )),
+    A = s(c(
+      "  array[N] int<lower=1, upper=fa_n_%d> fa_gen_%d;",
+      "  array[N] int<lower=1, upper=fa_p_%d> fa_env_%d;",
+      "  matrix[fa_n_%d, fa_n_%d] fa_QK_%d;",
+      "  vector[fa_n_%d] fa_dK_%d;"
+    )),
+    B = s(c(
+      "  array[N] int<lower=1, upper=N> fa_idx_%d;",
+      "  array[fa_p_%d] int<lower=1> fa_start_%d;",
+      "  array[fa_p_%d] int<lower=0> fa_len_%d;",
+      "  array[fa_p_%d] int<lower=0> fa_m_%d;",
+      "  int<lower=1> fa_mmax_%d;",
+      "  matrix[N, fa_mmax_%d] fa_V_%d;",
+      "  matrix[fa_p_%d, fa_mmax_%d] fa_s_%d;",
+      "  matrix[N, fa_n_%d] fa_H_%d;",
+      "  int<lower=1> fa_nq_%d;",
+      "  matrix[fa_nq_%d, fa_n_%d] fa_Q_%d;",
+      "  array[fa_p_%d] int<lower=1> fa_qstart_%d;",
+      "  array[fa_p_%d] matrix[fa_n_%d, fa_n_%d] fa_Rres_%d;"
+    ))
+  )
+  shared <- "y | eta, rep_vector(sigma, N), Lambda_%d, psi_full_%d"
+  likelihood <- switch(
+    term$fa_form,
+    K1 = paste0(
+      "  target += fa_marg_lpdf(",
+      shared,
+      ", fa_env_%d, fa_idx_%d, fa_start_%d, fa_len_%d, rep_vector(1, N), ",
+      "rep_vector(0, N));"
+    ),
+    A = paste0(
+      "  target += fa_k2m_eig_lpdf(",
+      shared,
+      ", fa_gen_%d, fa_env_%d, fa_QK_%d, fa_dK_%d, rep_vector(1, N));"
+    ),
+    B = paste0(
+      "  target += fa_k2m_wb_lpdf(",
+      shared,
+      ", fa_idx_%d, fa_start_%d, fa_len_%d, fa_m_%d, fa_V_%d, fa_s_%d, ",
+      "rep_vector(1, N), fa_H_%d, fa_Q_%d, fa_qstart_%d, fa_Rres_%d);"
+    )
+  )
+  list(
+    data = c(sizes, rows),
+    parameters = s(c(
+      "  vector[fa_p_%d * fa_k_%d] lambda_%d;",
+      "  vector<lower=0>[fa_nfree_%d] psi_%d;"
+    )),
+    transformed = s(c(
+      "  matrix[fa_p_%d, fa_k_%d] Lambda_%d = to_matrix(lambda_%d, fa_p_%d, fa_k_%d);",
+      "  vector[fa_np_%d] psi_full_%d = fa_psi_full(psi_%d, fa_free_%d, fa_np_%d);"
+    )),
+    priors = c(
+      .fb_stan_prior_line(ir, s("lambda_%d")),
+      if (length(free) > 0L) .fb_stan_prior_line(ir, s("psi_%d"))
+    ),
+    likelihood = s(likelihood)
+  )
+}
+
+
+#' The program data of fa term i
+#'
+#' @param ir An `fb_terms` object, its fa terms filled.
+#' @param i The term's position among the random terms.
+#' @param data The analysis data.
+#' @return A named list, the names suffixed `_i`.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_data <- function(ir, i, data) {
+  term <- .fb_stan_fa_require_filled(ir$random_terms[[i]])
+  p <- length(term$outer_levels)
+  n <- length(term$inner_levels)
+  env <- match(as.character(data[[term$outer]]), term$outer_levels)
+  gen <- match(as.character(data[[term$inner]]), term$inner_levels)
+  if (anyNA(env) || anyNA(gen)) {
+    .fb_stan_not_lowered(paste0(
+      "a value of ",
+      term$outer,
+      " or ",
+      term$inner,
+      " that is missing or outside its recorded levels"
+    ))
+  }
+  free <- .fb_stan_fa_free(term)
+  out <- list(
+    fa_p = p,
+    fa_k = as.integer(term$k),
+    fa_n = n,
+    fa_np = if (isTRUE(term$rr)) 0L else p,
+    fa_nfree = length(free),
+    fa_free = as.array(as.integer(free))
+  )
+  rows <- switch(
+    term$fa_form,
+    K1 = {
+      sets <- .fb_fa_index_sets(gen, env, n)
+      list(
+        fa_env = env,
+        fa_idx = sets$idx,
+        fa_start = sets$start,
+        fa_len = sets$len
+      )
+    },
+    A = {
+      ek <- eigen(term$fa_K, symmetric = TRUE)
+      list(fa_gen = gen, fa_env = env, fa_QK = ek$vectors, fa_dK = ek$values)
+    },
+    B = {
+      b <- .fb_fa_k2_basis(gen, env, rep(1, length(gen)), t(chol(term$fa_K)), p)
+      list(
+        fa_idx = b$idx,
+        fa_start = b$start,
+        fa_len = b$len,
+        fa_m = b$m,
+        fa_mmax = b$mmax,
+        fa_V = b$V,
+        fa_s = b$s,
+        fa_H = b$H,
+        fa_nq = b$nq,
+        fa_Q = b$Q,
+        fa_qstart = b$qstart,
+        fa_Rres = b$Rres
+      )
+    }
+  )
+  out <- c(out, rows)
+  stats::setNames(out, paste0(names(out), "_", i))
+}
+
+
+#' The prior slots of fa term i
+#'
+#' The loadings take normal(0, s) and the sampled specific SDs
+#' half_normal(s), s the term's `fa_loading_scale`, as on brms. No user
+#' prior reaches these slots yet: a stated loading() prior is refused on
+#' the native route by the slot table.
+#'
+#' @param ir An `fb_terms` object, its fa terms filled.
+#' @param i The term's position among the random terms.
+#' @return Slot rows in the columns of [.fb_stan_ir_prior_slots()].
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_prior_slots <- function(ir, i) {
+  term <- .fb_stan_fa_require_filled(ir$random_terms[[i]])
+  free <- length(.fb_stan_fa_free(term)) > 0L
+  out <- data.frame(
+    parameter = sprintf(c("lambda_%d", "psi_%d"), i),
+    section = "random",
+    target_key = term$inner,
+    structure = c("fa_loading", "fa_specific"),
+    input_id = paste0(c("loading:", "specific:"), term$inner),
+    distribution = c("normal", "fb_half_normal"),
+    location = c(0, NA_real_),
+    scale = term$fa_loading_scale,
+    stringsAsFactors = FALSE
+  )
+  if (free) out else out[1L, ]
+}
+
+
+#' The parameters of fa term i, for the dense reference
+#'
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_reference_layout <- function(ir, i, data) {
+  term <- ir$random_terms[[i]]
+  list(
+    lambda = list(
+      size = length(term$outer_levels) * as.integer(term$k),
+      lower = -Inf
+    ),
+    psi = list(size = length(.fb_stan_fa_free(term)), lower = 0)
+  )
+}
+
+
+#' The dense log density of the response under fa term i
+#'
+#' Written from the model: Var(y) = (G[env, env] * K[gen, gen]) +
+#' sigma^2 I, with G = Lambda Lambda' + diag(psi^2), K the identity for K1,
+#' one Cholesky factor of the full N x N matrix, plus the term's priors.
+#'
+#' @param ir An `fb_terms` object, its fa terms filled.
+#' @param i The term's position among the random terms.
+#' @param theta The term's constrained parameters (`lambda`, `psi`).
+#' @param data The reference data: `y`, `X` and `frame`.
+#' @param eta The linear predictor of every other term.
+#' @param sigma The residual SD.
+#' @return The log density.
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_reference_density <- function(ir, i, theta, data, eta, sigma) {
+  term <- ir$random_terms[[i]]
+  p <- length(term$outer_levels)
+  Lambda <- matrix(theta$lambda, p, as.integer(term$k))
+  G <- tcrossprod(Lambda)
+  free <- .fb_stan_fa_free(term)
+  if (!isTRUE(term$rr)) {
+    psi <- numeric(p)
+    psi[free] <- theta$psi
+    G <- G + diag(psi^2, p)
+  }
+  env <- match(as.character(data$frame[[term$outer]]), term$outer_levels)
+  gen <- match(as.character(data$frame[[term$inner]]), term$inner_levels)
+  K <- term$fa_K %||% diag(length(term$inner_levels))
+  V <- G[env, env] * K[gen, gen] + diag(sigma^2, length(env))
+  R <- chol(V)
+  z <- backsolve(R, data$y - eta, transpose = TRUE)
+  log_lik <- -0.5 *
+    (length(z) * log(2 * pi) + 2 * sum(log(diag(R))) + sum(z^2))
+  log_lik +
+    .fb_stan_reference_prior(ir, sprintf("lambda_%d", i), theta$lambda) +
+    if (length(free) > 0L) {
+      .fb_stan_reference_prior(ir, sprintf("psi_%d", i), theta$psi)
+    } else {
+      0
+    }
+}
+
+
+#' The manifest entry of an fa module
+#'
+#' @param id The module id.
+#' @param file The module file under `inst/stan/functions/`.
+#' @param kernel `"K1"` or `"K2"`, the terms it selects.
+#' @return A manifest entry (R/emit_stan.R).
+#' @noRd
+#' @keywords internal
+.fb_stan_fa_module <- function(id, file, kernel) {
+  list(
+    id = id,
+    kind = "covariance",
+    version = "1",
+    stan_floor = "2.40.0",
+    file = file,
+    term_types = "fa_gxe",
+    selects = function(term) identical(.fb_fa_kernel(term), kernel),
+    requires = "fa_core",
+    marginal = TRUE,
+    lower = .fb_stan_fa_lower,
+    stan_data = .fb_stan_fa_data,
+    prior_slots = .fb_stan_fa_prior_slots,
+    reference_layout = .fb_stan_fa_reference_layout,
+    reference_density = .fb_stan_fa_reference_density
+  )
+}

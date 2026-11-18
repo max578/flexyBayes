@@ -114,7 +114,15 @@
       b <- thetas[[1L]]$b
       eta <- drop(ref$X %*% b)
       log_density <- .fb_stan_reference_prior(fb, "b", b)
+      marginal <- vapply(
+        parts,
+        function(p) isTRUE(p$module$marginal),
+        logical(1)
+      )
       for (k in seq_along(parts)[-c(1L, 2L)]) {
+        if (marginal[[k]]) {
+          next
+        }
         term <- parts[[k]]$module$reference_density(
           fb,
           parts[[k]]$i,
@@ -124,8 +132,26 @@
         eta <- eta + term$eta
         log_density <- log_density + term$log_density
       }
-      log_density <- log_density +
-        parts[[2L]]$module$reference_density(fb, thetas[[2L]], eta, ref)
+      # A marginal term's density of the response replaces the family's;
+      # the family keeps its prior on sigma (gaussian is the only family a
+      # marginal module accepts).
+      if (any(marginal)) {
+        k <- which(marginal)[[1L]]
+        sigma <- thetas[[2L]]$sigma
+        log_density <- log_density +
+          .fb_stan_reference_prior(fb, "sigma", sigma) +
+          parts[[k]]$module$reference_density(
+            fb,
+            parts[[k]]$i,
+            thetas[[k]],
+            ref,
+            eta = eta,
+            sigma = sigma
+          )
+      } else {
+        log_density <- log_density +
+          parts[[2L]]$module$reference_density(fb, thetas[[2L]], eta, ref)
+      }
       if (jacobian) log_density + log_jacobian else log_density
     },
     numeric(1)

@@ -34,6 +34,9 @@ test_that("each module carries its own lowering in the manifest", {
     if (identical(m$kind, "prior")) {
       # A prior module defines a density the slots name; it lowers nothing.
       expect_true(is.character(m$distribution), label = m$id)
+    } else if (identical(m$kind, "helper")) {
+      # A helper module only supplies functions that other modules require.
+      expect_null(m$lower, label = m$id)
     } else {
       expect_true(is.function(m$lower), label = m$id)
       expect_true(is.function(m$reference_density), label = m$id)

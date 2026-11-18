@@ -32,10 +32,20 @@
 #' module's takes `(ir, theta, eta, data)` and returns the log density of
 #' its prior and of the response.
 #'
-#' @return A named list of manifest entries: `id`, `kind` (`"family"` or
-#'   `"covariance"`), `version`, `stan_floor`, `file` (under
-#'   `inst/stan/functions/`), the selector fields above, `lower`,
-#'   `reference_layout` and `reference_density`.
+#' A covariance module may also carry `selects(term)`, which narrows the
+#' terms of its `term_types` it lowers; `requires`, the ids of `"helper"`
+#' modules (function files with no lowering) its file calls; and
+#' `prior_slots(ir, i)` and `stan_data(ir, i, data)`, its own slot rows and
+#' program data in place of one standard deviation and one level index. A
+#' module with `marginal = TRUE` integrates its effects out: its
+#' `likelihood` fragment replaces the family's, it adds nothing to `eta`,
+#' and its `reference_density(ir, i, theta, data, eta, sigma)` returns the
+#' log density of the response and of its priors.
+#'
+#' @return A named list of manifest entries: `id`, `kind` (`"family"`,
+#'   `"covariance"`, `"prior"` or `"helper"`), `version`, `stan_floor`,
+#'   `file` (under `inst/stan/functions/`), the selector fields above,
+#'   `lower`, `reference_layout` and `reference_density`.
 #' @noRd
 #' @keywords internal
 .fb_stan_modules <- function() {
@@ -118,10 +128,19 @@
         )
       }
     ),
+    fa_core = list(
+      id = "fa_core",
+      kind = "helper",
+      version = "1",
+      stan_floor = "2.40.0",
+      file = "fa_core.stan"
+    ),
+    fa_k1 = .fb_stan_fa_module("fa_k1", "cov_fa_k1.stan", "K1"),
+    fa_k2 = .fb_stan_fa_module("fa_k2", "cov_fa_k2.stan", "K2"),
     half_normal = list(
       id = "half_normal",
       kind = "prior",
-      version = "1",
+      version = "2",
       stan_floor = "2.40.0",
       file = "prior_half_normal.stan",
       distribution = "fb_half_normal"
@@ -178,12 +197,53 @@
 }
 
 
+#' The covariance module of each random term
+#'
+#' A module lowers a term when the term's type is among its `term_types`
+#' and its `selects()`, if it has one, accepts the term.
+#'
+#' @param ir An `fb_terms` object.
+#' @return A character vector of module ids, one per random term in IR
+#'   order. Refuses by name a term no module lowers.
+#' @noRd
+#' @keywords internal
+.fb_stan_term_module_ids <- function(ir) {
+  modules <- .fb_stan_modules()
+  covariance <- Filter(function(m) identical(m$kind, "covariance"), modules)
+  vapply(
+    ir$random_terms,
+    function(term) {
+      hit <- Filter(
+        function(m) {
+          term$type %in%
+            m$term_types &&
+            (is.null(m$selects) || isTRUE(m$selects(term)))
+        },
+        covariance
+      )
+      if (length(hit) == 0L) {
+        .fb_stan_not_lowered(paste0(
+          "the random term ",
+          term$var %||% term$type,
+          " (",
+          term$type,
+          ")"
+        ))
+      }
+      hit[[1L]]$id
+    },
+    character(1)
+  )
+}
+
+
 #' Check that every part of the IR has a native lowering
 #'
 #' @param ir An `fb_terms` object.
 #' @return A list: `family`, the id of the family module, `terms`, the id
-#'   of the covariance module for each random term in IR order, and
-#'   `priors`, the ids of the prior modules the slots use.
+#'   of the covariance module for each random term in IR order, `helpers`,
+#'   the helper modules those require, and `priors`, the ids of the prior
+#'   modules the slots use.
 #' @noRd
 #' @keywords internal
 .fb_stan_lowering_plan <- function(ir) {
@@ -230,25 +290,32 @@
     }
   }
 
-  # Random terms, each to the covariance module that lowers its type --------
-  covariance <- modules[kinds == "covariance"]
-  terms <- vapply(
-    ir$random_terms,
-    function(term) {
-      hit <- Filter(function(m) term$type %in% m$term_types, covariance)
-      if (length(hit) == 0L) {
-        .fb_stan_not_lowered(paste0(
-          "the random term ",
-          term$var %||% term$type,
-          " (",
-          term$type,
-          ")"
-        ))
-      }
-      hit[[1L]]$id
-    },
-    character(1)
-  )
+  # Random terms, each to the covariance module that lowers it --------------
+  .fb_stan_fa_check(ir)
+  terms <- .fb_stan_term_module_ids(ir)
+  helpers <- unique(unlist(
+    lapply(modules[terms], `[[`, "requires"),
+    use.names = FALSE
+  ))
+  # A marginal module's density is a Gaussian one: it reads the family's
+  # sigma as the residual SD.
+  if (
+    any(vapply(modules[terms], function(m) isTRUE(m$marginal), logical(1))) &&
+      !identical(family[[1L]]$id, "gaussian")
+  ) {
+    stop(.fb_refusal_condition(
+      reason_code = "fa_kernel_cannot_carry",
+      message = paste0(
+        "A factor-analytic term is fitted with a Gaussian response on the ",
+        "identity link, and this model has family ",
+        ir$family,
+        " with link ",
+        ir$link,
+        ". Write diag(f):g for one genotype variance per level of f."
+      ),
+      feature = "family"
+    ))
+  }
 
   residual_types <- vapply(ir$residual_terms, `[[`, character(1), "type")
   if (!identical(residual_types, "units")) {
@@ -267,6 +334,7 @@
   list(
     family = family[[1L]]$id,
     terms = unname(terms),
+    helpers = as.character(helpers),
     priors = unname(vapply(priors, `[[`, character(1), "id"))
   )
 }
@@ -276,6 +344,8 @@
 #'
 #' The data block opens with the response, and every other block lists the
 #' fixed effects first, then the family, then the random terms in IR order.
+#' The functions block holds the family's module, then the helper modules,
+#' then the term and prior modules.
 #'
 #' @param ir An `fb_terms` object.
 #' @return A character vector of program lines, with attributes `modules`
@@ -285,7 +355,7 @@
 .fb_emit_stan <- function(ir) {
   plan <- .fb_stan_lowering_plan(ir)
   all_modules <- .fb_stan_modules()
-  module_ids <- unique(c(plan$family, plan$terms, plan$priors))
+  module_ids <- unique(c(plan$family, plan$helpers, plan$terms, plan$priors))
   modules <- all_modules[module_ids]
 
   # Fragments, one set per part ---------------------------------------------
@@ -294,6 +364,15 @@
   terms <- lapply(seq_along(plan$terms), function(i) {
     all_modules[[plan$terms[[i]]]]$lower(ir, i)
   })
+  # A marginal term's likelihood replaces the family's.
+  marginal <- vapply(
+    all_modules[plan$terms],
+    function(m) isTRUE(m$marginal),
+    logical(1)
+  )
+  if (any(marginal)) {
+    family$likelihood <- NULL
+  }
   parts <- c(list(fixed, family), terms)
   collect <- function(field, from = parts) {
     unlist(lapply(from, `[[`, field), use.names = FALSE)

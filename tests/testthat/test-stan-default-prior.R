@@ -51,7 +51,7 @@ test_that("the default prior lowers to half-normals and flat fixed effects", {
   )
   expect_true(all(stated %in% code))
   expect_false(any(grepl("_lpdf(b |", code, fixed = TRUE)))
-  expect_true("  // module half_normal 1" %in% code)
+  expect_true("  // module half_normal 2" %in% code)
 })
 
 test_that("a prior the native route cannot lower is refused by name", {
