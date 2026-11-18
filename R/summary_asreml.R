@@ -1920,9 +1920,11 @@
   # that sampled. A socket engine may not honour them, so its fit states
   # the draws it returned instead.
   if (inherits(object, "flexybayes_socket")) {
+    n_chains <- posterior::nchains(object$draws)
     cat(sprintf(
-      "  Draws    : %d chain(s) x %d draws, as the engine returned them\n",
-      posterior::nchains(object$draws),
+      "  Draws    : %d %s x %d draws, as the engine returned them\n",
+      n_chains,
+      if (n_chains == 1L) "chain" else "chains",
       posterior::niterations(object$draws)
     ))
   } else if (.fb_fit_sampled(object)) {
