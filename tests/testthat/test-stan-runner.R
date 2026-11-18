@@ -200,3 +200,54 @@ test_that("the log density is evaluated at each point of a matrix", {
   expect_equal(lp[[1L]], dense, tolerance = 1e-10)
   expect_identical(.fb_stan_log_density(fit, point, jacobian = FALSE), lp[1L])
 })
+
+
+# Run-time estimate (2.1i) ----------------------------------------------------
+
+test_that("the run-time estimate prints a range scaled by rounds of chains", {
+  est <- list(
+    seconds_per_gradient = 4.5e-4,
+    low = 4.5e-4 * 2000 * 10 * 2,
+    high = 4.5e-4 * 2000 * 100 * 2,
+    chains = 4L,
+    iterations = 2000L,
+    waves = 2
+  )
+  line <- .fb_stan_format_estimate(est)
+  expect_match(line, "estimated sampling time: 18 s to 3 min", fixed = TRUE)
+  expect_match(line, "4 chains of 2,000 iterations, in 2 rounds", fixed = TRUE)
+  expect_match(line, "at 0.45 ms per gradient", fixed = TRUE)
+
+  est$low <- 0.2
+  est$chains <- 1L
+  est$waves <- 1
+  line <- .fb_stan_format_estimate(est)
+  expect_match(line, "under 1 s to ", fixed = TRUE)
+  expect_match(line, "1 chain of 2,000 iterations, in 1 round;", fixed = TRUE)
+})
+
+test_that("the probe measures a gradient and leaves the user's stream alone", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+
+  model <- .fb_stan_compile(ri_program)
+  set.seed(9)
+  before <- .Random.seed
+  est <- .fb_stan_runtime_estimate(
+    model,
+    ri_data,
+    seed = 4L,
+    chains = 4L,
+    iter_warmup = 500L,
+    iter_sampling = 500L
+  )
+  expect_identical(.Random.seed, before)
+  expect_true(est$seconds_per_gradient >= 0)
+  expect_identical(est$iterations, 1000L)
+  expect_equal(est$high, 10 * est$low)
+  expect_equal(
+    est$low,
+    est$seconds_per_gradient * 1000 * 10 * est$waves
+  )
+})

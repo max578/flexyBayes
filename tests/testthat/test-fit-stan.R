@@ -433,3 +433,27 @@ test_that("a native fit answers the accessors under canonical names", {
   expect_true(is.integer(v$evidence$n_divergent))
   expect_true(is.logical(v$ok))
 })
+
+test_that("a verbose native fit prints its run-time estimate before sampling", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(
+    flexyBayes.stan_cache_dir = file.path(tempdir(), "fb_stan_cache")
+  )
+  run <- function(verbose) {
+    suppressWarnings(suppressMessages(flexybayes(
+      y ~ x,
+      random = ~g,
+      data = stan_fit_data(),
+      backend = "stan",
+      prior_vc_sd = 1,
+      chains = 2L,
+      warmup = 200L,
+      n_samples = 200L,
+      seed = 3L,
+      verbose = verbose
+    )))
+  }
+  expect_output(run(TRUE), "estimated sampling time: .* to .*2 chains of 400")
+  expect_silent(run(FALSE))
+})

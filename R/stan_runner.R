@@ -2,7 +2,8 @@
 #
 # Five internal functions carry a Stan program from text to draws:
 # .fb_stan_compile(), .fb_stan_sample(), .fb_stan_optimise(),
-# .fb_stan_log_density() and .fb_stan_draws(). Before any compile,
+# .fb_stan_log_density() and .fb_stan_draws(); .fb_stan_runtime_estimate()
+# times a short probe on the compiled program. Before any compile,
 # .fb_stan_toolchain() checks that cmdstanr is installed and that it finds a
 # CmdStan at or above the floor, and refuses by name when it does not.
 #
@@ -255,6 +256,93 @@
     show_messages = FALSE,
     ...
   ))
+}
+
+
+#' Estimate a run's sampling time from a short probe
+#'
+#' Runs one chain of 20 transitions on the compiled program with adaptation
+#' off and `max_treedepth = 1`, so each transition costs about one gradient,
+#' and divides CmdStan's own sampling time by the leapfrog steps taken. A
+#' NUTS transition takes from about 10 to about 100 gradient steps, so the
+#' estimate is a range over that span, not a point.
+#'
+#' @inheritParams .fb_stan_sample
+#' @return A list: `seconds_per_gradient`, `low` and `high` in seconds,
+#'   `chains`, `iterations` (warmup plus sampling, per chain) and `waves`
+#'   (how many rounds the chains run in, given the parallel limit).
+#' @noRd
+#' @keywords internal
+.fb_stan_runtime_estimate <- function(
+  model,
+  data,
+  seed,
+  chains = 4L,
+  iter_warmup = 1000L,
+  iter_sampling = 1000L
+) {
+  probe <- .fb_stan_sample(
+    model,
+    data,
+    seed,
+    chains = 1L,
+    iter_warmup = 0L,
+    iter_sampling = 20L,
+    adapt_engaged = FALSE,
+    max_treedepth = 1L,
+    diagnostics = NULL
+  )
+  steps <- sum(probe$sampler_diagnostics()[,, "n_leapfrog__"])
+  seconds <- sum(probe$time()$chains$sampling)
+  per_gradient <- seconds / max(steps, 1)
+
+  iterations <- as.integer(iter_warmup) + as.integer(iter_sampling)
+  waves <- ceiling(chains / .fb_stan_parallel_chains(chains))
+  list(
+    seconds_per_gradient = per_gradient,
+    low = per_gradient * iterations * 10 * waves,
+    high = per_gradient * iterations * 100 * waves,
+    chains = as.integer(chains),
+    iterations = iterations,
+    waves = waves
+  )
+}
+
+
+#' The printed line of a run-time estimate
+#'
+#' @param estimate A list from [.fb_stan_runtime_estimate()].
+#' @return One string.
+#' @noRd
+#' @keywords internal
+.fb_stan_format_estimate <- function(estimate) {
+  as_time <- function(s) {
+    if (s < 1) {
+      return("under 1 s")
+    }
+    if (s < 120) {
+      return(sprintf("%.0f s", s))
+    }
+    if (s < 7200) {
+      return(sprintf("%.0f min", s / 60))
+    }
+    sprintf("%.1f h", s / 3600)
+  }
+  sprintf(
+    paste0(
+      "  estimated sampling time: %s to %s (%d chain%s of %s iterations, ",
+      "in %d round%s; 10 to 100 gradient steps per iteration at %.2g ms ",
+      "per gradient)\n"
+    ),
+    as_time(estimate$low),
+    as_time(estimate$high),
+    estimate$chains,
+    if (estimate$chains == 1L) "" else "s",
+    format(estimate$iterations, big.mark = ","),
+    as.integer(estimate$waves),
+    if (estimate$waves == 1) "" else "s",
+    1000 * estimate$seconds_per_gradient
+  )
 }
 
 

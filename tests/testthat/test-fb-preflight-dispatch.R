@@ -114,3 +114,45 @@ test_that("dispatch: large-n path with generous ceiling passes through preflight
   expect_type(code, "character")
   expect_true(nchar(code) > 100L)
 })
+
+test_that("dispatch: the memory guard refuses on the native Stan route too", {
+  # The preflight runs before the stan branch of .dispatch_backend(), so
+  # backend = "stan" meets the same refusal before any program is emitted.
+  N <- 2e5L
+  df <- data.frame(
+    y = rnorm(N),
+    g = factor(sample.int(50000L, N, replace = TRUE))
+  )
+  fb <- fb_from_brms(y ~ (1 | g), data = df)
+  withr::local_options(flexyBayes.preflight_ceiling_gb = 0.0001)
+
+  err <- tryCatch(
+    flexyBayes:::.dispatch_backend(
+      fb = fb,
+      data = df,
+      backend = "stan",
+      known_matrices = list(),
+      weights = NULL,
+      n_samples = 100,
+      warmup = 100,
+      chains = 1,
+      prior_fixed_sd = 100,
+      prior_vc_sd = 1,
+      verbose = FALSE,
+      mcmc_verbose = FALSE,
+      return_code = TRUE,
+      the_call = NULL,
+      fixed = y ~ 1,
+      random = ~g,
+      residual = NULL,
+      family = "gaussian",
+      link = "identity",
+      data_name = "df"
+    ),
+    flexybayes_preflight_refusal = function(c) c,
+    error = function(e) e
+  )
+
+  expect_s3_class(err, "flexybayes_preflight_refusal")
+  expect_identical(err$reason_code, "design_memory_exceeds_ceiling")
+})

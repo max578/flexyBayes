@@ -536,6 +536,16 @@ register_canonical_mapper("stan", .mapper_stan)
   # Compile and sample ----------------------------------------------------
   started <- proc.time()[["elapsed"]]
   model <- .fb_stan_compile(program, stan_floor = attr(program, "stan_floor"))
+  if (isTRUE(verbose)) {
+    cat(.fb_stan_format_estimate(.fb_stan_runtime_estimate(
+      model,
+      stan_data,
+      seed,
+      chains = as.integer(chains),
+      iter_warmup = as.integer(warmup),
+      iter_sampling = as.integer(n_samples)
+    )))
+  }
   stan_fit <- do.call(
     .fb_stan_sample,
     c(
