@@ -536,6 +536,7 @@
     run = .fb_stan_hook_run,
     draws = .fb_stan_hook_draws,
     prior_readback = .fb_stan_hook_prior_readback,
+    point_value = .fb_stan_hook_point_value,
     route_rank = NA_integer_
   )
   # koine, the synthesis fourth-opinion slot, lives in flexyBayesOrchestra.

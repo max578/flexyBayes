@@ -203,10 +203,9 @@ test_that("the native Stan engine is registered with its hooks", {
   expect_false(e$default_in_auto)
   expect_true(is.na(e$route_rank))
   expect_identical(e$available_pkg, "cmdstanr")
-  for (h in c("emit", "run", "draws", "prior_readback")) {
+  for (h in c("emit", "run", "draws", "prior_readback", "point_value")) {
     expect_true(is.function(e[[h]]), label = h)
   }
-  expect_null(e$point_value)
   expect_identical(.backend_emit_fn("stan"), .fb_fit_stan)
   expect_false("stan" %in% .auto_default_backend_names())
 

@@ -22,9 +22,20 @@
 #' position of the random term among the IR's random terms, and is unused
 #' by a family module.
 #'
+#' Each module also states its density in dense R, written from the model
+#' and not from its Stan text, for the point-value gate
+#' (R/stan_reference.R). `reference_layout(ir, i, data)` lists the
+#' module's parameters in their declaration order, each with its length and
+#' lower bound. `reference_density()` evaluates the module at constrained
+#' parameter values `theta`: a covariance module's takes `(ir, i, theta,
+#' data)` and returns its `eta` contribution and `log_density`, and a family
+#' module's takes `(ir, theta, eta, data)` and returns the log density of
+#' its prior and of the response.
+#'
 #' @return A named list of manifest entries: `id`, `kind` (`"family"` or
 #'   `"covariance"`), `version`, `stan_floor`, `file` (under
-#'   `inst/stan/functions/`), the selector fields above, and `lower`.
+#'   `inst/stan/functions/`), the selector fields above, `lower`,
+#'   `reference_layout` and `reference_density`.
 #' @noRd
 #' @keywords internal
 .fb_stan_modules <- function() {
@@ -47,6 +58,13 @@
           ),
           likelihood = "  target += fb_gaussian_lpdf(y | eta, sigma);"
         )
+      },
+      reference_layout = function(ir, i = NULL, data) {
+        list(sigma = list(size = 1L, lower = 0))
+      },
+      reference_density = function(ir, theta, eta, data) {
+        stats::dlnorm(theta$sigma, 0, ir$priors$vc_sd, log = TRUE) +
+          sum(stats::dnorm(data$y, eta, theta$sigma, log = TRUE))
       }
     ),
     id = list(
@@ -82,6 +100,29 @@
             ),
             sprintf("  target += fb_id_lpdf(z_%d);", i)
           )
+        )
+      },
+      reference_layout = function(ir, i, data) {
+        n_levels <- length(ir$random_terms[[i]]$var_levels)
+        list(
+          sd = list(size = 1L, lower = 0),
+          z = list(size = n_levels, lower = -Inf)
+        )
+      },
+      reference_density = function(ir, i, theta, data) {
+        # The effects are the term's SD times its standardised effects, and
+        # reach the observations through a dense indicator design.
+        term <- ir$random_terms[[i]]
+        Z <- outer(as.character(data$frame[[term$var]]), term$var_levels, "==")
+        list(
+          eta = drop(Z %*% (theta$sd * theta$z)),
+          log_density = stats::dlnorm(
+            theta$sd,
+            0,
+            ir$priors$vc_sd,
+            log = TRUE
+          ) +
+            sum(stats::dnorm(theta$z, log = TRUE))
         )
       }
     )
