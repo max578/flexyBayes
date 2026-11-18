@@ -162,6 +162,9 @@
   # The native Stan route without cmdstanr, without CmdStan, or with
   # a CmdStan below the floor (R/stan_runner.R).
   .populate_refusal_registry_stan_runner()
+  # An engine registered through the engine socket that cannot fit the
+  # model, or whose draws miss a canonical name (R/socket_fit.R).
+  .populate_refusal_registry_socket()
 
   # Lock the refusal-reason registry (v0.3.8 scaffold).
   # The lock makes the registry immutable to user code once the

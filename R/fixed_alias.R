@@ -143,7 +143,7 @@
       columns = alias$columns
     ))
   }
-  if (backend %in% c("brms", "stan")) {
+  if (!backend %in% c("inla", "auto")) {
     stop(
       "flexybayes(): fixed_alias = \"drop\" is fitted on INLA, which fixes ",
       "the ",

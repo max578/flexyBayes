@@ -707,9 +707,13 @@ flexybayes <- function(
   .check_approximate_scheme(backend)
   .check_known_backend_name(
     backend,
-    allowed = c("auto", "inla", "brms", "stan")
+    allowed = c("auto", "inla", "brms", "stan", .socket_backend_names())
   )
-  backend <- match.arg(backend)
+  # An engine registered through the engine socket (R/socket_fit.R) is not
+  # in the default vector, so match.arg() would reject it.
+  if (!.is_socket_backend(backend)) {
+    backend <- match.arg(backend)
+  }
   eng_opts <- .fb_engine_opts(engine_in)
   if (!is.null(eng_opts)) {
     if (!is.null(eng_opts$n_samples)) {

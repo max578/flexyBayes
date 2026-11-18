@@ -171,17 +171,18 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
 
 #' The random-effect table of a native Stan fit
 #'
-#' @param object A `flexybayes_stan` fit.
+#' @param object A `flexybayes_stan` fit, or a fit from a socket engine.
+#' @param draws The fit's canonical draws.
 #' @return A named list of data frames, one per grouping factor, in the
 #'   columns every engine's table has.
 #' @noRd
 #' @keywords internal
-.fb_random_stan <- function(object) {
+.fb_random_stan <- function(object, draws = .fb_stan_canonical_draws(object)) {
   ir <- .fb_fit_ir(object)
   if (length(ir$random_terms) == 0L) {
     return(list())
   }
-  dm <- posterior::as_draws_matrix(.fb_stan_canonical_draws(object))
+  dm <- posterior::as_draws_matrix(draws)
   out <- lapply(ir$random_terms, function(term) {
     cols <- sprintf("r_%s[%s]", term$var, term$var_levels)
     x <- unclass(dm[, cols, drop = FALSE])

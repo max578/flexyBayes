@@ -540,6 +540,9 @@
   if (inherits(fit, "flexybayes_stan")) {
     return("stan")
   }
+  if (inherits(fit, "flexybayes_socket")) {
+    return(fit$extras$engine$name)
+  }
   paste(class(fit), collapse = "/")
 }
 
@@ -555,6 +558,9 @@
   }
   if (inherits(fit, "flexybayes_stan")) {
     return(.fb_conv_verdict_stan(fit))
+  }
+  if (inherits(fit, "flexybayes_socket")) {
+    return(.fb_conv_verdict_socket(fit))
   }
   list(
     engine = tryCatch(

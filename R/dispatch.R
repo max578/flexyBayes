@@ -1207,6 +1207,66 @@
     return(fit)
   }
 
+  # An engine registered through the engine socket. It runs through its own
+  # emit, run and draws hooks (R/socket_fit.R), and the routing policy does
+  # not list it, so only an explicit request reaches it.
+  if (.is_socket_backend(backend)) {
+    .fb_socket_refuse_capability(backend, fb, known_matrices)
+    entry <- .lookup_backend(backend)
+    settings <- list(
+      seed = seed,
+      chains = chains,
+      warmup = warmup,
+      n_samples = n_samples,
+      control = control
+    )
+    if (isTRUE(return_code)) {
+      return(entry$emit(fb, data, settings))
+    }
+    call_info <- list(
+      fixed = fixed,
+      random = random,
+      residual = residual,
+      data_name = data_name,
+      family = family,
+      link = link,
+      known_matrices = known_matrices,
+      weights = weights,
+      n_samples = n_samples,
+      warmup = warmup,
+      chains = chains,
+      seed = seed,
+      control = control,
+      prior_fixed_sd = prior_fixed_sd,
+      prior_vc_sd = prior_vc_sd,
+      na_action = na_action,
+      backend = backend,
+      aggregate = aggregate,
+      verbose = verbose
+    )
+    fit <- .fb_fit_via_hooks(entry, fb, data, settings, call_info, the_call)
+    fit$extras$backend_decision <- .build_routing_decision(
+      backend = backend,
+      path = "explicit_socket",
+      gate_checks = NULL,
+      reason = paste0(
+        "user requested the engine \"",
+        backend,
+        "\", registered through the engine socket ",
+        "(lgm_gate() not consulted on this path)."
+      ),
+      preflight_summary = preflight_result,
+      representation_plan = .representation_plan_from_preflight(
+        preflight_result
+      ),
+      rejected_routes = list()
+    )
+    if (!is.null(fb_dataset_meta_for_fit)) {
+      fit$extras$fb_dataset <- fb_dataset_meta_for_fit
+    }
+    return(fit)
+  }
+
   # Stan passthrough via brms. Opt-in only, backend = "auto" never
   # routes to Stan because brms's first-call compile latency (30-60s)
   # would silently break the auto-dispatch transparent-fast-path
@@ -1632,9 +1692,10 @@
       }
     }
   }
-  # By construction `backend` is "inla", "auto", "brms" or "stan"
-  # (match.arg). The "brms" and "stan" branches above always return before
-  # this point, so the `if` above is the only place `decision` is assigned.
+  # By construction `backend` is "inla", "auto", "brms", "stan" (match.arg)
+  # or a socket engine's name. The "brms", "stan" and socket branches above
+  # always return before this point, so the `if` above is the only place
+  # `decision` is assigned.
   # `decision` stays NULL only if that reachability invariant is ever broken,
   # and the NULL -> NA fallback below still refuses cleanly
   # (auto_no_active_route) instead of dereferencing a NULL `decision`.

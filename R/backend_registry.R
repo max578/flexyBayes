@@ -76,7 +76,8 @@
 #   engine          chr(1)  emit entry-point function name, or NA for a
 #                           dormant backend (resolved lazily at dispatch,
 #                           stored as a name string, not a closure, so a
-#                           load-time reference cannot fail).
+#                           load-time reference cannot fail). An engine
+#                           registered after load may give a function.
 #   grammars        chr     subset of .BACKEND_GRAMMAR_VOCABULARY.
 #   paradigm        chr(1)  inference-paradigm label (aligns with the
 #                           backend-independence registry's paradigms).
@@ -475,7 +476,7 @@
       call. = FALSE
     )
   }
-  if (is.na(e$engine)) {
+  if (!is.function(e$engine) && is.na(e$engine)) {
     stop(
       ".backend_emit_fn(): backend '",
       name,
@@ -485,6 +486,11 @@
       "'). It cannot be dispatched.",
       call. = FALSE
     )
+  }
+  # An engine registered through the socket may give its entry point as a
+  # function, which needs no lookup.
+  if (is.function(e$engine)) {
+    return(e$engine)
   }
   get(e$engine, envir = asNamespace("flexyBayes"), inherits = FALSE)
 }
