@@ -120,3 +120,25 @@ test_that("the gate fails on a planted defect: the effects scaled by a variance"
   gate <- pv_gate(planted, ir, d)
   expect_gt(gate$max_relative, 1e-8)
 })
+
+test_that("the gate holds under an fb_prior(): half-normals and flat fixed effects", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- pv_data()
+  ir <- pv_ir(d)
+  ir$priors <- fb_prior(
+    sigma ~ half_normal(0.9),
+    sd(group = "g") ~ half_normal(1.7),
+    sd(group = "h") ~ half_normal(0.4)
+  )
+  program <- .fb_emit_stan(ir)
+  gate <- pv_gate(program, ir, d)
+  expect_lt(gate$max_relative, 1e-8)
+
+  # A half-normal missing its fold to the positive half line is off by
+  # log(2) per slot, which the gate sees.
+  planted <- sub(" + log2()", "", program, fixed = TRUE)
+  expect_false(identical(planted, as.vector(program)))
+  expect_gt(pv_gate(planted, ir, d)$max_relative, 1e-8)
+})

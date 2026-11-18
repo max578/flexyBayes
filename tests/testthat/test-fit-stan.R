@@ -31,7 +31,13 @@ stan_fit_data <- function() {
 test_that("each module carries its own lowering in the manifest", {
   modules <- .fb_stan_modules()
   for (m in modules) {
-    expect_true(is.function(m$lower), label = m$id)
+    if (identical(m$kind, "prior")) {
+      # A prior module defines a density the slots name; it lowers nothing.
+      expect_true(is.character(m$distribution), label = m$id)
+    } else {
+      expect_true(is.function(m$lower), label = m$id)
+      expect_true(is.function(m$reference_density), label = m$id)
+    }
   }
   ir <- fb_from_asreml(fixed = y ~ x, random = ~g, data = stan_fit_data())
   id <- modules$id$lower(ir, 3L)

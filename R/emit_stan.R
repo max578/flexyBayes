@@ -52,10 +52,7 @@
         list(
           data = "  vector[N] y;",
           parameters = "  real<lower=0> sigma;",
-          priors = sprintf(
-            "  target += lognormal_lpdf(sigma | 0, %s);",
-            .fmt_num(ir$priors$vc_sd)
-          ),
+          priors = .fb_stan_prior_line(ir, "sigma"),
           likelihood = "  target += fb_gaussian_lpdf(y | eta, sigma);"
         )
       },
@@ -63,7 +60,7 @@
         list(sigma = list(size = 1L, lower = 0))
       },
       reference_density = function(ir, theta, eta, data) {
-        stats::dlnorm(theta$sigma, 0, ir$priors$vc_sd, log = TRUE) +
+        .fb_stan_reference_prior(ir, "sigma", theta$sigma) +
           sum(stats::dnorm(data$y, eta, theta$sigma, log = TRUE))
       }
     ),
@@ -93,11 +90,7 @@
           ),
           eta = sprintf("  eta += u_%d[idx_%d];", i, i),
           priors = c(
-            sprintf(
-              "  target += lognormal_lpdf(sd_%d | 0, %s);",
-              i,
-              .fmt_num(ir$priors$vc_sd)
-            ),
+            .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
             sprintf("  target += fb_id_lpdf(z_%d);", i)
           )
         )
@@ -116,15 +109,22 @@
         Z <- outer(as.character(data$frame[[term$var]]), term$var_levels, "==")
         list(
           eta = drop(Z %*% (theta$sd * theta$z)),
-          log_density = stats::dlnorm(
-            theta$sd,
-            0,
-            ir$priors$vc_sd,
-            log = TRUE
+          log_density = .fb_stan_reference_prior(
+            ir,
+            sprintf("sd_%d", i),
+            theta$sd
           ) +
             sum(stats::dnorm(theta$z, log = TRUE))
         )
       }
+    ),
+    half_normal = list(
+      id = "half_normal",
+      kind = "prior",
+      version = "1",
+      stan_floor = "2.40.0",
+      file = "prior_half_normal.stan",
+      distribution = "fb_half_normal"
     )
   )
 }
@@ -150,10 +150,7 @@
     data = c("  int<lower=0> K;", "  matrix[N, K] X;"),
     parameters = "  vector[K] b;",
     eta = "  vector[N] eta = X * b;",
-    priors = sprintf(
-      "  target += normal_lpdf(b | 0, %s);",
-      .fmt_num(ir$priors$fixed_sd)
-    )
+    priors = .fb_stan_prior_line(ir, "b")
   )
 }
 
@@ -184,8 +181,9 @@
 #' Check that every part of the IR has a native lowering
 #'
 #' @param ir An `fb_terms` object.
-#' @return A list: `family`, the id of the family module, and `terms`, the
-#'   id of the covariance module for each random term in IR order.
+#' @return A list: `family`, the id of the family module, `terms`, the id
+#'   of the covariance module for each random term in IR order, and
+#'   `priors`, the ids of the prior modules the slots use.
 #' @noRd
 #' @keywords internal
 .fb_stan_lowering_plan <- function(ir) {
@@ -208,14 +206,7 @@
     ))
   }
 
-  # Priors, offsets, addition terms, fixed terms ------------------------------
-  if (
-    !isTRUE(ir$priors$legacy) ||
-      !is.numeric(ir$priors$fixed_sd) ||
-      !is.numeric(ir$priors$vc_sd)
-  ) {
-    .fb_stan_not_lowered("a prior other than prior_fixed_sd and prior_vc_sd")
-  }
+  # Offsets, addition terms, fixed terms ------------------------------------
   if (length(ir$offsets) > 0L) {
     .fb_stan_not_lowered("an offset")
   }
@@ -266,7 +257,18 @@
       paste(residual_types, collapse = " + ")
     ))
   }
-  list(family = family[[1L]]$id, terms = unname(terms))
+
+  # Priors, each slot's distribution to the module that defines it ----------
+  slots <- .fb_stan_ir_prior_slots(ir)
+  priors <- Filter(
+    function(m) m$distribution %in% slots$distribution,
+    modules[kinds == "prior"]
+  )
+  list(
+    family = family[[1L]]$id,
+    terms = unname(terms),
+    priors = unname(vapply(priors, `[[`, character(1), "id"))
+  )
 }
 
 
@@ -283,7 +285,7 @@
 .fb_emit_stan <- function(ir) {
   plan <- .fb_stan_lowering_plan(ir)
   all_modules <- .fb_stan_modules()
-  module_ids <- unique(c(plan$family, plan$terms))
+  module_ids <- unique(c(plan$family, plan$terms, plan$priors))
   modules <- all_modules[module_ids]
 
   # Fragments, one set per part ---------------------------------------------

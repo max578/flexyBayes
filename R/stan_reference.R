@@ -113,7 +113,7 @@
       # Densities -------------------------------------------------------------
       b <- thetas[[1L]]$b
       eta <- drop(ref$X %*% b)
-      log_density <- sum(stats::dnorm(b, 0, fb$priors$fixed_sd, log = TRUE))
+      log_density <- .fb_stan_reference_prior(fb, "b", b)
       for (k in seq_along(parts)[-c(1L, 2L)]) {
         term <- parts[[k]]$module$reference_density(
           fb,

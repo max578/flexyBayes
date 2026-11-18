@@ -138,34 +138,151 @@
 
 #' The prior slots of an IR, with the prior each one should carry
 #'
-#' `prior_fixed_sd` is normal(0, prior_fixed_sd) on every fixed effect and
-#' `prior_vc_sd` is lognormal(0, prior_vc_sd) on the residual and on each
-#' random-term standard deviation.
+#' Two forms of prior lower. The scalar pair: `prior_fixed_sd` is
+#' normal(0, prior_fixed_sd) on every fixed effect and `prior_vc_sd` is
+#' lognormal(0, prior_vc_sd) on the residual and on each random-term
+#' standard deviation. An `fb_prior()` (the half-normal default among
+#' them): a half-normal on the residual and on each random-term standard
+#' deviation, one specification per slot, and no prior on the fixed
+#' effects, which are flat as under REML. Any other prior is refused by
+#' name, so no slot falls to an engine default.
 #'
-#' @param ir An `fb_terms` object with scalar priors.
+#' @param ir An `fb_terms` object.
 #' @return A data frame with one row per slot: `parameter` (the program's
 #'   name), `section`, `target_key`, `structure`, `input_id`,
-#'   `distribution`, `location` and `scale`.
+#'   `distribution` (`"normal"`, `"lognormal"`, `"fb_half_normal"` or
+#'   `"flat"`), `location` (`NA` where the distribution has none) and
+#'   `scale` (`NA` for `"flat"`).
 #' @noRd
 #' @keywords internal
 .fb_stan_ir_prior_slots <- function(ir) {
   n <- length(ir$random_terms)
   groups <- vapply(ir$random_terms, `[[`, character(1), "var")
   types <- vapply(ir$random_terms, `[[`, character(1), "type")
-  data.frame(
+  slots <- data.frame(
     parameter = c("b", "sigma", sprintf("sd_%d", seq_len(n))),
     section = c("fixed", "residual", rep("random", n)),
     target_key = c("b", "sigma", groups),
     structure = c("fixed", "units", types),
-    input_id = c(
-      "scalar:prior_fixed_sd",
-      rep("scalar:prior_vc_sd", n + 1L)
-    ),
-    distribution = c("normal", rep("lognormal", n + 1L)),
-    location = 0,
-    scale = c(ir$priors$fixed_sd, rep(ir$priors$vc_sd, n + 1L)),
     stringsAsFactors = FALSE
   )
+  prior <- ir$priors
+
+  # The scalar pair ----------------------------------------------------------
+  if (
+    !inherits(prior, "fb_prior") &&
+      isTRUE(prior$legacy) &&
+      is.numeric(prior$fixed_sd) &&
+      is.numeric(prior$vc_sd)
+  ) {
+    slots$input_id <- c(
+      "scalar:prior_fixed_sd",
+      rep("scalar:prior_vc_sd", n + 1L)
+    )
+    slots$distribution <- c("normal", rep("lognormal", n + 1L))
+    slots$location <- 0
+    slots$scale <- c(prior$fixed_sd, rep(prior$vc_sd, n + 1L))
+    return(slots)
+  }
+  if (!inherits(prior, "fb_prior")) {
+    .fb_stan_not_lowered("a prior other than fb_prior() or the scalar pair")
+  }
+
+  # An fb_prior(): one half-normal per variance slot -------------------------
+  keys <- vapply(prior$specs, .fb_manifest_spec_key, character(1))
+  for (spec in prior$specs) {
+    type <- spec$target$type %||% ""
+    key <- .fb_manifest_spec_key(spec)
+    if (!type %in% c("sigma", "sd") || !key %in% slots$target_key[-1L]) {
+      .fb_stan_not_lowered(paste0(
+        "the prior on ",
+        .fb_manifest_spec_input_id(spec),
+        ", which matches no residual or random-term standard deviation"
+      ))
+    }
+    if (!identical(spec$spec$family, "half_normal")) {
+      .fb_stan_not_lowered(paste0(
+        "the ",
+        spec$spec$family,
+        " prior on ",
+        .fb_manifest_spec_input_id(spec)
+      ))
+    }
+  }
+  if (anyDuplicated(keys) > 0L) {
+    .fb_stan_not_lowered(paste0(
+      "two priors on ",
+      keys[duplicated(keys)][[1L]]
+    ))
+  }
+  unstated <- setdiff(slots$target_key[-1L], keys)
+  if (length(unstated) > 0L) {
+    .fb_stan_not_lowered(
+      paste0(
+        "a standard deviation with no stated prior (",
+        paste(unstated, collapse = ", "),
+        ")"
+      ),
+      instead = "State a half_normal() prior on it in fb_prior()."
+    )
+  }
+  spec_of <- prior$specs[match(slots$target_key[-1L], keys)]
+  slots$input_id <- c(
+    NA_character_,
+    vapply(spec_of, .fb_manifest_spec_input_id, character(1))
+  )
+  slots$distribution <- c("flat", rep("fb_half_normal", n + 1L))
+  slots$location <- NA_real_
+  slots$scale <- c(
+    NA_real_,
+    vapply(spec_of, function(s) as.numeric(s$spec$args$scale), numeric(1))
+  )
+  slots
+}
+
+
+#' The prior statement of one parameter, as a program line
+#'
+#' @param ir An `fb_terms` object.
+#' @param parameter The program's name of the parameter.
+#' @return A character vector: one line, or none for a flat prior.
+#' @noRd
+#' @keywords internal
+.fb_stan_prior_line <- function(ir, parameter) {
+  slots <- .fb_stan_ir_prior_slots(ir)
+  s <- slots[slots$parameter == parameter, ]
+  args <- c(s$location, s$scale)
+  args <- args[!is.na(args)]
+  if (identical(s$distribution, "flat")) {
+    return(character(0))
+  }
+  sprintf(
+    "  target += %s_lpdf(%s | %s);",
+    s$distribution,
+    parameter,
+    paste(vapply(args, .fmt_num, character(1)), collapse = ", ")
+  )
+}
+
+
+#' The log density of one prior slot, in base R
+#'
+#' @param ir An `fb_terms` object.
+#' @param parameter The program's name of the parameter.
+#' @param value The parameter's value, a vector for the fixed effects.
+#' @return The summed log density.
+#' @noRd
+#' @keywords internal
+.fb_stan_reference_prior <- function(ir, parameter, value) {
+  slots <- .fb_stan_ir_prior_slots(ir)
+  s <- slots[slots$parameter == parameter, ]
+  sum(switch(
+    s$distribution,
+    flat = 0,
+    normal = stats::dnorm(value, s$location, s$scale, log = TRUE),
+    lognormal = stats::dlnorm(value, s$location, s$scale, log = TRUE),
+    fb_half_normal = log(2) + stats::dnorm(value, 0, s$scale, log = TRUE)
+  ))
 }
 
 
@@ -182,28 +299,37 @@
 .fb_manifest_stan <- function(ir, program) {
   wanted <- .fb_stan_ir_prior_slots(ir)
   readback <- .fb_stan_prior_readback(program)
-  inputs <- .fb_manifest_inputs(
-    ir,
-    scalars = list(
+  scalars <- if (inherits(ir$priors, "fb_prior")) {
+    list()
+  } else {
+    list(
       prior_fixed_sd = sprintf("normal(0, %.12g)", ir$priors$fixed_sd),
       prior_vc_sd = sprintf("lognormal(0, %.12g)", ir$priors$vc_sd)
     )
-  )
+  }
+  inputs <- .fb_manifest_inputs(ir, scalars = scalars)
   read_text <- paste0(readback$distribution, "(", readback$arguments, ")")
 
   rows <- lapply(seq_len(nrow(wanted)), function(k) {
     w <- wanted[k, ]
     hit <- which(readback$parameter == w$parameter)
     found <- length(hit) == 1L
-    agrees <- found &&
-      identical(readback$distribution[[hit]], w$distribution) &&
-      isTRUE(all.equal(
-        suppressWarnings(as.numeric(
-          strsplit(readback$arguments[[hit]], ",", fixed = TRUE)[[1L]]
-        )),
-        c(w$location, w$scale),
-        tolerance = 1e-12
-      ))
+    args <- c(w$location, w$scale)
+    args <- args[!is.na(args)]
+    # A flat slot agrees when the program states no prior on it.
+    agrees <- if (identical(w$distribution, "flat")) {
+      length(hit) == 0L
+    } else {
+      found &&
+        identical(readback$distribution[[hit]], w$distribution) &&
+        isTRUE(all.equal(
+          suppressWarnings(as.numeric(
+            strsplit(readback$arguments[[hit]], ",", fixed = TRUE)[[1L]]
+          )),
+          args,
+          tolerance = 1e-12
+        ))
+    }
     data.frame(
       slot_id = paste0("stan:", w$parameter),
       engine = "stan",
@@ -212,7 +338,15 @@
       target_key = w$target_key,
       input_id = w$input_id,
       structure = w$structure,
-      emitted = sprintf("%s(%.12g, %.12g)", w$distribution, 0, w$scale),
+      emitted = if (length(args) == 0L) {
+        w$distribution
+      } else {
+        sprintf(
+          "%s(%s)",
+          w$distribution,
+          paste(sprintf("%.12g", args), collapse = ", ")
+        )
+      },
       readback = if (found) read_text[[hit]] else NA_character_,
       readback_agrees = agrees,
       source = "package",
