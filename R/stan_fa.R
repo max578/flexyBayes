@@ -159,9 +159,8 @@
 
 #' The ranks a validation run has admitted
 #'
-#' None has been admitted: rule v5 decides. The internal option
-#' `flexyBayes.fa_validation` opens k = 1 to 4 so that a validation
-#' harness can fit the ranks it is validating; no help page names it.
+#' None has been admitted. The internal option `flexyBayes.fa_validation`
+#' opens k = 1 to 4.
 #'
 #' @param kernel `"K1"` or `"K2"`.
 #' @param surface `"fa"` or `"rr"`.
@@ -578,9 +577,10 @@
 
 #' The dense log density of the response under fa term i
 #'
-#' Written from the model: Var(y) = (G[env, env] * K[gen, gen]) +
-#' sigma^2 I, with G = Lambda Lambda' + diag(psi^2), K the identity for K1,
-#' one Cholesky factor of the full N x N matrix, plus the term's priors.
+#' Written from the model: Var(y) = Z (G %x% K) Z' + sigma^2 I, with Z
+#' the incidence of each row's environment-by-genotype cell, and
+#' G = Lambda Lambda' + diag(psi^2), K the identity for K1, one Cholesky
+#' factor of the full N x N matrix, plus the term's priors.
 #'
 #' @param ir An `fb_terms` object, its fa terms filled.
 #' @param i The term's position among the random terms.
