@@ -466,6 +466,65 @@
 }
 
 
+# The native Stan route records the sampler's evidence on the fit
+# (R/fit_stan.R), so the verdict reads the record alone. The thresholds and
+# votes are the brms verdict's: R-hat, bulk and tail ESS, divergences and
+# E-BFMI vote, and treedepth saturation is reported without voting.
+.fb_conv_verdict_stan <- function(fit) {
+  d <- .fb_brms_diagnostics(fit)
+  conv <- fit$extras$convergence
+  ok <- d$ok
+  reasons <- d$reasons
+
+  tail_ess <- .fb_drop_bookkeeping(conv$n_eff_tail %||% numeric(0))
+  tail_ess <- tail_ess[is.finite(tail_ess)]
+  min_ess_tail <- if (length(tail_ess) > 0L) min(tail_ess) else NA_real_
+  ebfmi <- conv$ebfmi[is.finite(conv$ebfmi %||% numeric(0))]
+  min_ebfmi <- if (length(ebfmi) > 0L) min(ebfmi) else NA_real_
+
+  if (is.finite(min_ebfmi) && min_ebfmi < .FB_CONV_EBFMI_MIN) {
+    ok <- FALSE
+    reasons <- c(
+      reasons,
+      sprintf(
+        "E-BFMI %.3f on the worst chain is below %.1f",
+        min_ebfmi,
+        .FB_CONV_EBFMI_MIN
+      )
+    )
+  }
+  if (is.finite(min_ess_tail) && min_ess_tail < .FB_CONV_ESS_MIN) {
+    ok <- FALSE
+    reasons <- c(
+      reasons,
+      sprintf(
+        "min tail ESS %.0f is below %d",
+        min_ess_tail,
+        as.integer(.FB_CONV_ESS_MIN)
+      )
+    )
+  }
+
+  list(
+    engine = "stan",
+    ok = ok,
+    reasons = as.character(reasons),
+    evidence = list(
+      mode_status = NA_real_,
+      mlik = NA_real_,
+      numerical_confirm = NA,
+      max_rhat = d$max_rhat,
+      min_ess_bulk = d$min_ess_bulk,
+      n_divergent = d$n_divergent,
+      min_ess_tail = min_ess_tail,
+      min_ebfmi = min_ebfmi,
+      n_max_treedepth = conv$n_max_treedepth %||% NA_integer_,
+      max_treedepth = conv$max_treedepth %||% NA_real_
+    )
+  )
+}
+
+
 # --- the one function every consumer calls ---------------------------- #
 
 # The engine a fit came from, named for a verdict: "brms" or "inla" by
@@ -477,6 +536,9 @@
   }
   if (inherits(fit, "flexybayes_inla")) {
     return("inla")
+  }
+  if (inherits(fit, "flexybayes_stan")) {
+    return("stan")
   }
   paste(class(fit), collapse = "/")
 }
@@ -490,6 +552,9 @@
   }
   if (inherits(fit, "flexybayes_brms")) {
     return(.fb_conv_verdict_brms(fit))
+  }
+  if (inherits(fit, "flexybayes_stan")) {
+    return(.fb_conv_verdict_stan(fit))
   }
   list(
     engine = tryCatch(

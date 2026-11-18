@@ -124,12 +124,15 @@ test_that("the 0.9.3 population registers the expected backends", {
   # in 0.9.3 (see NEWS.md): no registry row, export, code path, or
   # `Suggests` entry remains, re-entry, if ever proposed, is a fresh
   # implementation, not a repair of a retained descriptor.
+  # 0.20.0 registers the native Stan route as "stan", a new engine and not
+  # the withdrawn one.
   expect_setequal(
     flexyBayes:::.registered_backend_names(),
-    c("inla", "brms")
+    c("inla", "brms", "stan")
   )
   expect_identical(flexyBayes:::.lookup_backend("inla")$status, "active")
   expect_identical(flexyBayes:::.lookup_backend("brms")$status, "active")
+  expect_identical(flexyBayes:::.lookup_backend("stan")$status, "active")
   # (koine, the dormant 4th-backend slot, moved to flexyBayesOrchestra in the
   # lean-core split, 2026-06-06; it is no longer registered in the core.)
   # brms is retained as the engine label (the brms -> stan rename was
@@ -203,15 +206,17 @@ test_that(".available_backend_names() are active and installed", {
       expect_true(requireNamespace(e$available_pkg, quietly = TRUE), info = nm)
     }
   }
-  # 0.9.3 withdrew the package's third native engine entirely (see
-  # NEWS.md); only the two active engines are ever registered.
+  # 0.9.3 withdrew the package's earlier native engine entirely (see
+  # NEWS.md). 0.20.0 registers the native Stan route, available where
+  # cmdstanr is installed.
   # Only the engines whose packages are installed are available, so the
   # expectation follows the machine (the INLA-absent check has no INLA).
   # as.character() so that a machine with neither engine installed gives
   # character(0) instead of NULL, which expect_setequal() rejects.
   expected <- as.character(c(
     if (requireNamespace("INLA", quietly = TRUE)) "inla",
-    if (requireNamespace("brms", quietly = TRUE)) "brms"
+    if (requireNamespace("brms", quietly = TRUE)) "brms",
+    if (requireNamespace("cmdstanr", quietly = TRUE)) "stan"
   ))
   expect_setequal(avail, expected)
 })

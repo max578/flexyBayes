@@ -1,0 +1,199 @@
+# methods_stan.R, the methods a native Stan fit needs beyond the parent's.
+#
+# A `flexybayes_stan` fit carries the `$glm` shim, the variance-component
+# table and the convergence record the parent `flexybayes` methods read, so
+# print(), summary(), coef(), ranef(), vcov(), fitted() and residuals() are
+# the parent's. The methods here are those whose parent reads an engine's
+# own slots or refuses: confint(), prior_summary(), canonical_names(),
+# fb_as_draws_simple() and the posterior draws generics. predict() and
+# fb_log_posterior() refuse by name until the native route has them.
+
+#' Methods for a fit on the native Stan route
+#'
+#' A fit made with `backend = "stan"` has class
+#' `c("flexybayes_stan", "flexybayes", "list")`. Most generics reach the
+#' shared `flexybayes` methods. These are the ones the native route
+#' answers itself.
+#'
+#' The draws carry canonical names: `(Intercept)` and the other
+#' fixed-effect columns as [stats::model.matrix()] names them, `sigma` for
+#' the residual standard deviation, `sd_<group>` for each random term's
+#' standard deviation, and `r_<group>[<level>]` for each level's random
+#' effect. `as_draws()` returns a `draws_array` and keeps the chains, so
+#' `posterior::as_draws_array()` does too.
+#'
+#' @param object,x,fit A `flexybayes_stan` fit.
+#' @param parm Fixed-effect names to return, or `NULL` (the default) for
+#'   all.
+#' @param level Credible level, as a proportion.
+#' @param drop `TRUE` to leave the draws with no canonical name out of the
+#'   unmapped list.
+#' @param n_draws Accepted for compatibility with the other engines'
+#'   methods. The draws are those the sampler kept.
+#' @param ... For `fb_as_draws_simple()`, `n_samples` is refused with
+#'   `method_argument_not_supported`. Ignored elsewhere.
+#' @returns `confint()`: a matrix of posterior quantiles, one row per
+#'   fixed effect. `prior_summary()`: a `prior_summary_flexybayes` object.
+#'   `canonical_names()`: the name map. `fb_as_draws_simple()`: a named list
+#'   of draw vectors under the program's names. The draws generics: a
+#'   \pkg{posterior} draws object. `predict()` and `fb_log_posterior()`
+#'   refuse.
+#' @name flexybayes_stan
+NULL
+
+#' @rdname flexybayes_stan
+#' @export
+confint.flexybayes_stan <- function(object, parm = NULL, level = 0.95, ...) {
+  draws <- attr(object$glm, "posterior_draws")
+  alpha <- 1 - level
+  probs <- c(alpha / 2, 1 - alpha / 2)
+  out <- t(apply(draws, 2L, stats::quantile, probs = probs, names = FALSE))
+  if (ncol(draws) == 0L) {
+    out <- matrix(numeric(0), 0L, 2L)
+  }
+  rownames(out) <- colnames(draws)
+  colnames(out) <- paste0(round(probs * 100, 1), "%")
+  if (!is.null(parm)) {
+    out <- out[parm, , drop = FALSE]
+  }
+  out
+}
+
+#' @rdname flexybayes_stan
+#' @export
+#' @exportS3Method rstantools::prior_summary
+prior_summary.flexybayes_stan <- function(object, ...) {
+  out <- .prior_summary_impl(
+    object,
+    backend_label = "stan",
+    declaration_only = FALSE
+  )
+  # The program states normal(0, prior_fixed_sd) on every coefficient
+  # whether or not the call wrote the argument.
+  out$fixed_sd_engine_default <- paste0(
+    "normal(0, ",
+    .fmt_num(.fb_fit_ir(object)$priors$fixed_sd),
+    "), the argument's default, on each one, intercept included"
+  )
+  out
+}
+
+#' @rdname flexybayes_stan
+#' @export
+canonical_names.flexybayes_stan <- function(fit, drop = FALSE, ...) {
+  res <- .mapper_stan(fit, .fb_fit_ir(fit))
+  res$source <- "registry"
+  .maybe_attach_unmapped(res, fit, drop, backend = "stan")
+}
+
+#' @rdname flexybayes_stan
+#' @export
+fb_as_draws_simple.flexybayes_stan <- function(fit, ...) {
+  if ("n_samples" %in% names(list(...))) {
+    .fb_refuse_method_argument(
+      "fb_as_draws_simple() on a native Stan fit",
+      "n_samples",
+      paste0(
+        "it returns every draw the sampler stored; the fit's `n_samples` ",
+        "and `chains` set how many there are."
+      )
+    )
+  }
+  map <- .mapper_stan(fit, .fb_fit_ir(fit))$map
+  m <- posterior::as_draws_matrix(posterior::subset_draws(
+    fit$stan$draws(format = "draws_array"),
+    variable = names(map)
+  ))
+  cols <- posterior::variables(m)
+  stats::setNames(
+    lapply(seq_along(cols), function(j) as.numeric(m[, j])),
+    cols
+  )
+}
+
+#' @rdname flexybayes_stan
+#' @exportS3Method posterior::as_draws
+as_draws.flexybayes_stan <- function(x, n_draws = 1000L, ...) {
+  .fb_stan_canonical_draws(x)
+}
+
+#' @rdname flexybayes_stan
+#' @exportS3Method posterior::as_draws_df
+as_draws_df.flexybayes_stan <- function(x, n_draws = 1000L, ...) {
+  posterior::as_draws_df(.fb_stan_canonical_draws(x))
+}
+
+#' @rdname flexybayes_stan
+#' @exportS3Method posterior::as_draws_matrix
+as_draws_matrix.flexybayes_stan <- function(x, n_draws = 1000L, ...) {
+  posterior::as_draws_matrix(.fb_stan_canonical_draws(x))
+}
+
+#' @rdname flexybayes_stan
+#' @export
+predict.flexybayes_stan <- function(object, ...) {
+  .fb_stan_method_unavailable("predict()", ...)
+}
+
+#' @rdname flexybayes_stan
+#' @export
+fb_log_posterior.flexybayes_stan <- function(fit, ...) {
+  .fb_c4_abstain(
+    backend = "the native Stan backend",
+    detail = paste0(
+      "The native route's log density is checked against an independent ",
+      "evaluation before it is offered as a C4 producer, and that check ",
+      "is not in this version."
+    )
+  )
+}
+
+
+#' Refuse a method the native Stan route does not have yet
+#'
+#' @param what The call, as the user wrote it.
+#' @param ... The call's further arguments, which are not read.
+#' @return Does not return.
+#' @noRd
+#' @keywords internal
+.fb_stan_method_unavailable <- function(what, ...) {
+  stop(.fb_refusal_condition(
+    reason_code = "native_stan_method_unavailable",
+    message = paste0(
+      what,
+      " is not available on a fit from the native Stan route in this ",
+      "version.\n  Refit with backend = \"inla\" or backend = \"brms\" ",
+      "to use it."
+    )
+  ))
+}
+
+
+#' The random-effect table of a native Stan fit
+#'
+#' @param object A `flexybayes_stan` fit.
+#' @return A named list of data frames, one per grouping factor, in the
+#'   columns every engine's table has.
+#' @noRd
+#' @keywords internal
+.fb_random_stan <- function(object) {
+  ir <- .fb_fit_ir(object)
+  if (length(ir$random_terms) == 0L) {
+    return(list())
+  }
+  dm <- posterior::as_draws_matrix(.fb_stan_canonical_draws(object))
+  out <- lapply(ir$random_terms, function(term) {
+    cols <- sprintf("r_%s[%s]", term$var, term$var_levels)
+    x <- unclass(dm[, cols, drop = FALSE])
+    .fb_random_rows(
+      group = term$var,
+      level = term$var_levels,
+      estimate = colMeans(x),
+      std_error = apply(x, 2L, stats::sd),
+      conf_low = apply(x, 2L, stats::quantile, probs = 0.025, names = FALSE),
+      conf_high = apply(x, 2L, stats::quantile, probs = 0.975, names = FALSE)
+    )
+  })
+  names(out) <- vapply(ir$random_terms, `[[`, character(1), "var")
+  out
+}

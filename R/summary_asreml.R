@@ -46,6 +46,9 @@
   if (!is.null(object$brms)) {
     return("brms")
   }
+  if (!is.null(object$stan) || inherits(object, "flexybayes_stan")) {
+    return("stan")
+  }
   if (inherits(object, "flexybayes_inla")) {
     return("inla")
   }
@@ -64,6 +67,7 @@
     engine,
     inla = "INLA nested Laplace approximation",
     brms = "Stan HMC via brms",
+    stan = "native Stan HMC via cmdstanr",
     "unrecorded"
   )
 }
@@ -1287,6 +1291,7 @@
       engine,
       inla = .fb_random_inla(object),
       brms = .fb_random_brms(object),
+      stan = .fb_random_stan(object),
       .fb_random_blups(object)
     ),
     error = function(e) {

@@ -419,13 +419,33 @@
   if (is.na(backend) || !nzchar(backend) || backend %in% allowed) {
     return(invisible(NULL))
   }
+  engines <- paste0("\"", setdiff(allowed, "auto"), "\"")
+  listed <- if (length(engines) > 1L) {
+    paste0(
+      paste(engines[-length(engines)], collapse = ", "),
+      " and ",
+      engines[[length(engines)]]
+    )
+  } else {
+    engines
+  }
   stop(.fb_refusal_condition(
     reason_code = "unknown_backend",
     message = paste0(
       "backend = \"",
       backend,
-      "\" is not a recognised flexyBayes engine. The active engines are ",
-      "\"inla\" and \"brms\" (or \"auto\" to let flexyBayes choose)."
+      "\" is not a recognised flexyBayes engine. ",
+      if (length(engines) > 1L) {
+        "The engines this call accepts are "
+      } else {
+        "The engine this call accepts is "
+      },
+      listed,
+      if ("auto" %in% allowed) {
+        " (or \"auto\" to let flexyBayes choose)."
+      } else {
+        "."
+      }
     ),
     family_class = "flexybayes_unknown_backend_refusal",
     backend = backend
@@ -1133,6 +1153,60 @@
     ))
   }
 
+  # The native Stan route. Opt-in only, and the emitter refuses by name any
+  # part of the model no module lowers.
+  if (identical(backend, "stan")) {
+    fit <- .backend_emit_fn("stan")(
+      fb = fb,
+      data = data,
+      known_matrices = known_matrices,
+      weights = weights,
+      n_samples = n_samples,
+      warmup = warmup,
+      chains = chains,
+      seed = seed,
+      control = control,
+      prior_fixed_sd = prior_fixed_sd,
+      prior_vc_sd = prior_vc_sd,
+      verbose = verbose,
+      mcmc_verbose = mcmc_verbose,
+      return_code = return_code,
+      the_call = the_call,
+      fixed = fixed,
+      random = random,
+      residual = residual,
+      family = family,
+      link = link,
+      data_name = data_name,
+      na_action = na_action,
+      requested_backend = backend,
+      requested_aggregate = aggregate
+    )
+    if (return_code) {
+      return(fit)
+    }
+    fit$extras$backend_decision <- .build_routing_decision(
+      backend = "stan",
+      path = "explicit_stan",
+      gate_checks = NULL,
+      reason = paste0(
+        "user requested the native Stan route explicitly ",
+        "(lgm_gate() not consulted on this path)."
+      ),
+      preflight_summary = preflight_result,
+      representation_plan = .representation_plan_from_preflight(
+        preflight_result
+      ),
+      rejected_routes = list()
+    )
+    fit$extras$fb_terms <- fb
+    if (!is.null(fb_dataset_meta_for_fit)) {
+      fit$extras$fb_dataset <- fb_dataset_meta_for_fit
+    }
+    fit$exactness <- "exact"
+    return(fit)
+  }
+
   # Stan passthrough via brms. Opt-in only, backend = "auto" never
   # routes to Stan because brms's first-call compile latency (30-60s)
   # would silently break the auto-dispatch transparent-fast-path
@@ -1558,12 +1632,12 @@
       }
     }
   }
-  # By construction `backend` is "inla", "auto", or "brms" (match.arg).
-  # The "brms" branch above always returns before this point, so the
-  # `if` above is the only place `decision` is assigned. `decision`
-  # stays NULL only if that reachability invariant is ever broken, and
-  # the NULL -> NA fallback below still refuses cleanly (auto_no_active_route)
-  # instead of dereferencing a NULL `decision`.
+  # By construction `backend` is "inla", "auto", "brms" or "stan"
+  # (match.arg). The "brms" and "stan" branches above always return before
+  # this point, so the `if` above is the only place `decision` is assigned.
+  # `decision` stays NULL only if that reachability invariant is ever broken,
+  # and the NULL -> NA fallback below still refuses cleanly
+  # (auto_no_active_route) instead of dereferencing a NULL `decision`.
 
   # The auto path resolves the fallback engine into decision$backend (inla,
   # or brms for a model brms can fit). When no active backend can

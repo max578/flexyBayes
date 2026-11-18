@@ -536,20 +536,20 @@ test_that("T7: every emitter call site returns a manifest or returns code", {
   expect_equal(
     as.list(counts),
     list(
-      "dispatch.R .backend_emit_fn" = 3L,
+      "dispatch.R .backend_emit_fn" = 4L,
       "dispatch.R emit_count_aggregated" = 1L,
       "flexybayes.R emit_brms" = 1L,
       "stream_aggregate.R emit_count_aggregated" = 1L
     ),
     ignore_attr = TRUE
   )
-  expect_equal(nrow(sites), 6L)
+  expect_equal(nrow(sites), 7L)
   # No R/ code reaches the aggregated Gaussian emit.
   expect_false("emit_gaussian_aggregated" %in% sites$emitter)
   # The one direct emit_brms() call returns Stan code.
   review <- sites[sites$emitter == "emit_brms", ]
   expect_match(review$text, "return_code = TRUE", fixed = TRUE)
-  # The resolved emitters are the two that attach a manifest.
+  # The resolved emitters are the three that attach a manifest.
   expect_identical(
     flexyBayes:::.backend_emit_fn("inla"),
     flexyBayes:::emit_inla
@@ -558,8 +558,18 @@ test_that("T7: every emitter call site returns a manifest or returns code", {
     flexyBayes:::.backend_emit_fn("brms"),
     flexyBayes:::emit_brms
   )
-  # Each emitter function attaches the manifest itself.
-  for (fn in c("emit_inla", "emit_brms", ".agg_count_build_fit")) {
+  expect_identical(
+    flexyBayes:::.backend_emit_fn("stan"),
+    flexyBayes:::.fb_fit_stan
+  )
+  # Each emitter function attaches the manifest itself, the native Stan
+  # route through the fit it assembles.
+  for (fn in c(
+    "emit_inla",
+    "emit_brms",
+    ".agg_count_build_fit",
+    ".fb_stan_fit_object"
+  )) {
     body_txt <- paste(
       deparse(get(fn, envir = asNamespace("flexyBayes"))),
       collapse = " "

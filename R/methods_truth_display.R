@@ -134,6 +134,9 @@
   if (identical(backend, "brms")) {
     return("brms / Stan HMC")
   }
+  if (identical(backend, "stan")) {
+    return("native Stan HMC (cmdstanr)")
+  }
   if (identical(backend, "inla")) {
     if (identical(path, "aggregated_inla")) {
       return("INLA Laplace (aggregated)")

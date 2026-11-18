@@ -491,7 +491,7 @@
 
 # --- v0.5.0 population --------------------------------------------- #
 
-# .populate_backend_registry_v050(): registers the two active
+# .populate_backend_registry_v050(): registers the three active
 # backends. brms is the engine label. The Stan/HMC sampler is the
 # paradigm attribute, not the name. `default_in_auto` encodes the auto candidate
 # set c("inla"): INLA is auto-considered, brms is opt-in only (its
@@ -519,6 +519,24 @@
     available_pkg = "brms",
     default_in_auto = FALSE,
     capability_predicate = .capability_brms
+  )
+  # The native Stan route (R/emit_stan.R, R/fit_stan.R). Opt-in like brms,
+  # and `auto` never tries it. The emitter refuses by name any part of the
+  # model no module lowers.
+  .register_backend(
+    name = "stan",
+    status = "active",
+    engine = ".fb_fit_stan",
+    grammars = c("asreml", "brms"),
+    paradigm = "hmc_nuts",
+    available_pkg = "cmdstanr",
+    default_in_auto = FALSE,
+    registered_in_adr = "0.20.0 native Stan route",
+    emit = .fb_stan_hook_emit,
+    run = .fb_stan_hook_run,
+    draws = .fb_stan_hook_draws,
+    prior_readback = .fb_stan_hook_prior_readback,
+    route_rank = NA_integer_
   )
   # koine, the synthesis fourth-opinion slot, lives in flexyBayesOrchestra.
   # The backend registry locks at .onLoad and resolves engines from this

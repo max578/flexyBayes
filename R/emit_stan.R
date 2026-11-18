@@ -2,19 +2,29 @@
 #
 # A program is composed from modules. Each module is one file of Stan
 # functions in inst/stan/functions/, one per family or covariance function,
-# with a manifest row naming its file and the oldest CmdStan it compiles
-# on (`stan_floor`). The emitter writes the data, parameters and model
-# blocks around the modules a model uses, and states every prior in the
-# program text with a normalised `_lpdf`, so the program's log density is
-# the model's.
+# with a manifest entry naming its file, the oldest CmdStan it compiles on
+# (`stan_floor`) and its lowering: a function that returns the program
+# fragments for one family or one random term. The fixed effects are the
+# one part every program has, and their fragments are written here. The
+# emitter only composes fragments, so a new module adds a manifest entry and
+# a file and touches nothing else. Every prior is stated in the program text
+# with a normalised `_lpdf`, so the program's log density is the model's.
 #
 # A family, term or residual that no module lowers is refused by name.
 
 #' The native Stan modules
 #'
-#' @return A named list of manifest rows, one per module: `id`, `kind`
-#'   (`"family"` or `"covariance"`), `version`, `stan_floor` and `file`
-#'   (under `inst/stan/functions/`).
+#' Each entry is a manifest row. A family module carries the `family` and
+#' `link` it lowers, and a covariance module the IR `term_types` it lowers.
+#' `lower(ir, i)` returns the fragments of one instance as a list with any
+#' of the elements `data`, `parameters`, `transformed`, `eta`, `priors` and
+#' `likelihood`, each a character vector of program lines. `i` is the
+#' position of the random term among the IR's random terms, and is unused
+#' by a family module.
+#'
+#' @return A named list of manifest entries: `id`, `kind` (`"family"` or
+#'   `"covariance"`), `version`, `stan_floor`, `file` (under
+#'   `inst/stan/functions/`), the selector fields above, and `lower`.
 #' @noRd
 #' @keywords internal
 .fb_stan_modules <- function() {
@@ -24,19 +34,61 @@
       kind = "family",
       version = "1",
       stan_floor = "2.40.0",
-      file = "family_gaussian.stan"
+      file = "family_gaussian.stan",
+      family = "gaussian",
+      link = "identity",
+      lower = function(ir, i = NULL) {
+        list(
+          data = "  vector[N] y;",
+          parameters = "  real<lower=0> sigma;",
+          priors = sprintf(
+            "  target += lognormal_lpdf(sigma | 0, %s);",
+            .fmt_num(ir$priors$vc_sd)
+          ),
+          likelihood = "  target += fb_gaussian_lpdf(y | eta, sigma);"
+        )
+      }
     ),
     id = list(
       id = "id",
       kind = "covariance",
       version = "1",
       stan_floor = "2.40.0",
-      file = "cov_id.stan"
+      file = "cov_id.stan",
+      term_types = c("simple", "ide", "id"),
+      lower = function(ir, i) {
+        list(
+          data = c(
+            sprintf("  int<lower=1> J_%d;", i),
+            sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i)
+          ),
+          parameters = c(
+            sprintf("  real<lower=0> sd_%d;", i),
+            sprintf("  vector[J_%d] z_%d;", i, i)
+          ),
+          transformed = sprintf(
+            "  vector[J_%d] u_%d = fb_id_effects(z_%d, sd_%d);",
+            i,
+            i,
+            i,
+            i
+          ),
+          eta = sprintf("  eta += u_%d[idx_%d];", i, i),
+          priors = c(
+            sprintf(
+              "  target += lognormal_lpdf(sd_%d | 0, %s);",
+              i,
+              .fmt_num(ir$priors$vc_sd)
+            ),
+            sprintf("  target += fb_id_lpdf(z_%d);", i)
+          )
+        )
+      }
     )
   )
 }
 
-# The IR term types each lowering takes.
+# The IR fixed-term types the fixed design lowers.
 .FB_STAN_FIXED_TYPES <- c(
   "continuous",
   "factor",
@@ -44,23 +96,45 @@
   "factor_interaction",
   "factor_numeric_interaction"
 )
-.FB_STAN_ID_TYPES <- c("simple", "ide", "id")
+
+
+#' The fixed effects' program fragments
+#'
+#' @param ir An `fb_terms` object.
+#' @return A list of fragments, as a module's `lower()` returns.
+#' @noRd
+#' @keywords internal
+.fb_stan_fixed_fragments <- function(ir) {
+  list(
+    data = c("  int<lower=0> K;", "  matrix[N, K] X;"),
+    parameters = "  vector[K] b;",
+    eta = "  vector[N] eta = X * b;",
+    priors = sprintf(
+      "  target += normal_lpdf(b | 0, %s);",
+      .fmt_num(ir$priors$fixed_sd)
+    )
+  )
+}
 
 
 #' Refuse a part of the model no native module lowers
 #'
 #' @param what A short description of the part, naming it as written.
+#' @param instead The sentence that says what to do instead.
 #' @return Does not return.
 #' @noRd
 #' @keywords internal
-.fb_stan_not_lowered <- function(what) {
+.fb_stan_not_lowered <- function(
+  what,
+  instead = "backend = \"inla\" or backend = \"brms\" may fit it."
+) {
   stop(.fb_refusal_condition(
     reason_code = "native_stan_not_lowered",
     message = paste0(
       "The native Stan route has no module for ",
       what,
-      ", so it is refused instead of fitted as another model.\n",
-      "  backend = \"inla\" or backend = \"brms\" may fit it."
+      ", so it is refused instead of fitted as another model.\n  ",
+      instead
     )
   ))
 }
@@ -69,11 +143,22 @@
 #' Check that every part of the IR has a native lowering
 #'
 #' @param ir An `fb_terms` object.
-#' @return The ids of the modules the program uses.
+#' @return A list: `family`, the id of the family module, and `terms`, the
+#'   id of the covariance module for each random term in IR order.
 #' @noRd
 #' @keywords internal
 .fb_stan_lowering_plan <- function(ir) {
-  if (!identical(ir$family, "gaussian") || !identical(ir$link, "identity")) {
+  modules <- .fb_stan_modules()
+  kinds <- vapply(modules, `[[`, character(1), "kind")
+
+  # Family ------------------------------------------------------------------
+  family <- Filter(
+    function(m) {
+      identical(m$family, ir$family) && identical(m$link, ir$link)
+    },
+    modules[kinds == "family"]
+  )
+  if (length(family) == 0L) {
     .fb_stan_not_lowered(paste0(
       "family ",
       ir$family,
@@ -81,6 +166,8 @@
       ir$link
     ))
   }
+
+  # Priors, offsets, addition terms, fixed terms ------------------------------
   if (
     !isTRUE(ir$priors$legacy) ||
       !is.numeric(ir$priors$fixed_sd) ||
@@ -91,9 +178,11 @@
   if (length(ir$offsets) > 0L) {
     .fb_stan_not_lowered("an offset")
   }
-  if (length(ir$addition_terms) > 0L) {
+  n_addition <- length(ir$addition_terms)
+  if (n_addition > 0L) {
     .fb_stan_not_lowered(paste0(
-      "the response addition term(s) ",
+      "the response addition ",
+      if (n_addition == 1L) "term " else "terms ",
       paste(names(ir$addition_terms), collapse = ", ")
     ))
   }
@@ -108,17 +197,27 @@
       ))
     }
   }
-  for (term in ir$random_terms) {
-    if (!term$type %in% .FB_STAN_ID_TYPES) {
-      .fb_stan_not_lowered(paste0(
-        "the random term ",
-        term$var %||% term$type,
-        " (",
-        term$type,
-        ")"
-      ))
-    }
-  }
+
+  # Random terms, each to the covariance module that lowers its type --------
+  covariance <- modules[kinds == "covariance"]
+  terms <- vapply(
+    ir$random_terms,
+    function(term) {
+      hit <- Filter(function(m) term$type %in% m$term_types, covariance)
+      if (length(hit) == 0L) {
+        .fb_stan_not_lowered(paste0(
+          "the random term ",
+          term$var %||% term$type,
+          " (",
+          term$type,
+          ")"
+        ))
+      }
+      hit[[1L]]$id
+    },
+    character(1)
+  )
+
   residual_types <- vapply(ir$residual_terms, `[[`, character(1), "type")
   if (!identical(residual_types, "units")) {
     .fb_stan_not_lowered(paste0(
@@ -126,11 +225,14 @@
       paste(residual_types, collapse = " + ")
     ))
   }
-  c("gaussian", if (length(ir$random_terms) > 0L) "id")
+  list(family = family[[1L]]$id, terms = unname(terms))
 }
 
 
 #' Write the Stan program for an IR
+#'
+#' The data block opens with the response, and every other block lists the
+#' fixed effects first, then the family, then the random terms in IR order.
 #'
 #' @param ir An `fb_terms` object.
 #' @return A character vector of program lines, with attributes `modules`
@@ -138,12 +240,21 @@
 #' @noRd
 #' @keywords internal
 .fb_emit_stan <- function(ir) {
-  module_ids <- .fb_stan_lowering_plan(ir)
-  modules <- .fb_stan_modules()[module_ids]
-  fixed_sd <- .fmt_num(ir$priors$fixed_sd)
-  vc_sd <- .fmt_num(ir$priors$vc_sd)
-  n_random <- length(ir$random_terms)
-  random_index <- seq_len(n_random)
+  plan <- .fb_stan_lowering_plan(ir)
+  all_modules <- .fb_stan_modules()
+  module_ids <- unique(c(plan$family, plan$terms))
+  modules <- all_modules[module_ids]
+
+  # Fragments, one set per part ---------------------------------------------
+  fixed <- .fb_stan_fixed_fragments(ir)
+  family <- all_modules[[plan$family]]$lower(ir)
+  terms <- lapply(seq_along(plan$terms), function(i) {
+    all_modules[[plan$terms[[i]]]]$lower(ir, i)
+  })
+  parts <- c(list(fixed, family), terms)
+  collect <- function(field, from = parts) {
+    unlist(lapply(from, `[[`, field), use.names = FALSE)
+  }
 
   # Functions block, one module file after another ------------------------
   functions <- unlist(
@@ -165,64 +276,32 @@
     use.names = FALSE
   )
 
-  # Data, parameters, transformed parameters --------------------------------
-  data <- c(
-    "  int<lower=1> N;",
-    "  vector[N] y;",
-    "  int<lower=0> K;",
-    "  matrix[N, K] X;",
-    unlist(lapply(random_index, function(i) {
-      c(
-        sprintf("  int<lower=1> J_%d;", i),
-        sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i)
-      )
-    }))
-  )
-  parameters <- c(
-    "  vector[K] b;",
-    "  real<lower=0> sigma;",
-    unlist(lapply(random_index, function(i) {
-      c(
-        sprintf("  real<lower=0> sd_%d;", i),
-        sprintf("  vector[J_%d] z_%d;", i, i)
-      )
-    }))
-  )
-  transformed <- unlist(lapply(random_index, function(i) {
-    sprintf("  vector[J_%d] u_%d = fb_id_effects(z_%d, sd_%d);", i, i, i, i)
-  }))
-
-  # Model: linear predictor, priors, likelihood -----------------------------
-  model <- c(
-    "  vector[N] eta = X * b;",
-    sprintf("  eta += u_%d[idx_%d];", random_index, random_index),
-    sprintf("  target += normal_lpdf(b | 0, %s);", fixed_sd),
-    sprintf("  target += lognormal_lpdf(sigma | 0, %s);", vc_sd),
-    sprintf("  target += lognormal_lpdf(sd_%d | 0, %s);", random_index, vc_sd),
-    sprintf("  target += fb_id_lpdf(z_%d);", random_index),
-    "  target += fb_gaussian_lpdf(y | eta, sigma);"
-  )
-
+  transformed <- collect("transformed")
   program <- c(
     "// flexyBayes native Stan program, IR schema 1",
     "functions {",
     functions,
     "}",
     "data {",
-    data,
+    "  int<lower=1> N;",
+    collect("data", c(list(family, fixed), terms)),
     "}",
     "parameters {",
-    parameters,
+    collect("parameters"),
     "}",
-    if (n_random > 0L) c("transformed parameters {", transformed, "}"),
+    if (length(transformed) > 0L) {
+      c("transformed parameters {", transformed, "}")
+    },
     "model {",
-    model,
+    collect("eta"),
+    collect("priors"),
+    collect("likelihood"),
     "}"
   )
   floors <- vapply(modules, `[[`, character(1), "stan_floor")
   structure(
     program,
-    modules = unname(module_ids),
+    modules = module_ids,
     stan_floor = as.character(max(package_version(floors)))
   )
 }

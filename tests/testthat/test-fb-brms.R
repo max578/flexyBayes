@@ -423,7 +423,7 @@ test_that("fb_brms() rejects invalid backend value", {
   # a typed flexyBayes refusal naming the active engines.
   d <- mk_brms_gaussian_data()
   err <- tryCatch(
-    flexybayes(y ~ x + (1 | g1), data = d, backend = "stan", verbose = FALSE),
+    flexybayes(y ~ x + (1 | g1), data = d, backend = "jags", verbose = FALSE),
     error = function(e) e
   )
   expect_s3_class(err, "flexybayes_unknown_backend_refusal")

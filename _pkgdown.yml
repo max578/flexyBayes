@@ -130,6 +130,7 @@ reference:
       - confint.flexybayes_brms
       - confint.flexybayes_inla
       - confint.flexybayes_glm
+      - flexybayes_stan
       - vcov.flexybayes
       - vcov.flexybayes_inla
       - fb_variance_draws

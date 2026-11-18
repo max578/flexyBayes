@@ -413,12 +413,17 @@
 #'   the call.  Default `FALSE` preserves the run-
 #'   immediately semantics.  Mutually exclusive with `return_code` and
 #'   `review_code`.
-#' @param backend Character: one of `"auto"` (**default**), `"inla"`, or
-#'   `"brms"`. INLA fits the latent-Gaussian model class by nested Laplace
-#'   approximation, without sampling. brms is the Stan passthrough. Any
-#'   other value, including a formerly-registered engine name this package
-#'   withdrew entirely (see `NEWS.md`), refuses with `unknown_backend`
-#'   naming the two active engines.
+#' @param backend Character: one of `"auto"` (**default**), `"inla"`,
+#'   `"brms"` or `"stan"`. INLA fits the latent-Gaussian model class by
+#'   nested Laplace approximation, without sampling. brms is the Stan
+#'   passthrough. `"stan"` writes the model as a Stan program of the
+#'   package's own and samples it through cmdstanr. It fits a Gaussian model
+#'   with `id()` random intercepts under `prior_fixed_sd` and `prior_vc_sd`,
+#'   and refuses any other part of a model by name, see [flexybayes_stan].
+#'   `"auto"` never chooses it. Any other value, including a
+#'   formerly-registered engine name this package withdrew entirely (see
+#'   `NEWS.md`), refuses with `unknown_backend` naming the engines the call
+#'   accepts.
 #'
 #'   **What `"auto"` does.** The call runs `lgm_gate()` and routes to INLA
 #'   when the model is latent-Gaussian feasible and INLA is installed.
@@ -670,7 +675,7 @@ flexybayes <- function(
   mcmc_verbose = TRUE,
   return_code = FALSE,
   review_code = FALSE,
-  backend = c("auto", "inla", "brms"),
+  backend = c("auto", "inla", "brms", "stan"),
   aggregate = "auto",
   plan = FALSE,
   syntax = c("auto", "asreml", "brms"),
@@ -700,7 +705,10 @@ flexybayes <- function(
   engine_in <- backend
   backend <- .resolve_engine_string(engine_in)
   .check_approximate_scheme(backend)
-  .check_known_backend_name(backend, allowed = c("auto", "inla", "brms"))
+  .check_known_backend_name(
+    backend,
+    allowed = c("auto", "inla", "brms", "stan")
+  )
   backend <- match.arg(backend)
   eng_opts <- .fb_engine_opts(engine_in)
   if (!is.null(eng_opts)) {

@@ -337,15 +337,15 @@ test_that("fb(backend='auto') does NOT route to Stan", {
 
 
 # ---------------------------------------------------------------- #
-# (13) fb(backend='stan' or anything else) match.arg refusal   #
+# (13) fb(backend = an unknown name) match.arg refusal         #
 # ---------------------------------------------------------------- #
 
-test_that("fb(backend='stan') raises the typed unknown-backend refusal", {
+test_that("fb(backend='jags') raises the typed unknown-backend refusal", {
   # .check_known_backend_name() runs before match.arg(), so the error is
   # a typed refusal naming the active engines.
   d <- mk_brms_stan_gaussian_data()
   err <- tryCatch(
-    flexybayes(y ~ x + (1 | g), data = d, backend = "stan"),
+    flexybayes(y ~ x + (1 | g), data = d, backend = "jags"),
     error = function(e) e
   )
   expect_s3_class(err, "flexybayes_unknown_backend_refusal")

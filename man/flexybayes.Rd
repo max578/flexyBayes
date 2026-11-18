@@ -27,7 +27,7 @@ flexybayes(
   mcmc_verbose = TRUE,
   return_code = FALSE,
   review_code = FALSE,
-  backend = c("auto", "inla", "brms"),
+  backend = c("auto", "inla", "brms", "stan"),
   aggregate = "auto",
   plan = FALSE,
   syntax = c("auto", "asreml", "brms"),
@@ -58,7 +58,7 @@ fb(
   mcmc_verbose = TRUE,
   return_code = FALSE,
   review_code = FALSE,
-  backend = c("auto", "inla", "brms"),
+  backend = c("auto", "inla", "brms", "stan"),
   aggregate = "auto",
   plan = FALSE,
   syntax = c("auto", "asreml", "brms"),
@@ -480,12 +480,17 @@ to brms). Under \code{backend = "inla"} it refuses with
 \code{review_code_backend_unsupported}: the deferred-execution token would
 need an INLA-side code slot, which is queued for a later release.}
 
-\item{backend}{Character: one of \code{"auto"} (\strong{default}), \code{"inla"}, or
-\code{"brms"}. INLA fits the latent-Gaussian model class by nested Laplace
-approximation, without sampling. brms is the Stan passthrough. Any
-other value, including a formerly-registered engine name this package
-withdrew entirely (see \code{NEWS.md}), refuses with \code{unknown_backend}
-naming the two active engines.
+\item{backend}{Character: one of \code{"auto"} (\strong{default}), \code{"inla"},
+\code{"brms"} or \code{"stan"}. INLA fits the latent-Gaussian model class by
+nested Laplace approximation, without sampling. brms is the Stan
+passthrough. \code{"stan"} writes the model as a Stan program of the
+package's own and samples it through cmdstanr. It fits a Gaussian model
+with \code{id()} random intercepts under \code{prior_fixed_sd} and \code{prior_vc_sd},
+and refuses any other part of a model by name, see \link{flexybayes_stan}.
+\code{"auto"} never chooses it. Any other value, including a
+formerly-registered engine name this package withdrew entirely (see
+\code{NEWS.md}), refuses with \code{unknown_backend} naming the engines the call
+accepts.
 
 \strong{What \code{"auto"} does.} The call runs \code{lgm_gate()} and routes to INLA
 when the model is latent-Gaussian feasible and INLA is installed.

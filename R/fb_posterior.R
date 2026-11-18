@@ -40,7 +40,7 @@
   # from the same draws (R/ordinal_methods.R).
   draws <- if (!is.null(raw)) {
     raw
-  } else if (inherits(fit, "flexybayes_brms")) {
+  } else if (inherits(fit, c("flexybayes_brms", "flexybayes_stan"))) {
     fb_as_draws_simple(fit)
   } else {
     fb_as_draws_simple(fit, n_samples = n_samples)

@@ -2,9 +2,9 @@
 #
 # Swept over every generic the package registers a fit-class method for:
 #
-# 1. each fit class (per-row INLA, aggregated INLA, brms) reaches a
-#    flexyBayes method, never another package's default (DEF-011, DEF-020,
-#    DEF-039);
+# 1. each fit class (per-row INLA, aggregated INLA, brms, native Stan)
+#    reaches a flexyBayes method, never another package's default (DEF-011,
+#    DEF-020, DEF-039);
 # 2. an argument one class's method takes is not swallowed by another
 #    class's `...` without being read: on an INLA fit the call is made, and
 #    a brms-only method's body is read (DEF-069: tidy() on INLA fits had no
@@ -20,12 +20,17 @@
   "flexybayes",
   "flexybayes_inla",
   "flexybayes_aggregated",
-  "flexybayes_brms"
+  "flexybayes_brms",
+  "flexybayes_stan"
 )
 
 # The class a brms fit carries (R/emit_brms.R). A long-tier block checks
 # it against a real fit.
 .g12_brms_class <- c("flexybayes_brms", "flexybayes", "list")
+
+# The class a native Stan fit carries (R/fit_stan.R). test-fit-stan.R
+# checks it against a real fit.
+.g12_stan_class <- c("flexybayes_stan", "flexybayes", "list")
 
 .g12_methods <- function() {
   ns <- asNamespace("flexyBayes")
@@ -99,7 +104,8 @@ test_that("DC-12 guard: every fit class reaches a package method", {
   classes <- list(
     per_row = class(per_row),
     aggregated = class(aggregated),
-    brms = .g12_brms_class
+    brms = .g12_brms_class,
+    stan = .g12_stan_class
   )
   expect_true(all(vapply(
     classes,
@@ -148,7 +154,10 @@ test_that("DC-12 guard: no fit-class method swallows an argument a sibling takes
       verbose = FALSE
     ))
   )
-  classes <- c(lapply(inla_fits, class), list(brms = .g12_brms_class))
+  classes <- c(
+    lapply(inla_fits, class),
+    list(brms = .g12_brms_class, stan = .g12_stan_class)
+  )
   # A value no method could take without reading it.
   sentinel <- structure(list(), class = "g12_sentinel")
   swallowed <- character(0)
@@ -171,7 +180,8 @@ test_that("DC-12 guard: no fit-class method swallows an argument a sibling takes
       }
       on_inla <- intersect(names(inla_fits), names(resolved)[resolved %in% f])
       if (!length(on_inla)) {
-        # Only a brms fit reaches this method. Its body is read instead.
+        # Only a brms or native Stan fit reaches this method. Its body is
+        # read instead.
         if (!.g12_reads_dots(get(f, envir = ns))) {
           swallowed <- c(swallowed, paste(f, lacking))
         }
@@ -222,7 +232,8 @@ test_that("DC-12 guard: a generic another package exports still reaches the pack
   classes <- list(
     per_row = c("flexybayes_inla", "flexybayes"),
     aggregated = c("flexybayes_aggregated", "flexybayes_inla", "flexybayes"),
-    brms = .g12_brms_class
+    brms = .g12_brms_class,
+    stan = .g12_stan_class
   )
   masked <- character(0)
   checked <- 0L

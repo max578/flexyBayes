@@ -1,0 +1,709 @@
+# fit_stan.R, the native Stan engine: data, prior readback, manifest, the
+# engine call and the `flexybayes_stan` fit object.
+#
+# The engine writes the program with .fb_emit_stan(), builds the program's
+# data from the IR and the analysis data, compiles and samples through the
+# runner (R/stan_runner.R), and returns a fit of class
+# c("flexybayes_stan", "flexybayes", "list") with the slots `stan` (the
+# CmdStanMCMC), `glm`, `fb`, `data` and `extras`.
+#
+# The priors the fit records are read back from the program text: every
+# `target += <dist>_lpdf(<parameter> | <arguments>);` statement on a declared
+# parameter is one readback row. The manifest compares each row with the
+# prior the IR's scalar arguments define, normal(0, prior_fixed_sd) on the
+# fixed effects and lognormal(0, prior_vc_sd) on each standard deviation.
+#
+# Draws carry canonical names: "(Intercept)" and the other fixed-effect
+# columns as model.matrix() names them, "sigma", "sd_<group>", and each
+# random effect as "r_<group>[<level>]", the posterior of that level's
+# effect (its BLUP draws).
+
+# --- data -------------------------------------------------------------- #
+
+#' The data of a native Stan program
+#'
+#' @param ir An `fb_terms` object.
+#' @param data The analysis data, as the missing-response layer left it.
+#' @param fixed_formula The two-sided fixed formula.
+#' @return A named list: `N`, `y`, `K`, `X` (with the design's column
+#'   names), and `J_i`, `idx_i` for each random term `i`, the levels in the
+#'   order of `term$var_levels`. Refuses by name a missing response, a
+#'   missing fixed-effect value and a grouping value outside the recorded
+#'   levels.
+#' @noRd
+#' @keywords internal
+.fb_stan_data <- function(ir, data, fixed_formula) {
+  design <- fb_fixed_design(fixed_formula, data)
+  y <- as.numeric(stats::model.response(design$frame))
+  X <- design$X
+  attr(X, "assign") <- NULL
+  attr(X, "contrasts") <- NULL
+  rownames(X) <- NULL
+
+  # Missing values are refused, never dropped ----------------------------
+  n_missing <- sum(is.na(y))
+  if (n_missing > 0L) {
+    .fb_stan_not_lowered(
+      paste0(
+        "a missing response (",
+        n_missing,
+        if (n_missing == 1L) " row" else " rows",
+        ")"
+      ),
+      instead = paste0(
+        "na_action = \"omit\" fits the observed rows, and backend = ",
+        "\"inla\" carries a missing response as latent."
+      )
+    )
+  }
+  incomplete <- colnames(X)[colSums(is.na(X)) > 0L]
+  if (length(incomplete) > 0L) {
+    .fb_stan_not_lowered(paste0(
+      "a missing value in the fixed-effect ",
+      if (length(incomplete) == 1L) "column " else "columns ",
+      paste(incomplete, collapse = ", ")
+    ))
+  }
+
+  out <- list(N = length(y), y = y, K = ncol(X), X = X)
+  for (i in seq_along(ir$random_terms)) {
+    term <- ir$random_terms[[i]]
+    idx <- match(as.character(data[[term$var]]), term$var_levels)
+    if (anyNA(idx)) {
+      .fb_stan_not_lowered(paste0(
+        "a value of ",
+        term$var,
+        " that is missing or outside its recorded levels"
+      ))
+    }
+    out[[paste0("J_", i)]] <- length(term$var_levels)
+    out[[paste0("idx_", i)]] <- idx
+  }
+  out
+}
+
+
+# --- prior readback ---------------------------------------------------- #
+
+#' The lines of one top-level block of a program
+#'
+#' @param lines The program lines, trimmed.
+#' @param name The block name, `"parameters"` or `"model"`.
+#' @return The lines between the block's opening and closing brace.
+#' @noRd
+#' @keywords internal
+.fb_stan_block <- function(lines, name) {
+  start <- match(paste(name, "{"), lines)
+  if (is.na(start)) {
+    return(character(0))
+  }
+  end <- start + match("}", lines[-seq_len(start)])
+  lines[seq_len(end - start - 1L) + start]
+}
+
+
+#' Read the priors back from a program's text
+#'
+#' @param program The program lines, from [.fb_emit_stan()].
+#' @return A data frame with one row per prior statement on a declared
+#'   parameter: `parameter`, `distribution`, `arguments` (as written) and
+#'   `statement`.
+#' @noRd
+#' @keywords internal
+.fb_stan_prior_readback <- function(program) {
+  lines <- trimws(as.character(program))
+  declared <- sub(
+    "^.*[[:space:]]([A-Za-z][A-Za-z0-9_]*);$",
+    "\\1",
+    .fb_stan_block(lines, "parameters")
+  )
+  model <- .fb_stan_block(lines, "model")
+  pattern <- paste0(
+    "^target \\+= ([A-Za-z][A-Za-z0-9_]*)_lpdf\\(",
+    "([A-Za-z][A-Za-z0-9_]*) \\| (.*)\\);$"
+  )
+  statements <- model[grepl(pattern, model)]
+  parameter <- sub(pattern, "\\2", statements)
+  keep <- parameter %in% declared
+  statements <- statements[keep]
+  data.frame(
+    parameter = parameter[keep],
+    distribution = sub(pattern, "\\1", statements),
+    arguments = sub(pattern, "\\3", statements),
+    statement = statements,
+    stringsAsFactors = FALSE
+  )
+}
+
+
+#' The prior slots of an IR, with the prior each one should carry
+#'
+#' `prior_fixed_sd` is normal(0, prior_fixed_sd) on every fixed effect and
+#' `prior_vc_sd` is lognormal(0, prior_vc_sd) on the residual and on each
+#' random-term standard deviation.
+#'
+#' @param ir An `fb_terms` object with scalar priors.
+#' @return A data frame with one row per slot: `parameter` (the program's
+#'   name), `section`, `target_key`, `structure`, `input_id`,
+#'   `distribution`, `location` and `scale`.
+#' @noRd
+#' @keywords internal
+.fb_stan_ir_prior_slots <- function(ir) {
+  n <- length(ir$random_terms)
+  groups <- vapply(ir$random_terms, `[[`, character(1), "var")
+  types <- vapply(ir$random_terms, `[[`, character(1), "type")
+  data.frame(
+    parameter = c("b", "sigma", sprintf("sd_%d", seq_len(n))),
+    section = c("fixed", "residual", rep("random", n)),
+    target_key = c("b", "sigma", groups),
+    structure = c("fixed", "units", types),
+    input_id = c(
+      "scalar:prior_fixed_sd",
+      rep("scalar:prior_vc_sd", n + 1L)
+    ),
+    distribution = c("normal", rep("lognormal", n + 1L)),
+    location = 0,
+    scale = c(ir$priors$fixed_sd, rep(ir$priors$vc_sd, n + 1L)),
+    stringsAsFactors = FALSE
+  )
+}
+
+
+#' The manifest of a native Stan fit
+#'
+#' @param ir An `fb_terms` object.
+#' @param program The program lines the fit ran.
+#' @return An `fb_manifest` for engine `"stan"`. Each IR prior slot is
+#'   one slot row, compared with the program's statement on that
+#'   parameter. A statement on a parameter the IR has no slot for is a row
+#'   of source `"unexpected"`.
+#' @noRd
+#' @keywords internal
+.fb_manifest_stan <- function(ir, program) {
+  wanted <- .fb_stan_ir_prior_slots(ir)
+  readback <- .fb_stan_prior_readback(program)
+  inputs <- .fb_manifest_inputs(
+    ir,
+    scalars = list(
+      prior_fixed_sd = sprintf("normal(0, %.12g)", ir$priors$fixed_sd),
+      prior_vc_sd = sprintf("lognormal(0, %.12g)", ir$priors$vc_sd)
+    )
+  )
+  read_text <- paste0(readback$distribution, "(", readback$arguments, ")")
+
+  rows <- lapply(seq_len(nrow(wanted)), function(k) {
+    w <- wanted[k, ]
+    hit <- which(readback$parameter == w$parameter)
+    found <- length(hit) == 1L
+    agrees <- found &&
+      identical(readback$distribution[[hit]], w$distribution) &&
+      isTRUE(all.equal(
+        suppressWarnings(as.numeric(
+          strsplit(readback$arguments[[hit]], ",", fixed = TRUE)[[1L]]
+        )),
+        c(w$location, w$scale),
+        tolerance = 1e-12
+      ))
+    data.frame(
+      slot_id = paste0("stan:", w$parameter),
+      engine = "stan",
+      section = w$section,
+      engine_slot = w$parameter,
+      target_key = w$target_key,
+      input_id = w$input_id,
+      structure = w$structure,
+      emitted = sprintf("%s(%.12g, %.12g)", w$distribution, 0, w$scale),
+      readback = if (found) read_text[[hit]] else NA_character_,
+      readback_agrees = agrees,
+      source = "package",
+      stringsAsFactors = FALSE
+    )
+  })
+  extra <- which(!readback$parameter %in% wanted$parameter)
+  for (j in extra) {
+    rows[[length(rows) + 1L]] <- data.frame(
+      slot_id = paste0("stan:", readback$parameter[[j]]),
+      engine = "stan",
+      section = NA_character_,
+      engine_slot = readback$parameter[[j]],
+      target_key = NA_character_,
+      input_id = NA_character_,
+      structure = NA_character_,
+      emitted = NA_character_,
+      readback = read_text[[j]],
+      readback_agrees = NA,
+      source = "unexpected",
+      stringsAsFactors = FALSE
+    )
+  }
+  slots <- .fb_manifest_bind_out(rows)
+  package_rows <- slots$source == "package"
+  .fb_manifest_assemble(
+    engine = "stan",
+    route = "per_row",
+    inputs = inputs,
+    slots = slots,
+    reasons = character(0),
+    evidence = .fb_manifest_evidence_unavailable("evidence_not_computed"),
+    readback_complete = all(slots$readback_agrees[package_rows]) &&
+      length(extra) == 0L
+  )
+}
+
+
+# --- names ------------------------------------------------------------- #
+
+#' The canonical name of each native draw
+#'
+#' The random effects are named "r_<group>[<level>]", one per level of the
+#' grouping factor in its recorded order. The standardised effects `z_<i>`
+#' have no canonical name.
+#'
+#' @param ir An `fb_terms` object.
+#' @param fixed_names The fixed-effect column names, in program order.
+#' @return A named character vector: canonical names keyed by the
+#'   program's names.
+#' @noRd
+#' @keywords internal
+.fb_stan_canonical_map <- function(ir, fixed_names) {
+  map <- c(
+    stats::setNames(fixed_names, sprintf("b[%d]", seq_along(fixed_names))),
+    sigma = "sigma"
+  )
+  for (i in seq_along(ir$random_terms)) {
+    term <- ir$random_terms[[i]]
+    levels <- term$var_levels
+    map <- c(
+      map,
+      stats::setNames(paste0("sd_", term$var), paste0("sd_", i)),
+      stats::setNames(
+        sprintf("r_%s[%s]", term$var, levels),
+        sprintf("u_%d[%d]", i, seq_along(levels))
+      )
+    )
+  }
+  map
+}
+
+
+#' The canonical-name mapper of the native Stan engine
+#'
+#' @param fit A `flexybayes_stan` fit.
+#' @param fb Its `fb_terms` object.
+#' @return `list(map, transform)`, as [register_canonical_mapper()] takes.
+#' @noRd
+#' @keywords internal
+.mapper_stan <- function(fit, fb) {
+  list(
+    map = .fb_stan_canonical_map(fb, fit$extras$model_info$fixed_names),
+    transform = list()
+  )
+}
+
+register_canonical_mapper("stan", .mapper_stan)
+
+
+#' The draws of a native Stan fit under canonical names
+#'
+#' @param fit A `flexybayes_stan` fit.
+#' @return A `posterior::draws_array`, chains kept.
+#' @noRd
+#' @keywords internal
+.fb_stan_canonical_draws <- function(fit) {
+  map <- .mapper_stan(fit, .fb_fit_ir(fit))$map
+  draws <- fit$stan$draws(format = "draws_array")
+  draws <- posterior::subset_draws(draws, variable = names(map))
+  posterior::variables(draws) <- unname(map[posterior::variables(draws)])
+  draws
+}
+
+
+# --- the engine call --------------------------------------------------- #
+
+#' The sampler settings a `control` list may carry
+#'
+#' @param control `NULL` or a named list.
+#' @return A named list of cmdstanr `$sample()` arguments.
+#' @noRd
+#' @keywords internal
+.fb_stan_control <- function(control) {
+  if (is.null(control)) {
+    return(list())
+  }
+  known <- c("adapt_delta", "max_treedepth")
+  unknown <- setdiff(names(control), known)
+  if (!is.list(control) || is.null(names(control)) || length(unknown) > 0L) {
+    stop(
+      "On backend = \"stan\", `control` is a named list of ",
+      paste(known, collapse = " and "),
+      if (length(unknown) > 0L) {
+        paste0(". It names ", paste(unknown, collapse = ", "), ".")
+      } else {
+        "."
+      },
+      call. = FALSE
+    )
+  }
+  control
+}
+
+
+#' Fit a model on the native Stan route
+#'
+#' The engine function the registry names for backend `"stan"`. It takes
+#' the arguments the dispatcher passes every engine.
+#'
+#' @inheritParams flexybayes
+#' @param fb An `fb_terms` object.
+#' @param the_call The recorded call.
+#' @param data_name The name of the data argument, as written.
+#' @param requested_backend,requested_aggregate The engine and the
+#'   aggregation the call asked for, recorded for `update()`.
+#' @return A `flexybayes_stan` fit, or with `return_code = TRUE` the program
+#'   as one string.
+#' @noRd
+#' @keywords internal
+.fb_fit_stan <- function(
+  fb,
+  data,
+  known_matrices = NULL,
+  weights = NULL,
+  n_samples = 1000,
+  warmup = 500,
+  chains = 4,
+  seed = NULL,
+  control = NULL,
+  prior_fixed_sd = 100,
+  prior_vc_sd = 1,
+  verbose = TRUE,
+  mcmc_verbose = TRUE,
+  return_code = FALSE,
+  the_call = NULL,
+  fixed = NULL,
+  random = NULL,
+  residual = NULL,
+  family = "gaussian",
+  link = NULL,
+  data_name = NULL,
+  na_action = NULL,
+  requested_backend = "stan",
+  requested_aggregate = "auto"
+) {
+  if (length(known_matrices) > 0L) {
+    .fb_stan_not_lowered("a known relationship matrix")
+  }
+  program <- .fb_emit_stan(fb)
+  if (isTRUE(return_code)) {
+    return(paste(program, collapse = "\n"))
+  }
+  stan_data <- .fb_stan_data(fb, data, .fb_to_fixed_only_formula(fb))
+  sample_args <- .fb_stan_control(control)
+
+  # Compile and sample ----------------------------------------------------
+  started <- proc.time()[["elapsed"]]
+  model <- .fb_stan_compile(program, stan_floor = attr(program, "stan_floor"))
+  stan_fit <- do.call(
+    .fb_stan_sample,
+    c(
+      list(
+        model = model,
+        data = stan_data,
+        seed = seed,
+        chains = as.integer(chains),
+        iter_warmup = as.integer(warmup),
+        iter_sampling = as.integer(n_samples)
+      ),
+      sample_args
+    )
+  )
+  elapsed <- proc.time()[["elapsed"]] - started
+
+  call_info <- list(
+    fixed = fixed,
+    random = random,
+    residual = residual,
+    data_name = data_name,
+    family = family,
+    link = link,
+    known_matrices = known_matrices,
+    weights = weights,
+    n_samples = n_samples,
+    warmup = warmup,
+    chains = chains,
+    seed = seed,
+    control = control,
+    prior_fixed_sd = prior_fixed_sd,
+    prior_vc_sd = prior_vc_sd,
+    na_action = na_action,
+    backend = requested_backend,
+    aggregate = requested_aggregate,
+    verbose = verbose
+  )
+  .fb_stan_fit_object(
+    stan_fit = stan_fit,
+    fb = fb,
+    data = data,
+    program = program,
+    stan_data = stan_data,
+    call_info = call_info,
+    the_call = the_call,
+    run_time = elapsed
+  )
+}
+
+
+# --- the fit object ---------------------------------------------------- #
+
+#' The convergence record of a native Stan fit
+#'
+#' @param stan_fit A `CmdStanMCMC`.
+#' @param draws Its canonical draws.
+#' @return A list in the shape the brms route records (`gelman`, `n_eff`,
+#'   `n_eff_tail`, `n_divergent`) and the sampler's own evidence:
+#'   `n_max_treedepth`, `max_treedepth` and `ebfmi` per chain.
+#' @noRd
+#' @keywords internal
+.fb_stan_convergence <- function(stan_fit, draws) {
+  summ <- posterior::summarise_draws(draws, "rhat", "ess_bulk", "ess_tail")
+  psrf <- matrix(
+    c(summ$rhat, rep(NA_real_, nrow(summ))),
+    nrow = nrow(summ),
+    ncol = 2L,
+    dimnames = list(summ$variable, c("Point est.", "Upper C.I."))
+  )
+  sampler <- stan_fit$diagnostic_summary(quiet = TRUE)
+  list(
+    gelman = list(psrf = psrf),
+    n_eff = stats::setNames(summ$ess_bulk, summ$variable),
+    n_eff_tail = stats::setNames(summ$ess_tail, summ$variable),
+    n_divergent = as.integer(sum(sampler$num_divergent)),
+    n_max_treedepth = as.integer(sum(sampler$num_max_treedepth)),
+    max_treedepth = as.numeric(stan_fit$metadata()$max_treedepth),
+    ebfmi = as.numeric(sampler$ebfmi)
+  )
+}
+
+
+#' The variance components of a native Stan fit
+#'
+#' @param draws The canonical draws, as a matrix.
+#' @param components The component names, `sd_<group>` then `sigma`.
+#' @return The five-column table the other engines record, with the
+#'   posterior medians as the attribute `posterior_median`.
+#' @noRd
+#' @keywords internal
+.fb_stan_variance_comps <- function(draws, components) {
+  x <- draws[, components, drop = FALSE]
+  out <- data.frame(
+    component = components,
+    estimate = colMeans(x),
+    sd = apply(x, 2L, stats::sd),
+    q2.5 = apply(x, 2L, stats::quantile, probs = 0.025, names = FALSE),
+    q97.5 = apply(x, 2L, stats::quantile, probs = 0.975, names = FALSE),
+    stringsAsFactors = FALSE
+  )
+  rownames(out) <- NULL
+  attr(out, "posterior_median") <- apply(x, 2L, stats::median)
+  out
+}
+
+
+#' The reproducibility record of a native Stan fit
+#'
+#' @param stan_fit A `CmdStanMCMC`.
+#' @param seed The seed the engine received, or `NULL`.
+#' @return The record (R/reproducibility_record.R).
+#' @noRd
+#' @keywords internal
+.fb_repro_record_stan <- function(stan_fit, seed = NULL) {
+  md <- stan_fit$metadata()
+  chains <- stan_fit$num_chains()
+  list(
+    r_version = R.version.string,
+    flexybayes_version = .fb_repro_version("flexyBayes"),
+    engine = "stan",
+    backend = "cmdstanr",
+    engine_versions = c(
+      cmdstanr = .fb_repro_version("cmdstanr"),
+      CmdStan = paste(
+        md$stan_version_major,
+        md$stan_version_minor,
+        md$stan_version_patch,
+        sep = "."
+      )
+    ),
+    threads = list(
+      chains = chains,
+      cores = .fb_stan_parallel_chains(chains),
+      threads_per_chain = as.integer(md$threads_per_chain %||% 1L),
+      omp_num_threads = .fb_repro_omp()
+    ),
+    seed = list(
+      supplied = .fb_repro_seed_supplied(seed),
+      as_run = as.integer(md$seed)
+    )
+  )
+}
+
+
+#' Assemble the `flexybayes_stan` fit
+#'
+#' @param stan_fit The `CmdStanMCMC`.
+#' @param fb The `fb_terms` object.
+#' @param data The analysis data.
+#' @param program The program lines.
+#' @param stan_data The program's data.
+#' @param call_info The call record.
+#' @param the_call The recorded call.
+#' @param run_time Seconds from compile to the end of sampling.
+#' @return The fit.
+#' @noRd
+#' @keywords internal
+.fb_stan_fit_object <- function(
+  stan_fit,
+  fb,
+  data,
+  program,
+  stan_data,
+  call_info,
+  the_call,
+  run_time
+) {
+  X <- stan_data$X
+  fixed_names <- colnames(X)
+  groups <- vapply(fb$random_terms, `[[`, character(1), "var")
+  shell <- list(
+    stan = stan_fit,
+    fb = fb,
+    extras = list(model_info = list(fixed_names = fixed_names))
+  )
+  draws <- .fb_stan_canonical_draws(shell)
+  dm <- posterior::as_draws_matrix(draws)
+  dm_plain <- matrix(
+    unclass(dm),
+    nrow = nrow(dm),
+    dimnames = list(NULL, posterior::variables(dm))
+  )
+
+  # Fixed effects and the linear predictor's posterior mean ----------------
+  fixed_draws <- dm_plain[, fixed_names, drop = FALSE]
+  coefs <- colMeans(fixed_draws)
+  vcov_mx <- stats::cov(fixed_draws)
+  eta <- as.numeric(X %*% coefs)
+  for (i in seq_along(groups)) {
+    levels <- fb$random_terms[[i]]$var_levels
+    cols <- sprintf("r_%s[%s]", groups[[i]], levels)
+    u <- colMeans(dm_plain[, cols, drop = FALSE])
+    eta <- eta + u[stan_data[[paste0("idx_", i)]]]
+  }
+  eta <- unname(eta)
+  glm_obj <- structure(
+    list(
+      coefficients = coefs,
+      fitted.values = eta,
+      linear.predictors = eta,
+      residuals = stan_data$y - eta,
+      family = stats::gaussian(),
+      formula = .fb_to_fixed_only_formula(fb),
+      data = data,
+      y = stan_data$y
+    ),
+    class = c("flexybayes_glm", "list"),
+    posterior_vcov = vcov_mx,
+    posterior_draws = fixed_draws
+  )
+
+  cmdstan_version <- paste(
+    unlist(stan_fit$metadata()[c(
+      "stan_version_major",
+      "stan_version_minor",
+      "stan_version_patch"
+    )]),
+    collapse = "."
+  )
+  extras <- structure(
+    list(
+      fb_terms = fb,
+      call_info = call_info,
+      run_time = run_time,
+      fingerprint = .fb_model_fingerprint(
+        fb,
+        data,
+        prior_vc_sd = call_info$prior_vc_sd
+      ),
+      model_info = list(
+        n_obs = stan_data$N,
+        n_fixed = length(fixed_names),
+        n_random = length(groups),
+        n_params = ncol(dm_plain),
+        family = fb$family,
+        link = fb$link,
+        fixed_names = fixed_names
+      ),
+      the_call = the_call,
+      variance_comps = .fb_stan_variance_comps(
+        dm_plain,
+        c(paste0("sd_", groups), "sigma")
+      ),
+      convergence = .fb_stan_convergence(stan_fit, draws),
+      stan_program = as.character(program),
+      manifest = .fb_manifest_stan(fb, program),
+      engine = list(
+        name = "stan",
+        version = cmdstan_version,
+        descriptor_schema = 1L
+      ),
+      reproducibility = .fb_repro_record_stan(stan_fit, call_info$seed)
+    ),
+    class = "flexybayes_extras"
+  )
+
+  structure(
+    list(
+      stan = stan_fit,
+      glm = glm_obj,
+      fb = fb,
+      data = data,
+      extras = extras
+    ),
+    class = c("flexybayes_stan", "flexybayes", "list")
+  )
+}
+
+
+# --- registry hooks ---------------------------------------------------- #
+
+# The engine socket's entries for backend "stan" (R/backend_registry.R).
+# `settings` is a list of the sampler settings: seed, chains, warmup,
+# n_samples and control.
+
+.fb_stan_hook_emit <- function(fb, data, settings) {
+  .fb_emit_stan(fb)
+}
+
+.fb_stan_hook_run <- function(program, data, settings) {
+  model <- .fb_stan_compile(program, stan_floor = attr(program, "stan_floor"))
+  do.call(
+    .fb_stan_sample,
+    c(
+      list(
+        model = model,
+        data = data,
+        seed = settings$seed,
+        chains = as.integer(settings$chains %||% 4L),
+        iter_warmup = as.integer(settings$warmup %||% 500L),
+        iter_sampling = as.integer(settings$n_samples %||% 1000L)
+      ),
+      .fb_stan_control(settings$control)
+    )
+  )
+}
+
+# `raw` is the flexybayes_stan fit, which carries the names the draws need.
+.fb_stan_hook_draws <- function(raw) {
+  .fb_stan_canonical_draws(raw)
+}
+
+.fb_stan_hook_prior_readback <- function(program, raw) {
+  .fb_stan_prior_readback(program)
+}

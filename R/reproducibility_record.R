@@ -8,10 +8,11 @@
 #
 #   r_version            R.version.string
 #   flexybayes_version   this package's version
-#   engine               "inla" or "brms"
-#   backend              brms only: the Stan interface that ran, "cmdstanr" or
-#                        "rstan"
-#   engine_versions      INLA, or brms with cmdstanr and CmdStan, or with rstan
+#   engine               "inla", "brms" or "stan" (the native Stan route)
+#   backend              brms and stan: the Stan interface that ran,
+#                        "cmdstanr" or "rstan"
+#   engine_versions      INLA, or brms with cmdstanr and CmdStan, or with
+#                        rstan, or cmdstanr and CmdStan on the native route
 #   threads              INLA: num_threads. brms: the chains run, the cores
 #                        given to brms::brm(), the threads per chain. Both:
 #                        OMP_NUM_THREADS as read when the fit was built, NA
@@ -194,11 +195,11 @@
     "threads",
     "seed"
   )
-  if (identical(engine, "brms")) {
+  if (isTRUE(engine %in% c("brms", "stan"))) {
     top <- c(top, "backend")
   }
   lacking <- setdiff(top, names(rec))
-  if (!identical(engine, "inla") && !identical(engine, "brms")) {
+  if (!isTRUE(engine %in% c("inla", "brms", "stan"))) {
     return(union(lacking, "engine"))
   }
 
@@ -206,6 +207,11 @@
     list(
       engine_versions = "INLA",
       threads = c("num_threads", "omp_num_threads")
+    )
+  } else if (identical(engine, "stan")) {
+    list(
+      engine_versions = c("cmdstanr", "CmdStan"),
+      threads = c("chains", "cores", "threads_per_chain", "omp_num_threads")
     )
   } else {
     list(

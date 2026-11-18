@@ -3,7 +3,10 @@
 # Three codes are thrown by .fb_stan_toolchain() and triggered in
 # tests/testthat/test-stan-runner.R with cmdstanr's absence, CmdStan's
 # absence and an older CmdStan simulated. native_stan_not_lowered is thrown
-# by the emitter (R/emit_stan.R) and triggered in test-emit-stan.R.
+# by the emitter (R/emit_stan.R) and the data builder (R/fit_stan.R), and
+# triggered in test-emit-stan.R and test-fit-stan.R.
+# native_stan_method_unavailable is thrown by the methods a native fit does
+# not have yet (R/methods_stan.R) and triggered in test-fit-stan.R.
 
 .populate_refusal_registry_stan_runner <- function() {
   .register_refusal(
@@ -56,13 +59,29 @@
     reason_code = "native_stan_not_lowered",
     description = paste0(
       "The model has a family, term, residual, prior, offset or response ",
-      "addition term that no native Stan module lowers. It is refused by ",
-      "name, never fitted as the nearest model a module does lower."
+      "addition term that no native Stan module lowers, or data the route ",
+      "does not carry, such as a missing response. It is refused by name, ",
+      "never fitted as the nearest model a module does lower."
     ),
     message_template = paste0(
       "%s: the native Stan route has no module for %s."
     ),
     registered_in_adr = "0.20.0 native Stan emitter",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+
+  .register_refusal(
+    reason_code = "native_stan_method_unavailable",
+    description = paste0(
+      "A method the native Stan route does not have yet, predict() among ",
+      "them, was called on a fit from that route. It is refused by name ",
+      "instead of answered from another engine's code."
+    ),
+    message_template = paste0(
+      "%s: %s is not available on a fit from the native Stan route."
+    ),
+    registered_in_adr = "0.20.0 native Stan route",
     plan_field = NA_character_,
     since_version = "0.20.0"
   )
