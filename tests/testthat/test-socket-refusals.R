@@ -44,6 +44,7 @@ test_that("a socket engine's capability refusal stops the fit by name", {
 })
 
 test_that("draws missing a canonical name are refused by that name", {
+  skip_if_not_installed("posterior")
   withr::defer(flexyBayes:::.unregister_backend("toy_no_sigma"))
   flexyBayes:::.register_backend(
     name = "toy_no_sigma",

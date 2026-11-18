@@ -114,6 +114,7 @@ test_that("the manifest reads back every slot of an fb_prior() program", {
 test_that("flexybayes(backend = \"stan\") fits with no prior argument", {
   skip_on_cran()
   skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
   withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
   fit <- suppressMessages(flexybayes(
     y ~ x,
