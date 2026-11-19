@@ -1,3 +1,19 @@
+# flexyBayes (development version)
+
+* On INLA, every AR1 correlation carries a uniform prior on (-1, 1), the
+  prior the native Stan route states, in place of INLA's default, which
+  puts more mass near -1 and 1. `prior_summary()` names each correlation
+  slot it read back, `rho:rho_row` for example, and no longer lists the
+  correlations as INLA's own default. The per-trial field
+  `at(trial):ar1(row):ar1(col)` moves up to 0.39 posterior SDs from ASReml
+  on the reference trials (`KNOWN_ISSUES.md`, item 27).
+* With `backend = "auto"`, a model with a structure only the native Stan
+  route fits (`cor()`, `corh()`, `str()`, `idv()`, `corgh()`, `chol()`,
+  `ar1v()`, `ar1h()`) goes to that route, and `fb_plan()` reports the
+  same route and the same refusal as the fit. The fit is refused by name
+  when cmdstanr or CmdStan is missing, or when the route cannot yet fit
+  that structure. Fits record routing policy `stage5a_v2`.
+
 # flexyBayes 0.19.1
 
 * A `student_t()` prior on `b()` now reaches brms with the location it

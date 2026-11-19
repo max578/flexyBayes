@@ -474,6 +474,24 @@ has priority.
     example with `fb_isolated_lapply()`) and compare. *What is open*: no
     fitting route is yet known that reliably reaches the highest mode. Best
     of 3 never reached the highest mode seen on these data (-1459.362).
+27. **A per-trial AR1 field on INLA sits up to 0.39 posterior SDs from
+    ASReml.** From 0.20.0 every AR1 correlation INLA fits carries a uniform
+    prior on (-1, 1), the prior the native Stan route states. INLA's own
+    default is a normal with precision 0.15 on log((1 + rho) / (1 - rho)),
+    which puts a quarter of its mass beyond |rho| = 0.9 where the uniform
+    puts a tenth. On the three simulated trials of
+    `data-raw/at_ar1_reference.R`, `at(trial):ar1(row):ar1(col)` now gives
+    posterior medians up to 0.39 posterior SDs from the ASReml 4.2 REML
+    estimates, largest on the residual SD, where INLA's default gave 0.12.
+    The difference is the prior's. INLA's `ccd` and `grid` integration give
+    the same hyperparameter summaries in its default compact mode, classic
+    mode widens the largest difference to 0.53, and a grid in classic mode
+    was stopped by the operating system on this ten-hyperparameter model.
+    A posterior median under a flat prior on a skewed correlation need not
+    sit at the REML mode. The comparison in `tests/testthat/test-at-fields.R`
+    allows 0.45 for this model, and the other AR1 comparisons there stay
+    within 0.3. *What is open*: whether the difference shrinks as the
+    trials grow.
 
 ## Closed since the previous revision
 

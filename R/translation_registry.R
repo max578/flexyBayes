@@ -106,9 +106,9 @@
   "Ordinal response, continuation ratio" =
     "engine default: the thresholds keep each engine's intercept prior",
   "Temporal AR1 on the random side" =
-    "engine default: the field's precision and correlation keep INLA's priors",
+    "one-to-one: the field SD takes the shared default, and its correlation a uniform prior on (-1, 1)",
   "Separable residual AR1 x AR1" =
-    "engine default: the field's precision and correlations keep INLA's priors",
+    "one-to-one: the field SD takes the shared default, and each correlation a uniform prior on (-1, 1)",
   "Random term on selected levels of a factor" =
     "one-to-many: one field per named level",
   "Separable AR1 field per level of a factor" =
@@ -518,8 +518,9 @@
       ),
       oracle = paste(
         "ASReml 4.2.0.482 at this anchor on three simulated trials",
-        "(data-raw/at_ar1_reference.R): every posterior median within 0.3",
-        "posterior SDs of the REML estimate"
+        "(data-raw/at_ar1_reference.R): every posterior median within 0.45",
+        "posterior SDs of the REML estimate, the largest 0.39 on the residual",
+        "SD under the uniform correlation prior (KNOWN_ISSUES item 27)"
       ),
       anchor = "test-at-fields.R"
     ),
