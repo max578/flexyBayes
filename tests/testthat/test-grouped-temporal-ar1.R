@@ -151,7 +151,9 @@ test_that("emit: the grouped field is AR1 along t grouped iid over g", {
     flexyBayes:::.inla_ar1_field_term(term),
     paste0(
       "f(t_id, model = \"ar1\", group = g_id, ",
-      "control.group = list(model = \"iid\"))"
+      "control.group = list(model = \"iid\"), hyper = list(",
+      "rho = list(prior = \"expression: log_dens = -log(2 + exp(theta) + ",
+      "exp(-theta)); return(log_dens);\")))"
     )
   )
   expect_identical(flexyBayes:::.ar1_term_spelling(term), "ar1(t):g")

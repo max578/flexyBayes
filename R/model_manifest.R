@@ -312,6 +312,8 @@
 #' @param entry The hyper entry sent, or `NULL` for none.
 #' @param group_model The `control.group` model, or `NA`.
 #' @param pinned `TRUE` when the entry writes out the engine's own default.
+#' @param short_name The short name of the hyperparameter the entry lands on
+#'   when it is not the term's first, such as `"rho"`, or `NA`.
 #' @returns A one-row data frame.
 #' @noRd
 #' @keywords internal
@@ -323,7 +325,8 @@
   entry = NULL,
   group_model = NA_character_,
   pinned = FALSE,
-  section = "random"
+  section = "random",
+  short_name = NA_character_
 ) {
   data.frame(
     section = section,
@@ -335,6 +338,7 @@
     emitted_param = .fb_manifest_param_string(entry[["param"]]),
     group_model = group_model,
     pinned = pinned,
+    short_name = short_name,
     stringsAsFactors = FALSE
   )
 }
@@ -350,6 +354,7 @@
     emitted_param = character(0),
     group_model = character(0),
     pinned = logical(0),
+    short_name = character(0),
     stringsAsFactors = FALSE
   )
   out <- do.call(rbind, c(list(template), rows))
@@ -754,7 +759,20 @@
     candidates <- which(
       emitted$section == row$section & emitted$tag == row$tag
     )
-    i <- if (length(candidates)) candidates[[1L]] else NA_integer_
+    # A slot that names its hyperparameter (an AR1 correlation) is matched to
+    # that hyperparameter's row; the others take the term's first theta.
+    named <- candidates[
+      !is.na(emitted$short_name[candidates]) &
+        emitted$short_name[candidates] %in% row$short_name
+    ]
+    unnamed <- candidates[is.na(emitted$short_name[candidates])]
+    i <- if (length(named)) {
+      named[[1L]]
+    } else if (length(unnamed)) {
+      unnamed[[1L]]
+    } else {
+      NA_integer_
+    }
     sent <- !is.na(i) &&
       !isTRUE(emitted$pinned[[i]]) &&
       (!is.na(emitted$emitted_prior[[i]]) || !is.na(emitted$emitted_param[[i]]))
@@ -772,7 +790,9 @@
           }
         )
     } else {
-      identical(row$section, "fixed") || first_theta[[j]]
+      identical(row$section, "fixed") ||
+        first_theta[[j]] ||
+        (!is.na(i) && !is.na(emitted$short_name[[i]]))
     }
     readback_text <- .fb_manifest_prior_text(row$prior, row$param, row$section)
     if (sent && carries_prior) {

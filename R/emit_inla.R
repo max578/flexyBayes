@@ -1888,7 +1888,8 @@ emit_inla <- function(
     key = NA_character_,
     entry = NULL,
     consult = key,
-    group_model = NA_character_
+    group_model = NA_character_,
+    short_name = NA_character_
   ) {
     slots[[length(slots) + 1L]] <<- .fb_manifest_inla_slot(
       tag = tag,
@@ -1896,13 +1897,38 @@ emit_inla <- function(
       key = key,
       structure = structure,
       entry = entry,
-      group_model = group_model
+      group_model = group_model,
+      short_name = short_name
     )
     for (k in consult[!is.na(consult)]) {
       reads[[length(reads) + 1L]] <<- data.frame(
         key = k,
         structure = structure,
         stringsAsFactors = FALSE
+      )
+    }
+  }
+
+  # The AR1 correlation slots a field term writes: the row's, and the AR1
+  # group's when the second dimension is autoregressive too.
+  note_ar1_rho <- function(tag, structure, col_ar1) {
+    entry <- list(prior = .FB_INLA_AR1_RHO_PRIOR)
+    note(
+      tag,
+      "ar1",
+      structure,
+      entry = entry,
+      consult = NA_character_,
+      short_name = "rho"
+    )
+    if (col_ar1) {
+      slots[[length(slots) + 1L]] <<- .fb_manifest_inla_slot(
+        tag = tag,
+        model = "ar1",
+        structure = structure,
+        entry = entry,
+        short_name = "rho",
+        section = "group"
       )
     }
   }
@@ -2159,7 +2185,10 @@ emit_inla <- function(
     }
     # One field per level, each with its own hyperparameters.
     if (identical(term$type, "ar1_spatial_at")) {
-      hyper_str <- .inla_hyper_arg(hyper_ctrl[["spatial"]])
+      hyper_str <- .inla_hyper_arg(
+        hyper_ctrl[["spatial"]],
+        extra = .inla_ar1_rho_hyper()
+      )
       for (lev in term$by_levels) {
         idx <- .fb_inla_field_at_index(term, lev)
         note(
@@ -2170,6 +2199,7 @@ emit_inla <- function(
           hyper_ctrl[["spatial"]],
           group_model = if (isTRUE(term$col_ar1)) "ar1" else "iid"
         )
+        note_ar1_rho(idx[["row"]], term$type, isTRUE(term$col_ar1))
         rhs_terms <- c(
           rhs_terms,
           paste0(
@@ -2177,10 +2207,10 @@ emit_inla <- function(
             idx[["row"]],
             ", model = \"ar1\", group = ",
             idx[["col"]],
-            ", control.group = list(model = \"",
-            if (isTRUE(term$col_ar1)) "ar1" else "iid",
-            "\")",
-            if (nzchar(hyper_str)) paste0(", ", hyper_str) else "",
+            ", ",
+            .inla_ar1_group_clause(term$col_ar1),
+            ", ",
+            hyper_str,
             ")"
           )
         )
@@ -2197,6 +2227,7 @@ emit_inla <- function(
           "spatial",
           hyper_ctrl[["spatial"]]
         )
+        note_ar1_rho(paste0(term[["var"]], "_id"), term$type, FALSE)
       } else {
         note(
           paste0(term[["row_var"]], "_id"),
@@ -2206,10 +2237,15 @@ emit_inla <- function(
           hyper_ctrl[["spatial"]],
           group_model = if (isTRUE(term[["col_ar1"]])) "ar1" else "iid"
         )
+        note_ar1_rho(
+          paste0(term[["row_var"]], "_id"),
+          term$type,
+          isTRUE(term[["col_ar1"]])
+        )
       }
       rhs_terms <- c(
         rhs_terms,
-        .inla_ar1_field_term(term, .inla_hyper_arg(hyper_ctrl[["spatial"]]))
+        .inla_ar1_field_term(term, hyper_ctrl[["spatial"]])
       )
       next
     }
@@ -2524,25 +2560,61 @@ emit_inla <- function(
 
 # Build the `hyper = list(prec = list(prior = ..., param = ...))`
 # substring spliced into a random-effect f() call. Returns "" when
-# no entry is present so default INLA priors apply.
-.inla_hyper_arg <- function(entry) {
-  if (is.null(entry)) {
-    return("")
-  }
+# no entry is present so default INLA priors apply. `extra` is a further
+# hyper element already written as text, for a latent model with a second
+# hyperparameter the package states, such as an AR1 correlation; it is
+# written whether or not the precision has an entry.
+.inla_hyper_arg <- function(entry, extra = NULL) {
+  parts <- character(0)
   prior <- entry$prior
-  param <- entry$param
-  if (is.null(prior)) {
+  if (!is.null(entry) && !is.null(prior)) {
+    param <- entry$param
+    body <- paste0("prior = ", deparse(prior))
+    if (length(param)) {
+      body <- paste0(body, ", param = c(", paste(param, collapse = ", "), ")")
+    }
+    start <- .fb_inla_uniform_start(entry, .FB_INLA_LATENT_PRECISION_INITIAL)
+    if (!is.null(start)) {
+      body <- paste0(body, ", initial = ", sprintf("%.16g", start))
+    }
+    parts <- paste0("prec = list(", body, ")")
+  }
+  parts <- c(parts, extra)
+  if (!length(parts)) {
     return("")
   }
-  body <- paste0("prior = ", deparse(prior))
-  if (length(param)) {
-    body <- paste0(body, ", param = c(", paste(param, collapse = ", "), ")")
+  paste0("hyper = list(", paste(parts, collapse = ", "), ")")
+}
+
+# The prior on every AR1 correlation the package writes: uniform on rho over
+# (-1, 1). INLA's AR1 hyperparameter is theta = log((1 + rho) / (1 - rho)),
+# so rho = tanh(theta / 2) and the uniform density 1/2 on rho becomes
+# (1 - rho^2) / 4 = 1 / (2 + exp(theta) + exp(-theta)) on theta, which
+# integrates to 1. INLA's own default is a normal with precision 0.15 on
+# theta, which pulls the correlation towards 1. The latent `ar1` model and
+# the `ar1` group model share this parameterisation.
+.FB_INLA_AR1_RHO_PRIOR <- paste0(
+  "expression: log_dens = -log(2 + exp(theta) + exp(-theta));",
+  " return(log_dens);"
+)
+
+# The `rho = list(prior = ...)` element for an AR1 latent or group model.
+.inla_ar1_rho_hyper <- function() {
+  paste0("rho = list(prior = ", deparse(.FB_INLA_AR1_RHO_PRIOR), ")")
+}
+
+# The control.group clause for a grouped field: an AR1 group model states
+# the same uniform prior on its correlation; an iid group has none.
+.inla_ar1_group_clause <- function(col_ar1) {
+  if (isTRUE(col_ar1)) {
+    paste0(
+      "control.group = list(model = \"ar1\", hyper = list(",
+      .inla_ar1_rho_hyper(),
+      "))"
+    )
+  } else {
+    "control.group = list(model = \"iid\")"
   }
-  start <- .fb_inla_uniform_start(entry, .FB_INLA_LATENT_PRECISION_INITIAL)
-  if (!is.null(start)) {
-    body <- paste0(body, ", initial = ", sprintf("%.16g", start))
-  }
-  paste0("hyper = list(prec = list(", body, "))")
 }
 
 # INLA's own starting value for each precision it estimates, on the log
@@ -2810,20 +2882,23 @@ emit_inla <- function(
 # Kronecker AR1(row) (x) AR1(col) (col_ar1 = FALSE gives AR1 x iid). The
 # idiom was checked against a hand-built AR1(x)AR1 GLS/REML oracle. The
 # <..>_id integer index columns are built in emit_inla()'s data_inla setup.
-# `hyper_str` is the field precision's prior, keyed `spatial`. The
-# correlations keep INLA's own.
+# `prec_entry` is the field precision's prior entry, keyed `spatial`. Every
+# AR1 correlation, the row's and an AR1 group's, takes the uniform prior on
+# rho of .FB_INLA_AR1_RHO_PRIOR.
 #
 # id(trial):ar1(row):ar1(col), one separable field per level of `trial`,
 # adds `replicate = <at_var>_id` to the same f(). INLA's replicate
 # mechanism fits K independent realisations of the same model with
 # hyperparameters shared across replicates. `<at_var>_id` is built in
 # emit_inla()'s data_inla setup beside the row / col index columns.
-.inla_ar1_field_term <- function(term, hyper_str = "") {
-  hyper_clause <- if (nzchar(hyper_str)) paste0(", ", hyper_str) else ""
+.inla_ar1_field_term <- function(term, prec_entry = NULL) {
+  hyper_clause <- paste0(
+    ", ",
+    .inla_hyper_arg(prec_entry, extra = .inla_ar1_rho_hyper())
+  )
   if (identical(term$type, "ar1")) {
     return(paste0("f(", term$var, "_id, model = \"ar1\"", hyper_clause, ")"))
   }
-  col_model <- if (isTRUE(term$col_ar1)) "ar1" else "iid"
   replicate_clause <- if (!is.null(term$at_var)) {
     paste0(", replicate = ", term$at_var, "_id")
   } else {
@@ -2834,9 +2909,8 @@ emit_inla <- function(
     term$row_var,
     "_id, model = \"ar1\", group = ",
     term$col_var,
-    "_id, control.group = list(model = \"",
-    col_model,
-    "\")",
+    "_id, ",
+    .inla_ar1_group_clause(term$col_ar1),
     replicate_clause,
     hyper_clause,
     ")"

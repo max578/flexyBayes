@@ -107,6 +107,12 @@
   )
 }
 
+# The uniform-on-rho prior every AR1 correlation carries, written out in full.
+.rho_unif_hyper <- paste0(
+  "rho = list(prior = \"expression: log_dens = -log(2 + exp(theta) + ",
+  "exp(-theta)); return(log_dens);\")"
+)
+
 # ---- emit: the grouped-AR1 f() string ---------------------------------------
 
 test_that("emit: separable ar1(row):ar1(col) -> INLA grouped-AR1 f()", {
@@ -120,7 +126,11 @@ test_that("emit: separable ar1(row):ar1(col) -> INLA grouped-AR1 f()", {
     flexyBayes:::.inla_ar1_field_term(term),
     paste0(
       "f(row_id, model = \"ar1\", group = col_id, ",
-      "control.group = list(model = \"ar1\"))"
+      "control.group = list(model = \"ar1\", hyper = list(",
+      .rho_unif_hyper,
+      ")), hyper = list(",
+      .rho_unif_hyper,
+      "))"
     )
   )
 })
@@ -134,7 +144,7 @@ test_that("emit: ar1(row):id(col) -> AR1 x iid group model", {
   )
   expect_match(
     flexyBayes:::.inla_ar1_field_term(term),
-    "control.group = list(model = \"iid\")",
+    "control.group = list(model = \"iid\"), hyper = list(rho = ",
     fixed = TRUE
   )
 })
@@ -142,7 +152,7 @@ test_that("emit: ar1(row):id(col) -> AR1 x iid group model", {
 test_that("emit: 1D ar1(t) -> f(t_id, model = 'ar1')", {
   expect_identical(
     flexyBayes:::.inla_ar1_field_term(list(type = "ar1", var = "t")),
-    "f(t_id, model = \"ar1\")"
+    paste0("f(t_id, model = \"ar1\", hyper = list(", .rho_unif_hyper, "))")
   )
 })
 
