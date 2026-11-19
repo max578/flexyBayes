@@ -1245,6 +1245,23 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
       next
     }
 
+    # corh(f):g and cor(f):g: per-level SDs, or one SD, keyed by the inner
+    # group as us(f):g's are. Only the native Stan route fits them, and it
+    # sets their one correlation itself (R/stan_correlated.R).
+    if (identical(ttype, "corh_gxe") && !is.null(t$inner) && nzchar(t$inner)) {
+      shared <- c(shared, t$inner)
+      next
+    }
+    if (
+      identical(ttype, "interaction_generic") &&
+        identical(t$left$type, "cor") &&
+        !is.null(t$right$var) &&
+        nzchar(t$right$var)
+    ) {
+      shared <- c(shared, t$right$var)
+      next
+    }
+
     if (identical(ttype, "us_gxe")) {
       if (!is.null(t$inner) && nzchar(t$inner)) {
         shared <- c(shared, t$inner)

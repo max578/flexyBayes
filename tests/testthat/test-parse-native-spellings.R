@@ -350,7 +350,10 @@ test_that("the native Stan route refuses every new spelling as not lowered", {
 })
 
 test_that("a us module that does not list corgh never receives a corgh term", {
+  # The package's own us module is set aside, so the stub is the only
+  # module that can take a us_gxe term.
   modules <- .fb_stan_modules()
+  modules$us <- NULL
   stub <- modules$id
   stub$id <- "us_stub"
   stub$term_types <- "us_gxe"
