@@ -1,0 +1,310 @@
+# stan_vm.R, the known-matrix covariance module of the native Stan route.
+#
+# vm(g, K) has effects u ~ N(0, sd^2 K) over the levels of g, written
+# non-centred as u = sd * L z with L the lower Cholesky factor of K: a
+# scalar outer factor by a dense inner factor, composed by
+# .fb_stan_compose(). K is read from `known_matrices`, aligned by name to the
+# term's levels, checked, and its factor is passed as program data.
+
+# The IR fields of a vm term this module reads; `stan_K` is the matrix the
+# module itself records on the term. A term carrying any other field is left
+# to another module, or refused by name.
+.FB_STAN_VM_FIELDS <- c(
+  "type",
+  "var",
+  "mat",
+  "cov_representation",
+  "var_n",
+  "var_levels",
+  "stan_K"
+)
+
+
+#' Whether the known-matrix module lowers a term
+#'
+#' @param term One random term of the IR.
+#' @return `TRUE` when the term carries only the fields this module reads,
+#'   with its levels recorded.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_selects <- function(term) {
+  all(names(term) %in% .FB_STAN_VM_FIELDS) &&
+    length(term$var_levels) > 0L
+}
+
+
+#' Refuse a known matrix the native route cannot use
+#'
+#' @param term The vm term.
+#' @param why The sentence that says what is wrong and what to pass.
+#' @return Does not return.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_refuse <- function(term, why) {
+  stop(.fb_refusal_condition(
+    reason_code = "native_stan_known_matrix_invalid",
+    message = paste0(
+      "vm(",
+      term$var,
+      ", ",
+      term$cov_representation$data %||% term$mat,
+      ") on the native Stan route: ",
+      why
+    ),
+    family_class = "flexybayes_structured_cov_refusal"
+  ))
+}
+
+
+#' The known matrix of a vm term, in the order of its levels
+#'
+#' The matrix is aligned by its row and column names to the term's levels,
+#' as brms aligns it, so its own order does not matter. Without names it is
+#' read in the order of the levels, and must have one row per level. It must
+#' be a symmetric positive-definite covariance.
+#'
+#' @param term A vm term.
+#' @param known_matrices The fit's `known_matrices`.
+#' @return A dense matrix over `term$var_levels`, with those dimnames.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_matrix <- function(term, known_matrices) {
+  sym <- term$cov_representation$data %||% term$mat
+  format <- term$cov_representation$format %||% "dense"
+  if (!identical(format, "dense")) {
+    .fb_stan_vm_refuse(
+      term,
+      paste0(
+        "the matrix is given as \"",
+        format,
+        "\", and this route reads a dense covariance. Pass the ",
+        "covariance matrix itself."
+      )
+    )
+  }
+  M <- known_matrices[[sym]]
+  if (is.null(M)) {
+    .fb_stan_vm_refuse(
+      term,
+      paste0(
+        sym,
+        " is not in known_matrices. Pass it as known_matrices = list(",
+        sym,
+        " = <matrix>)."
+      )
+    )
+  }
+  K <- as.matrix(M)
+  lev <- term$var_levels
+  if (is.null(rownames(K)) && is.null(colnames(K))) {
+    .check_known_matrix_dim(
+      K,
+      name = sym,
+      group_var = term$var,
+      expected_n = length(lev)
+    )
+    dimnames(K) <- list(lev, lev)
+  }
+  if (
+    !identical(rownames(K), colnames(K)) ||
+      !all(lev %in% rownames(K))
+  ) {
+    .fb_stan_vm_refuse(
+      term,
+      paste0(
+        sym,
+        " must carry the same row and column names, naming every level of ",
+        term$var,
+        "."
+      )
+    )
+  }
+  K <- K[lev, lev, drop = FALSE]
+  if (
+    !is.numeric(K) ||
+      anyNA(K) ||
+      !isSymmetric(unname(K)) ||
+      min(eigen(K, symmetric = TRUE, only.values = TRUE)$values) <= 0
+  ) {
+    .fb_stan_vm_refuse(
+      term,
+      paste0(
+        sym,
+        " over the levels of ",
+        term$var,
+        " is not a symmetric positive-definite covariance matrix."
+      )
+    )
+  }
+  K
+}
+
+
+#' Record the known matrix of each vm term on the term
+#'
+#' @param ir An `fb_terms` object.
+#' @param known_matrices The fit's `known_matrices`.
+#' @return `ir`, each vm term the module selects carrying `stan_K`.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_fill <- function(ir, known_matrices = NULL) {
+  for (i in seq_along(ir$random_terms)) {
+    term <- ir$random_terms[[i]]
+    if (!identical(term$type, "vm") || !.fb_stan_vm_selects(term)) {
+      next
+    }
+    term$stan_K <- .fb_stan_vm_matrix(term, known_matrices)
+    ir$random_terms[[i]] <- term
+  }
+  ir
+}
+
+
+#' The known matrix of vm term i, refusing a term not filled
+#'
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_K <- function(ir, i) {
+  K <- ir$random_terms[[i]]$stan_K
+  if (is.null(K)) {
+    stop(
+      "The vm term has no known matrix recorded; .fb_stan_vm_fill() ",
+      "records it before the program is written.",
+      call. = FALSE
+    )
+  }
+  K
+}
+
+
+#' The factors of a vm term
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A list of the `outer` (one SD) and `inner` (the Cholesky factor
+#'   of K, as data) factors.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_factors <- function(ir, i) {
+  list(
+    outer = .fb_stan_factor("scalar", "1", sprintf("sd_%d", i)),
+    inner = .fb_stan_factor("dense", sprintf("J_%d", i), sprintf("LK_%d", i))
+  )
+}
+
+
+#' The program fragments of vm term i
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The term's position among the random terms.
+#' @return The fragments, as a module's `lower()` returns.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_lower <- function(ir, i) {
+  factors <- .fb_stan_vm_factors(ir, i)
+  list(
+    data = c(
+      sprintf("  int<lower=1> J_%d;", i),
+      sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i),
+      sprintf("  cholesky_factor_cov[J_%d] LK_%d;", i, i)
+    ),
+    parameters = c(
+      sprintf("  real<lower=0> sd_%d;", i),
+      sprintf("  vector[J_%d] z_%d;", i, i)
+    ),
+    transformed = .fb_stan_compose(i, factors$outer, factors$inner),
+    eta = sprintf("  eta += u_%d[idx_%d];", i, i),
+    priors = c(
+      .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
+      sprintf("  target += std_normal_lpdf(z_%d);", i)
+    )
+  )
+}
+
+
+#' The program data of vm term i
+#'
+#' @param ir An `fb_terms` object, its vm terms filled.
+#' @param i The term's position among the random terms.
+#' @param data The analysis data.
+#' @return A named list: `J_i`, `idx_i` and `LK_i`, the lower Cholesky
+#'   factor of K in the order of the levels.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_data <- function(ir, i, data) {
+  term <- ir$random_terms[[i]]
+  idx <- match(as.character(data[[term$var]]), term$var_levels)
+  if (anyNA(idx)) {
+    .fb_stan_not_lowered(paste0(
+      "a value of ",
+      term$var,
+      " that is missing or outside its recorded levels"
+    ))
+  }
+  K <- .fb_stan_vm_K(ir, i)
+  out <- list(length(term$var_levels), idx, unname(t(chol(K))))
+  stats::setNames(out, paste0(c("J_", "idx_", "LK_"), i))
+}
+
+
+#' The parameters of vm term i, for the dense reference
+#'
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_reference_layout <- function(ir, i, data) {
+  list(
+    sd = list(size = 1L, lower = 0),
+    z = list(size = length(ir$random_terms[[i]]$var_levels), lower = -Inf)
+  )
+}
+
+
+#' The dense contribution of vm term i
+#'
+#' Written from the model: u = sd L z with L L' = K, so that
+#' u ~ N(0, sd^2 K), read by each row through its indicator of g.
+#'
+#' @param ir An `fb_terms` object, its vm terms filled.
+#' @param i The term's position among the random terms.
+#' @param theta The term's constrained parameters (`sd`, `z`).
+#' @param data The reference data: `y`, `X` and `frame`.
+#' @return A list: `eta` and `log_density`.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_reference_density <- function(ir, i, theta, data) {
+  term <- ir$random_terms[[i]]
+  L <- t(chol(.fb_stan_vm_K(ir, i)))
+  design <- outer(as.character(data$frame[[term$var]]), term$var_levels, "==")
+  u <- drop(kronecker(L, matrix(theta$sd)) %*% theta$z)
+  list(
+    eta = drop(design %*% u),
+    log_density = .fb_stan_reference_prior(
+      ir,
+      sprintf("sd_%d", i),
+      theta$sd
+    ) +
+      sum(stats::dnorm(theta$z, log = TRUE))
+  )
+}
+
+
+#' The manifest entry of the known-matrix module
+#'
+#' @return A manifest entry (R/emit_stan.R).
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_module <- function() {
+  list(
+    id = "vm",
+    kind = "covariance",
+    version = "1",
+    stan_floor = "2.40.0",
+    term_types = "vm",
+    selects = .fb_stan_vm_selects,
+    factors = .fb_stan_vm_factors,
+    lower = .fb_stan_vm_lower,
+    stan_data = .fb_stan_vm_data,
+    reference_layout = .fb_stan_vm_reference_layout,
+    reference_density = .fb_stan_vm_reference_density
+  )
+}

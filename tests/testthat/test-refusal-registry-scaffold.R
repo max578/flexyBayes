@@ -646,7 +646,8 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("fa_method_not_available" %in% entries)
   expect_true("chol_rank_invalid" %in% entries)
   expect_true("structure_native_stan_only" %in% entries)
-  expect_equal(length(entries), 206L)
+  expect_true("native_stan_known_matrix_invalid" %in% entries)
+  expect_equal(length(entries), 207L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -686,9 +687,12 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # method on a fit whose fa effects are integrated out (= 204). The P2
   # spellings add chol_rank_invalid, an order k of chol(f, k) outside
   # 1 <= k <= levels, and structure_native_stan_only, an idv(), corgh(),
-  # chol(), ar1v() or ar1h() term sent to INLA or brms (= 206).
+  # chol(), ar1v() or ar1h() term sent to INLA or brms (= 206). The vm
+  # module adds native_stan_known_matrix_invalid, a known matrix the native
+  # route cannot read as a symmetric positive-definite covariance over the
+  # levels (= 207).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 206L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 207L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)

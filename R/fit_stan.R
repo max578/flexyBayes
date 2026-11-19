@@ -175,7 +175,15 @@
   )
   sd_terms <- which(!own)
   n <- length(sd_terms)
-  groups <- vapply(ir$random_terms[sd_terms], `[[`, character(1), "var")
+  # The slot's target key is the term's group, or the key its module names.
+  groups <- vapply(
+    sd_terms,
+    function(i) {
+      key <- modules[[i]]$slot_key
+      if (is.null(key)) ir$random_terms[[i]]$var else key(ir$random_terms[[i]])
+    },
+    character(1)
+  )
   types <- vapply(ir$random_terms[sd_terms], `[[`, character(1), "type")
   slots <- data.frame(
     parameter = c("b", "sigma", sprintf("sd_%d", sd_terms)),
@@ -221,6 +229,16 @@
     keep <- !keys %in% setdiff(fa_inner, slots$target_key[-1L])
     prior$specs <- prior$specs[keep]
     keys <- keys[keep]
+  }
+  # The default states one half-normal per group, and states it twice for a
+  # group that carries both a vm() or ped() term and a plain term. The two
+  # are the same prior on that group's slots, so it is kept once.
+  if (!is.null(attr(prior, "fb_prior_default_scale"))) {
+    same <- duplicated(lapply(prior$specs, function(s) {
+      list(.fb_manifest_spec_key(s), s$spec)
+    }))
+    prior$specs <- prior$specs[!same]
+    keys <- keys[!same]
   }
   for (spec in prior$specs) {
     type <- spec$target$type %||% ""
@@ -585,7 +603,8 @@ register_canonical_mapper("stan", .mapper_stan)
   reads_known <- vapply(
     fb$random_terms,
     function(t) {
-      identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")
+      (identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")) ||
+        identical(t$type, "vm")
     },
     logical(1)
   )
@@ -593,10 +612,12 @@ register_canonical_mapper("stan", .mapper_stan)
     .fb_stan_not_lowered("a known relationship matrix")
   }
   fb <- .fb_stan_fa_fill(fb, data, known_matrices)
+  fb <- .fb_stan_vm_fill(fb, known_matrices)
   program <- .fb_emit_stan(fb)
   if (isTRUE(return_code)) {
     return(paste(program, collapse = "\n"))
   }
+  .fb_stan_fit_surface_check(fb)
   stan_data <- .fb_stan_data(fb, data, .fb_to_fixed_only_formula(fb))
   sample_args <- .fb_stan_control(control)
 
@@ -660,6 +681,66 @@ register_canonical_mapper("stan", .mapper_stan)
     the_call = the_call,
     run_time = elapsed
   )
+}
+
+
+#' Refuse a model whose draws the fit surface cannot name
+#'
+#' A term whose module has no canonical names yet (`fit_surface = FALSE`),
+#' and two terms on one grouping factor, whose draws would take the same
+#' canonical names, are refused before the program is compiled. Their
+#' programs are still written by `return_code = TRUE`.
+#'
+#' @param fb An `fb_terms` object.
+#' @return `NULL`, invisibly, or does not return.
+#' @noRd
+#' @keywords internal
+.fb_stan_fit_surface_check <- function(fb) {
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(fb)]
+  instead <- paste0(
+    "return_code = TRUE writes its program; backend = \"inla\" or ",
+    "backend = \"brms\" may fit it."
+  )
+  for (k in seq_along(modules)) {
+    if (isFALSE(modules[[k]]$fit_surface)) {
+      term <- fb$random_terms[[k]]
+      .fb_stan_not_lowered(
+        paste0(
+          "the fit surface (canonical names, effects and summaries) of ",
+          "the random term ",
+          term$outer,
+          ":",
+          term$inner,
+          " (",
+          term$type,
+          ")"
+        ),
+        instead = instead
+      )
+    }
+  }
+  named <- !vapply(modules, function(m) isTRUE(m$marginal), logical(1))
+  groups <- vapply(
+    fb$random_terms[named],
+    function(t) t$var %||% NA_character_,
+    character(1)
+  )
+  twice <- unique(groups[duplicated(groups) & !is.na(groups)])
+  if (length(twice) > 0L) {
+    .fb_stan_not_lowered(
+      paste0(
+        "two random terms on ",
+        twice[[1L]],
+        ", whose draws would both be named sd_",
+        twice[[1L]],
+        " and r_",
+        twice[[1L]],
+        "[<level>]"
+      ),
+      instead = instead
+    )
+  }
+  invisible(NULL)
 }
 
 
@@ -903,7 +984,8 @@ register_canonical_mapper("stan", .mapper_stan)
 # n_samples and control.
 
 .fb_stan_hook_emit <- function(fb, data, settings) {
-  .fb_emit_stan(.fb_stan_fa_fill(fb, data, settings$known_matrices))
+  fb <- .fb_stan_fa_fill(fb, data, settings$known_matrices)
+  .fb_emit_stan(.fb_stan_vm_fill(fb, settings$known_matrices))
 }
 
 .fb_stan_hook_run <- function(program, data, settings) {

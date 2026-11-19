@@ -2,10 +2,11 @@
 #
 # A program is composed from modules. Each module is one file of Stan
 # functions in inst/stan/functions/, one per family or covariance function,
-# with a manifest entry naming its file, the oldest CmdStan it compiles on
-# (`stan_floor`) and its lowering: a function that returns the program
-# fragments for one family or one random term. The fixed effects are the
-# one part every program has, and their fragments are written here. The
+# with a manifest entry naming its file (a covariance module the composer
+# lowers with built-in functions alone has none), the oldest CmdStan it
+# compiles on (`stan_floor`) and its lowering: a function that returns the
+# program fragments for one family or one random term. The fixed effects are
+# the one part every program has, and their fragments are written here. The
 # emitter only composes fragments, so a new module adds a manifest entry and
 # a file and touches nothing else. Every prior is stated in the program text
 # with a normalised `_lpdf`, so the program's log density is the model's.
@@ -46,7 +47,10 @@
 #' parameterisation.
 #'
 #' A covariance module may also carry `selects(term)`, which narrows the
-#' terms of its `term_types` it lowers; `requires`, the ids of `"helper"`
+#' terms of its `term_types` it lowers; `slot_key(term)`, the target key of
+#' its one standard-deviation slot when that is not `term$var`;
+#' `fit_surface = FALSE` when its draws have no canonical names yet, so that
+#' only its program is written; `requires`, the ids of `"helper"`
 #' modules (function files with no lowering) its file calls; and
 #' `prior_slots(ir, i)` and `stan_data(ir, i, data)`, its own slot rows and
 #' program data in place of one standard deviation and one level index. A
@@ -57,7 +61,8 @@
 #'
 #' @return A named list of manifest entries: `id`, `kind` (`"family"`,
 #'   `"covariance"`, `"prior"` or `"helper"`), `version`, `stan_floor`,
-#'   `file` (under `inst/stan/functions/`), the selector fields above,
+#'   `file` (under `inst/stan/functions/`; absent for a module whose
+#'   lowering calls no function of its own), the selector fields above,
 #'   `lower`, `reference_layout` and `reference_density`.
 #' @noRd
 #' @keywords internal
@@ -150,6 +155,8 @@
       stan_floor = "2.40.0",
       file = "fa_core.stan"
     ),
+    diag = .fb_stan_diag_module(),
+    vm = .fb_stan_vm_module(),
     fa_k1 = .fb_stan_fa_module("fa_k1", "cov_fa_k1.stan", "K1"),
     fa_k2 = .fb_stan_fa_module("fa_k2", "cov_fa_k2.stan", "K2"),
     half_normal = list(
@@ -472,9 +479,13 @@
     unlist(lapply(from, `[[`, field), use.names = FALSE)
   }
 
-  # Functions block, one module file after another ------------------------
+  # Functions block, one module file after another; a module whose
+  # lowering needs no function of its own has no file ---------------------
   functions <- unlist(
     lapply(modules, function(m) {
+      if (is.null(m$file)) {
+        return(NULL)
+      }
       path <- system.file("stan", "functions", m$file, package = "flexyBayes")
       if (!nzchar(path)) {
         stop(

@@ -7,6 +7,8 @@
 # triggered in test-emit-stan.R and test-fit-stan.R.
 # native_stan_method_unavailable is thrown by the methods a native fit does
 # not have yet (R/methods_stan.R) and triggered in test-fit-stan.R.
+# native_stan_known_matrix_invalid is thrown by the vm module (R/stan_vm.R)
+# and triggered in test-stan-diag-vm.R.
 
 .populate_refusal_registry_stan_runner <- function() {
   .register_refusal(
@@ -80,6 +82,23 @@
     ),
     message_template = paste0(
       "%s: %s is not available on a fit from the native Stan route."
+    ),
+    registered_in_adr = "0.20.0 native Stan route",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+
+  .register_refusal(
+    reason_code = "native_stan_known_matrix_invalid",
+    description = paste0(
+      "The known matrix of a vm(g, K) term cannot be read on the native ",
+      "Stan route: it is missing from known_matrices, is given in a form ",
+      "other than a dense covariance, does not name every level of g in ",
+      "matching row and column names, or is not a symmetric ",
+      "positive-definite covariance over those levels."
+    ),
+    message_template = paste0(
+      "vm(%s, %s) on the native Stan route: %s"
     ),
     registered_in_adr = "0.20.0 native Stan route",
     plan_field = NA_character_,
