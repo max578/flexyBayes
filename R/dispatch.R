@@ -27,7 +27,7 @@
 # changes shape (rows added / chosen_backend semantics changed) so
 # every fit object produced under a given policy carries the
 # version that decided its dispatch.
-.ROUTING_POLICY_VERSION <- "stage5a_v1"
+.ROUTING_POLICY_VERSION <- "stage5a_v2"
 
 
 # .routing_policy_table: single source of truth for the routing
@@ -2668,7 +2668,7 @@
 #'       explicit user requests (the routing policy is bypassed
 #'       when the backend is named directly).}
 #'     \item{`routing_policy_version`}{Character, e.g.,
-#'       `"stage5a_v1"`. Recorded for reproducibility: a policy change
+#'       `"stage5a_v2"`. Recorded for reproducibility: a policy change
 #'       bumps this string.}
 #'   }
 #' @examples
