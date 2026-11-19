@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=199
+      .refusal_registry: locked=TRUE n_keys=204
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -146,10 +146,15 @@
         dsum_structured_inner_unsupported
         engine_pin_backend_conflict
         evidence_not_computed
+        fa_kernel_cannot_carry
+        fa_method_not_available
         fa_not_representable
         fa_rank_exceeds_dim
         fa_rank_invalid
         fa_rank_missing
+        fa_rank_not_identified
+        fa_rank_not_validated
+        fa_zero_invalid
         factor_analytic_not_repeatable
         family_argument_not_recognised
         family_response_domain_violation

@@ -258,7 +258,12 @@ test_that("the refusal fires before any engine runs", {
   # Code generation never reaches an engine, so a refusal raised on the
   # return_code = TRUE path is raised before the fit. This also means the
   # refusal does not depend on INLA or brms being installed.
-  tab <- .fa_fixture(n_gen = 8L, n_rep = 2L)
+  # Five levels: fa(env, 2) on four fails the Ledermann bound at parse.
+  tab <- .fa_fixture(
+    n_gen = 8L,
+    n_rep = 2L,
+    loadings = c(1.0, 1.6, 0.5, -0.9, 0.7)
+  )
   err <- tryCatch(
     suppressMessages(flexybayes(
       y ~ env,
@@ -274,7 +279,12 @@ test_that("the refusal fires before any engine runs", {
 })
 
 test_that("the refusal names the rank, the term and what to write instead", {
-  tab <- .fa_fixture(n_gen = 8L, n_rep = 2L)
+  # Five levels: fa(env, 2) on four fails the Ledermann bound at parse.
+  tab <- .fa_fixture(
+    n_gen = 8L,
+    n_rep = 2L,
+    loadings = c(1.0, 1.6, 0.5, -0.9, 0.7)
+  )
   err <- tryCatch(
     suppressMessages(flexybayes(
       y ~ env,
@@ -342,7 +352,12 @@ test_that("the bare fa(v, k) spelling keeps its own refusal", {
 test_that("fa(f, k):g still parses, so the catalogue keeps the term", {
   # The refusal is about what the package will report, not about what it can
   # read. fb_terms() stays a formula catalogue.
-  tab <- .fa_fixture(n_gen = 8L, n_rep = 2L)
+  # Five levels: fa(env, 2) on four fails the Ledermann bound at parse.
+  tab <- .fa_fixture(
+    n_gen = 8L,
+    n_rep = 2L,
+    loadings = c(1.0, 1.6, 0.5, -0.9, 0.7)
+  )
   fb <- fb_from_asreml(
     fixed = y ~ env,
     random = ~ fa(env, 2):gen,

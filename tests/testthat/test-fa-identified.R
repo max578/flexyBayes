@@ -5,32 +5,88 @@
 # against ASReml, because they do not change when the loadings are rotated
 # or change sign. The loadings themselves do, so no check here reads one.
 
-test_that(".fb_fa_g() is the closed form and ignores rotation and sign", {
-  mat_l <- cbind(c(1.0, 1.4, 0.6, -0.8), c(0.0, 1.0, 0.7, 0.4))
-  vec_sf <- c(0.9, 0.6)
-  vec_psi <- c(0.25, 0.3, 0.2, 0.35)
-  mat_ls <- mat_l %*% diag(vec_sf)
-  expect_equal(
-    .fb_fa_g(mat_l, vec_sf, vec_psi),
-    mat_ls %*% t(mat_ls) + diag(vec_psi^2)
+# Posterior draws of the loadings (draws x levels x factors) and of the
+# specific SDs (draws x levels).
+.fi_draws <- function(n = 7L, p = 5L, k = 2L, seed = 11L) {
+  set.seed(seed)
+  levs <- paste0("E", seq_len(p))
+  list(
+    L = array(
+      stats::rnorm(n * p * k),
+      c(n, p, k),
+      list(NULL, levs, paste0("fa", seq_len(k)))
+    ),
+    psi = matrix(stats::runif(n * p, 0.1, 0.6), n, p, dimnames = list(NULL, levs))
   )
-  # Rotate the scaled loadings by 0.7 radians and flip the sign of factor 2.
+}
+
+# G one draw at a time from the dense formula, the oracle for .fb_fa_g().
+.fi_dense_g <- function(arr_l, mat_psi) {
+  s1 <- dim(arr_l)[[1L]]
+  p <- dim(arr_l)[[2L]]
+  out <- array(NA_real_, c(s1, p, p))
+  for (i1 in seq_len(s1)) {
+    mat_l <- matrix(arr_l[i1, , ], nrow = p)
+    out[i1, , ] <- mat_l %*% t(mat_l) + diag(mat_psi[i1, ]^2, p)
+  }
+  out
+}
+
+# TRUE when `fun(L, psi)` is G on every draw. A defect planted in `fun` must
+# turn it FALSE, or the check could not catch that defect in .fb_fa_g().
+.fi_g_matches <- function(fun, dr) {
+  got <- unname(fun(dr$L, dr$psi))
+  want <- .fi_dense_g(dr$L, dr$psi)
+  identical(dim(got), dim(want)) && isTRUE(all.equal(got, want))
+}
+
+test_that(".fb_fa_g() is Lambda Lambda' + diag(psi^2) on every draw", {
+  for (k in 1:3) {
+    dr <- .fi_draws(k = k, seed = 10L + k)
+    expect_true(.fi_g_matches(.fb_fa_g, dr), label = paste("k =", k))
+  }
+  # One draw is an array with one row.
+  dr <- .fi_draws(n = 1L)
+  expect_true(.fi_g_matches(.fb_fa_g, dr))
+  # Level names carry onto G.
+  arr_g <- .fb_fa_g(dr$L, dr$psi)
+  expect_identical(dimnames(arr_g)[2:3], list(paste0("E", 1:5), paste0("E", 1:5)))
+})
+
+test_that("the G check catches transposed loadings and a dropped specific variance", {
+  dr <- .fi_draws()
+  k <- dim(dr$L)[[3L]]
+  # Each draw's loadings read as a k x p matrix, a transposition that
+  # keeps the dimensions of G.
+  transposed <- function(arr_l, mat_psi) {
+    out <- .fi_dense_g(arr_l, mat_psi)
+    for (i1 in seq_len(dim(arr_l)[[1L]])) {
+      mat_t <- matrix(arr_l[i1, , ], nrow = k)
+      out[i1, , ] <- t(mat_t) %*% mat_t + diag(mat_psi[i1, ]^2)
+    }
+    out
+  }
+  dropped <- function(arr_l, mat_psi) .fb_fa_g(arr_l, 0 * mat_psi)
+  as_variance <- function(arr_l, mat_psi) .fb_fa_g(arr_l, sqrt(mat_psi))
+  expect_false(.fi_g_matches(transposed, dr))
+  expect_false(.fi_g_matches(dropped, dr))
+  expect_false(.fi_g_matches(as_variance, dr))
+  # Loadings handed over factors first are refused, not read.
+  expect_error(.fb_fa_g(aperm(dr$L, c(1L, 3L, 2L)), dr$psi), "levels")
+  expect_error(.fb_fa_g(dr$L[1L, , ], dr$psi[1L, ]), "array")
+  expect_error(.fb_fa_g(dr$L, dr$psi[-1L, ]), "draws")
+})
+
+test_that("G does not change when the loadings are rotated or change sign", {
+  dr <- .fi_draws(n = 1L, p = 4L)
   rot <- matrix(c(cos(0.7), sin(0.7), -sin(0.7), cos(0.7)), 2L)
-  mat_rot <- mat_ls %*% rot %*% diag(c(1, -1))
-  expect_equal(
-    .fb_fa_g(mat_rot, c(1, 1), vec_psi),
-    .fb_fa_g(mat_l, vec_sf, vec_psi)
-  )
+  arr_rot <- dr$L
+  arr_rot[1L, , ] <- dr$L[1L, , ] %*% rot %*% diag(c(1, -1))
+  expect_equal(.fb_fa_g(arr_rot, dr$psi), .fb_fa_g(dr$L, dr$psi))
   # A changed loading changes G, so the comparison above is not vacuous.
-  mat_bad <- mat_l
-  mat_bad[3L, 1L] <- 0.9
-  expect_gt(
-    max(abs(
-      .fb_fa_g(mat_bad, vec_sf, vec_psi) -
-        .fb_fa_g(mat_l, vec_sf, vec_psi)
-    )),
-    0.1
-  )
+  arr_bad <- dr$L
+  arr_bad[1L, 3L, 1L] <- arr_bad[1L, 3L, 1L] + 0.5
+  expect_gt(max(abs(.fb_fa_g(arr_bad, dr$psi) - .fb_fa_g(dr$L, dr$psi))), 0.1)
 })
 
 test_that(".fb_fa_identified() reads the anchors and the zero triangle in fa order", {
@@ -61,8 +117,8 @@ test_that(".fb_fa_identified() reads the anchors and the zero triangle in fa ord
   )
   local_mocked_bindings(fb_variance_draws = function(object, n, seed) draws)
   got <- .fb_fa_identified(fit)
-  mat_l <- rbind(A = c(0.5, 1), B = c(1, 0), C = c(-1, 0.8))
-  want <- .fb_fa_g(mat_l, c(2, 1), c(0.1, 0.2, 0.3))
+  mat_l <- rbind(A = c(0.5, 1), B = c(1, 0), C = c(-1, 0.8)) %*% diag(c(2, 1))
+  want <- mat_l %*% t(mat_l) + diag(c(0.1, 0.2, 0.3)^2)
   dimnames(want) <- list(c("A", "B", "C"), c("A", "B", "C"))
   expect_equal(got$G, want)
   expect_equal(got$cor, stats::cov2cor(want))
@@ -107,26 +163,6 @@ test_that(".fb_fa_agreement() refuses one fit and fits over different levels", {
 # ---------------------------------------------------------------- #
 # The stored ASReml 4.2 reference fits                              #
 # ---------------------------------------------------------------- #
-
-.fa_asreml_record <- function(name) {
-  path <- system.file(
-    "validation",
-    "asreml-4.2",
-    paste0(name, ".rds"),
-    package = "flexyBayes"
-  )
-  if (!nzchar(path)) {
-    path <- testthat::test_path(
-      "..",
-      "..",
-      "inst",
-      "validation",
-      "asreml-4.2",
-      paste0(name, ".rds")
-    )
-  }
-  readRDS(path)
-}
 
 .fa_asreml_names <- c(
   "20_fa_besag_met",
@@ -175,6 +211,20 @@ test_that("the stored records say which ASReml fits converged", {
     unname(conv),
     matrix(c(TRUE, TRUE, TRUE, FALSE, TRUE, TRUE), 2L)
   )
+})
+
+test_that(".fb_fa_g() gives ASReml's G from its own loadings and specific variances", {
+  # An oracle that shares nothing with the code: ASReml 4.2's reported G.
+  rec <- .fa_asreml_record("22_fa_dasilva_maize")
+  for (fk in c("fa1", "fa2")) {
+    x <- rec$fits[[fk]]
+    p <- nrow(x$loadings)
+    arr_g <- .fb_fa_g(
+      array(x$loadings, c(1L, p, x$k)),
+      matrix(sqrt(x$psi), 1L)
+    )
+    expect_equal(unname(arr_g[1L, , ]), unname(x$G), label = fk)
+  }
 })
 
 # ---------------------------------------------------------------- #
@@ -237,8 +287,8 @@ test_that("the stored records say which ASReml fits converged", {
 
 test_that(".fb_fa_mode_identified() is G at the joint mode, anchors read in fa order", {
   got <- .fb_fa_mode_identified(.fag_fake(-10), .fag_term())
-  mat_l <- matrix(c(0.5, 1, -1), ncol = 1L)
-  want <- .fb_fa_g(mat_l, 2, c(0.1, 0.2, 0.3))
+  mat_l <- matrix(2 * c(0.5, 1, -1), ncol = 1L)
+  want <- mat_l %*% t(mat_l) + diag(c(0.1, 0.2, 0.3)^2)
   dimnames(want) <- list(c("A", "B", "C"), c("A", "B", "C"))
   expect_equal(got$G, want)
   expect_equal(got$cor, stats::cov2cor(want))

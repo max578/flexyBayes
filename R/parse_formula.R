@@ -552,17 +552,23 @@
         cov_representation = cov_rep
       ))
     },
-    "fa" = list(list(
+    # rr(f, k) is fa(f, k) with no specific variances, ASReml's reduced
+    # rank. fa(f, k, zero = c(...)) fixes the named levels' specific
+    # variances at zero.
+    "fa" = ,
+    "rr" = list(list(
       type = "fa",
       var = .dep(expr, 2),
       k = .fb_literal_count(
         expr,
         3L,
-        fn = "fa",
+        fn = fn,
         what = "rank",
         symbol = "k",
         reason_code = "fa_rank_invalid"
-      )
+      ),
+      rr = identical(fn, "rr"),
+      zero = .fb_fa_zero_levels(expr, fn)
     )),
     "us" = list(list(type = "us", var = .dep(expr, 2))),
     "at" = list(list(
@@ -786,6 +792,7 @@
     "lin",
     "ped",
     "pol",
+    "rr",
     "s",
     "spl",
     "str",
@@ -900,24 +907,44 @@
 # us_gxe. .classify_interaction() writes the paired string below.
 .FB_GXE_PAIR_TYPE <- c(fa = "fa_gxe", us = "us_gxe")
 
+# The fa_gxe node from the fa() or rr() node `fa` and the genotype node
+# `inner`. `fa_left` records the written order, fa(env, k):gen or
+# gen:fa(env, k). A vm() inner node brings its relationship matrix.
+.fb_fa_gxe_node <- function(fa, inner, fa_left) {
+  if (!is.null(fa$k) && fa$k < 1L) {
+    stop(.fb_refusal_condition(
+      reason_code = "fa_rank_invalid",
+      message = paste0("fa() requires k >= 1; got k = ", fa$k, ".")
+    ))
+  }
+  node <- list(
+    type = .FB_GXE_PAIR_TYPE[["fa"]],
+    outer = fa$var,
+    k = fa$k,
+    inner = inner$var,
+    rr = isTRUE(fa$rr),
+    zero = fa$zero %||% character(0),
+    fa_left = fa_left,
+    inner_cov = if (identical(inner$type, "vm")) "vm" else "id"
+  )
+  if (identical(inner$type, "vm")) {
+    node$mat <- inner$mat
+    node$cov_representation <- inner$cov_representation
+  }
+  list(node)
+}
+
 # Classify what an a:b interaction means in ASReml context
 .classify_interaction <- function(l, r) {
   lt <- l$type
   rt <- r$type
-  # FA(k) GxE:  fa(env,k) : id(geno)
-  if (lt == "fa" && rt %in% c("id", "ide", "simple")) {
-    if (!is.null(l$k) && l$k < 1L) {
-      stop(.fb_refusal_condition(
-        reason_code = "fa_rank_invalid",
-        message = paste0("fa() requires k >= 1; got k = ", l$k, ".")
-      ))
-    }
-    return(list(list(
-      type = .FB_GXE_PAIR_TYPE[["fa"]],
-      outer = l$var,
-      k = l$k,
-      inner = r$var
-    )))
+  # FA(k) GxE: fa(env, k):id(geno), geno:fa(env, k), and
+  # fa(env, k):vm(geno, K) with a relationship matrix over the genotypes.
+  if (lt == "fa" && rt %in% c("id", "ide", "simple", "vm")) {
+    return(.fb_fa_gxe_node(l, r, fa_left = TRUE))
+  }
+  if (lt %in% c("id", "ide", "simple") && rt == "fa") {
+    return(.fb_fa_gxe_node(r, l, fa_left = FALSE))
   }
   # US GxE:     us(env) : id(geno)
   if (lt == "us" && rt %in% c("id", "ide", "simple")) {
@@ -1178,6 +1205,8 @@
             )
           ))
         }
+        .fb_fa_check_zero(term)
+        .fb_fa_check_rank(term)
       }
       if (term$inner %in% names(data)) {
         f <- factor(data[[term$inner]])

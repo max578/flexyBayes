@@ -929,6 +929,72 @@
     since_version = "0.7.0"
   )
   .register_refusal(
+    reason_code = "fa_zero_invalid",
+    description = paste0(
+      "The `zero` argument of fa(f, k, zero = ) does not name levels of f ",
+      "as strings, each once, or it was given to rr(), whose specific ",
+      "variances are all zero already."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
+    reason_code = "fa_rank_not_identified",
+    description = paste0(
+      "A factor-analytic term fa(f, k):g whose loadings and free specific ",
+      "variances outnumber the p(p + 1) / 2 distinct entries of G for p ",
+      "levels of f. With every specific variance free this is the ",
+      "Ledermann bound (p - k)^2 >= p + k. Above it the split of G into ",
+      "common and specific parts is not identified. rr(f, k):g, which has ",
+      "no specific variances, is bounded by k < p only."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
+    reason_code = "fa_rank_not_validated",
+    description = paste0(
+      "A factor-analytic term whose rank k has not passed flexyBayes's ",
+      "validation for its kernel and surface (fa() or rr()). The term is ",
+      "refused by name, with diag(f):g as the model to write instead."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
+    reason_code = "fa_kernel_cannot_carry",
+    description = paste0(
+      "Something beside a factor-analytic term that its likelihood kernel ",
+      "does not carry: a second factor-analytic term, a family other than ",
+      "the Gaussian on the identity link, or a relationship matrix the ",
+      "kernel cannot read. The condition's `feature` names which, and the ",
+      "message names the model to write instead."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
+    reason_code = "fa_method_not_available",
+    description = paste0(
+      "A method that reads a fit row by row, refused on a fit with a ",
+      "factor-analytic term, whose effects are integrated out of the ",
+      "likelihood and are not in the linear predictor the method reads. ",
+      "The condition's `method` names the method."
+    ),
+    message_template = "%s",
+    registered_in_adr = "fa plan v1 (2026-11-10)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",

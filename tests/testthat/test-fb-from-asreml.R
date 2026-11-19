@@ -85,12 +85,12 @@ test_that("fb_from_asreml() reads structured GxE (fa_gxe) as a `fa_gxe` term", {
   d <- mk_asreml_data()
   fb <- flexyBayes:::fb_from_asreml(
     yield ~ env,
-    random = ~ fa(env, 2):id(geno),
+    random = ~ fa(env, 1):id(geno),
     data = d
   )
   expect_length(fb$random_terms, 1L)
   expect_identical(fb$random_terms[[1]]$type, "fa_gxe")
-  expect_identical(fb$random_terms[[1]]$k, 2L)
+  expect_identical(fb$random_terms[[1]]$k, 1L)
 })
 
 test_that("fb_from_asreml() reads us_gxe as a `us_gxe` term", {
@@ -227,7 +227,7 @@ test_that("fb_from_asreml() result passes validate_fb_terms() on a complex model
   d <- mk_asreml_data()
   fb <- flexyBayes:::fb_from_asreml(
     yield ~ env + x,
-    random = ~ geno + fa(env, 2):id(geno),
+    random = ~ geno + fa(env, 1):id(geno),
     residual = ~ at(env):units,
     data = d
   )

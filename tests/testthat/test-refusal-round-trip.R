@@ -102,6 +102,7 @@ test_that("every name in the vocabulary is recognised by the walker", {
     lin = quote(lin(x)),
     ped = quote(ped(gen)),
     pol = quote(pol(x)),
+    rr = quote(rr(env, 2)),
     s = quote(s(x)),
     spl = quote(spl(x)),
     str = quote(str(~gen, ~ us(2))),

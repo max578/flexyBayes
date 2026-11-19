@@ -51,7 +51,7 @@ test_that("the default prior lowers to half-normals and flat fixed effects", {
   )
   expect_true(all(stated %in% code))
   expect_false(any(grepl("_lpdf(b |", code, fixed = TRUE)))
-  expect_true("  // module half_normal 1" %in% code)
+  expect_true("  // module half_normal 2" %in% code)
 })
 
 test_that("a prior the native route cannot lower is refused by name", {
@@ -114,6 +114,7 @@ test_that("the manifest reads back every slot of an fb_prior() program", {
 test_that("flexybayes(backend = \"stan\") fits with no prior argument", {
   skip_on_cran()
   skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
   withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
   fit <- suppressMessages(flexybayes(
     y ~ x,

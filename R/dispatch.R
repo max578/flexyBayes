@@ -669,7 +669,7 @@
 # A residual-side AR1 reaches here when it is not the separable form on a
 # Gaussian identity-link response, which R/fb.R carries as a nugget-free
 # field: the 1-D and grouped forms, and any other family.
-.refuse_unrepresentable_structures <- function(fb) {
+.refuse_unrepresentable_structures <- function(fb, backend = NULL) {
   for (term in fb$residual_terms %||% list()) {
     if ((term$type %||% "") %in% c("ar1", "ar1_spatial", "ar1_spatial_at")) {
       stop(.fb_refusal_condition(
@@ -713,7 +713,9 @@
     # at all, so there is no second engine to route to, and a per-engine
     # refusal would send backend = "auto" to brms to collect a second, less
     # informative refusal. One vocabulary, stated once, before any route.
-    if (identical(ty, "fa_gxe")) {
+    # backend = "stan" passes: the native route checks the term's rank
+    # itself (.fb_stan_fa_check(), R/stan_fa.R).
+    if (identical(ty, "fa_gxe") && !identical(backend, "stan")) {
       stop(.fb_refusal_condition(
         reason_code = "factor_analytic_not_repeatable",
         message = paste0(
@@ -1049,7 +1051,7 @@
   # engine emits (the residual-side AR1 spelling above all) are refused
   # by name here, in one vocabulary, not as an lgm_gate() print on
   # one engine and an untyped stop() on the other.
-  .refuse_unrepresentable_structures(fb)
+  .refuse_unrepresentable_structures(fb, backend)
 
   # A pooled() prior names its term. One the model does not have is refused
   # here, before either engine is chosen.

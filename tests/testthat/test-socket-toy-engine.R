@@ -4,6 +4,7 @@
 # core file. The test fails if the socket needs a core edit.
 
 test_that("S9: a toy engine fits through flexybayes() with no core edit", {
+  skip_if_not_installed("posterior")
   withr::defer(flexyBayes:::.unregister_backend("toy_gibbs"))
   flexyBayes:::.register_backend(
     name = "toy_gibbs",

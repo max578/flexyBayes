@@ -27,7 +27,8 @@
 #' @param fixed_formula The two-sided fixed formula.
 #' @return A named list: `N`, `y`, `K`, `X` (with the design's column
 #'   names), and `J_i`, `idx_i` for each random term `i`, the levels in the
-#'   order of `term$var_levels`. Refuses by name a missing response, a
+#'   order of `term$var_levels`, or the data its module's `stan_data()`
+#'   returns. Refuses by name a missing response, a
 #'   missing fixed-effect value and a grouping value outside the recorded
 #'   levels.
 #' @noRd
@@ -66,7 +67,12 @@
   }
 
   out <- list(N = length(y), y = y, K = ncol(X), X = X)
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
   for (i in seq_along(ir$random_terms)) {
+    if (!is.null(modules[[i]]$stan_data)) {
+      out <- c(out, modules[[i]]$stan_data(ir, i, data))
+      next
+    }
     term <- ir$random_terms[[i]]
     idx <- match(as.character(data[[term$var]]), term$var_levels)
     if (anyNA(idx)) {
@@ -156,11 +162,23 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_ir_prior_slots <- function(ir) {
-  n <- length(ir$random_terms)
-  groups <- vapply(ir$random_terms, `[[`, character(1), "var")
-  types <- vapply(ir$random_terms, `[[`, character(1), "type")
+  # A term whose module states its own slots (an fa term) brings them;
+  # every other term has one standard deviation.
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
+  own <- vapply(modules, function(m) !is.null(m$prior_slots), logical(1))
+  own_slots <- do.call(
+    rbind,
+    c(
+      list(.fb_stan_empty_slots()),
+      lapply(which(own), function(i) modules[[i]]$prior_slots(ir, i))
+    )
+  )
+  sd_terms <- which(!own)
+  n <- length(sd_terms)
+  groups <- vapply(ir$random_terms[sd_terms], `[[`, character(1), "var")
+  types <- vapply(ir$random_terms[sd_terms], `[[`, character(1), "type")
   slots <- data.frame(
-    parameter = c("b", "sigma", sprintf("sd_%d", seq_len(n))),
+    parameter = c("b", "sigma", sprintf("sd_%d", sd_terms)),
     section = c("fixed", "residual", rep("random", n)),
     target_key = c("b", "sigma", groups),
     structure = c("fixed", "units", types),
@@ -182,7 +200,7 @@
     slots$distribution <- c("normal", rep("lognormal", n + 1L))
     slots$location <- 0
     slots$scale <- c(prior$fixed_sd, rep(prior$vc_sd, n + 1L))
-    return(slots)
+    return(rbind(slots, own_slots))
   }
   if (!inherits(prior, "fb_prior")) {
     .fb_stan_not_lowered("a prior other than fb_prior() or the scalar pair")
@@ -190,6 +208,20 @@
 
   # An fb_prior(): one half-normal per variance slot -------------------------
   keys <- vapply(prior$specs, .fb_manifest_spec_key, character(1))
+  # The package default names an fa term's inner factor, the key its
+  # specific variances take on INLA. Here the fa module states that term's
+  # priors itself, so the default entry is dropped unless a plain term has
+  # the same key. A prior the user states there is refused below.
+  if (!is.null(attr(prior, "fb_prior_default_scale"))) {
+    fa_inner <- vapply(
+      ir$random_terms[which(own)],
+      function(t) t$inner %||% NA_character_,
+      character(1)
+    )
+    keep <- !keys %in% setdiff(fa_inner, slots$target_key[-1L])
+    prior$specs <- prior$specs[keep]
+    keys <- keys[keep]
+  }
   for (spec in prior$specs) {
     type <- spec$target$type %||% ""
     key <- .fb_manifest_spec_key(spec)
@@ -237,7 +269,23 @@
     NA_real_,
     vapply(spec_of, function(s) as.numeric(s$spec$args$scale), numeric(1))
   )
-  slots
+  rbind(slots, own_slots)
+}
+
+
+# The columns of the slot table, with no rows.
+.fb_stan_empty_slots <- function() {
+  data.frame(
+    parameter = character(0),
+    section = character(0),
+    target_key = character(0),
+    structure = character(0),
+    input_id = character(0),
+    distribution = character(0),
+    location = numeric(0),
+    scale = numeric(0),
+    stringsAsFactors = FALSE
+  )
 }
 
 
@@ -391,7 +439,8 @@
 #'
 #' The random effects are named "r_<group>[<level>]", one per level of the
 #' grouping factor in its recorded order. The standardised effects `z_<i>`
-#' have no canonical name.
+#' have no canonical name, nor do an fa term's sampled loadings and specific
+#' SDs, which are read through [.fb_stan_fa_derived_draws()].
 #'
 #' @param ir An `fb_terms` object.
 #' @param fixed_names The fixed-effect column names, in program order.
@@ -406,6 +455,9 @@
   )
   for (i in seq_along(ir$random_terms)) {
     term <- ir$random_terms[[i]]
+    if (identical(term$type, "fa_gxe")) {
+      next
+    }
     levels <- term$var_levels
     map <- c(
       map,
@@ -440,15 +492,21 @@ register_canonical_mapper("stan", .mapper_stan)
 #' The draws of a native Stan fit under canonical names
 #'
 #' @param fit A `flexybayes_stan` fit.
-#' @return A `posterior::draws_array`, chains kept.
+#' @return A `posterior::draws_array`, chains kept, with an fa term's
+#'   derived draws after the mapped ones.
 #' @noRd
 #' @keywords internal
 .fb_stan_canonical_draws <- function(fit) {
-  map <- .mapper_stan(fit, .fb_fit_ir(fit))$map
-  draws <- fit$stan$draws(format = "draws_array")
-  draws <- posterior::subset_draws(draws, variable = names(map))
+  ir <- .fb_fit_ir(fit)
+  map <- .mapper_stan(fit, ir)$map
+  raw <- fit$stan$draws(format = "draws_array")
+  draws <- posterior::subset_draws(raw, variable = names(map))
   posterior::variables(draws) <- unname(map[posterior::variables(draws)])
-  draws
+  fa <- .fb_stan_fa_derived_draws(ir, raw)
+  if (is.null(fa)) {
+    return(draws)
+  }
+  posterior::bind_draws(draws, fa, along = "variable")
 }
 
 
@@ -523,9 +581,18 @@ register_canonical_mapper("stan", .mapper_stan)
   requested_backend = "stan",
   requested_aggregate = "auto"
 ) {
-  if (length(known_matrices) > 0L) {
+  .fb_stan_fa_check(fb)
+  reads_known <- vapply(
+    fb$random_terms,
+    function(t) {
+      identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")
+    },
+    logical(1)
+  )
+  if (length(known_matrices) > 0L && !any(reads_known)) {
     .fb_stan_not_lowered("a known relationship matrix")
   }
+  fb <- .fb_stan_fa_fill(fb, data, known_matrices)
   program <- .fb_emit_stan(fb)
   if (isTRUE(return_code)) {
     return(paste(program, collapse = "\n"))
@@ -715,7 +782,11 @@ register_canonical_mapper("stan", .mapper_stan)
 ) {
   X <- stan_data$X
   fixed_names <- colnames(X)
-  groups <- vapply(fb$random_terms, `[[`, character(1), "var")
+  groups <- vapply(
+    fb$random_terms,
+    function(t) t$var %||% NA_character_,
+    character(1)
+  )
   shell <- list(
     stan = stan_fit,
     fb = fb,
@@ -733,8 +804,11 @@ register_canonical_mapper("stan", .mapper_stan)
   fixed_draws <- dm_plain[, fixed_names, drop = FALSE]
   coefs <- colMeans(fixed_draws)
   vcov_mx <- stats::cov(fixed_draws)
+  # An fa term's effects are integrated out of the likelihood and are not
+  # in the linear predictor.
   eta <- as.numeric(X %*% coefs)
-  for (i in seq_along(groups)) {
+  fa_at <- .fb_stan_fa_position(fb)
+  for (i in setdiff(seq_along(groups), fa_at)) {
     levels <- fb$random_terms[[i]]$var_levels
     cols <- sprintf("r_%s[%s]", groups[[i]], levels)
     u <- colMeans(dm_plain[, cols, drop = FALSE])
@@ -787,7 +861,14 @@ register_canonical_mapper("stan", .mapper_stan)
       the_call = the_call,
       variance_comps = .fb_stan_variance_comps(
         dm_plain,
-        c(paste0("sd_", groups), "sigma")
+        c(
+          sprintf("sd_%s", groups[setdiff(seq_along(groups), fa_at)]),
+          "sigma",
+          setdiff(
+            colnames(dm_plain),
+            .fb_stan_canonical_map(fb, fixed_names)
+          )
+        )
       ),
       convergence = .fb_stan_convergence(stan_fit, draws),
       stan_program = as.character(program),
@@ -822,7 +903,7 @@ register_canonical_mapper("stan", .mapper_stan)
 # n_samples and control.
 
 .fb_stan_hook_emit <- function(fb, data, settings) {
-  .fb_emit_stan(fb)
+  .fb_emit_stan(.fb_stan_fa_fill(fb, data, settings$known_matrices))
 }
 
 .fb_stan_hook_run <- function(program, data, settings) {
