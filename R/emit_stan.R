@@ -39,9 +39,9 @@
 #'
 #' A covariance module lowers only the plain spelling of its term types
 #' unless it lists others in `parameterisations`: the keys
-#' `.fb_stan_term_parameterisation()` returns, such as `"param=corgh"`,
-#' `"param=chol"`, `"spelled=idv"` or `"row_variance=single"`, with `""`
-#' for the plain spelling. A module for `us` that does not list
+#' `.fb_stan_term_parameterisation()` returns (`"param=corgh"`,
+#' `"param=chol"`, `"spelled=idv"`, `"row_variance=single"` and others),
+#' with `""` for the plain spelling. A module for `us` that does not list
 #' `"param=corgh"` therefore never receives a corgh() term, and one that
 #' lists it reads `term$param` (and `term$rank` for chol()) to choose its
 #' parameterisation.
