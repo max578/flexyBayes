@@ -24,7 +24,7 @@
 # The kind of correlated term each IR term is, or NA.
 .fb_stan_cc_kind <- function(term) {
   type <- term$type %||% ""
-  if (type %in% c("us_gxe", "us") && is.null(term$param)) {
+  if (type %in% c("us_gxe", "us")) {
     return("us")
   }
   if (

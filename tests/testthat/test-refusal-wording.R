@@ -183,9 +183,10 @@ test_that("str() names the native Stan route instead of ASReml", {
 
 test_that("cor(), corh() and str() pass dispatch on the native route", {
   # On backend = "stan" the dispatch guard lets them through, and the
-  # emitter refuses by name what no module lowers yet.
+  # emitter refuses by name what no module lowers yet. corh(env):gen is
+  # lowered on the native route (test-stan-correlated.R), so it is not here.
   d <- .rw_data()
-  for (rf in list(~ cor(env), ~ corh(env):gen, ~ str(~gen, ~ us(2):id(gen)))) {
+  for (rf in list(~ cor(env), ~ str(~gen, ~ us(2):id(gen)))) {
     err <- .rw_refusal(y ~ 1, random = rf, data = d, backend = "stan")
     expect_s3_class(err, "flexybayes_refusal")
     expect_false(

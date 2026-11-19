@@ -955,7 +955,12 @@
         )
       ))
     }
-    if (identical(ty, "interaction_generic")) {
+    # cor(f):g reads as an interaction of cor() with g, and the native route
+    # lowers it (R/stan_correlated.R).
+    if (
+      identical(ty, "interaction_generic") &&
+        !(native && identical(.fb_stan_cc_kind(term), "cor"))
+    ) {
       left <- term$left$type %||% "?"
       right <- term$right$type %||% "?"
       multi_trait <- identical(left, "us") && right %in% c("vm", "ped")
