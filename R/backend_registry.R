@@ -394,6 +394,12 @@
 .BRMS_RESIDUAL_TYPE_ALLOWLIST <- c("units", "at_units")
 
 .capability_brms <- function(fb) {
+  # idv(), corgh(), chol(), ar1v() and ar1h() read into the plain nodes with
+  # a field naming the parameterisation, which the brms lowering would not
+  # read. They are refused by name before any term is looked at.
+  if (!is.null(.fb_native_only_message(fb))) {
+    return("structure_native_stan_only")
+  }
   rt <- fb$random_terms %||% list()
   for (t in rt) {
     ty <- t$type %||% ""

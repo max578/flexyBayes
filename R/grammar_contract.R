@@ -30,12 +30,16 @@
   list(
     # One factor or covariate, and nothing else.
     ar1 = one(),
+    ar1v = one(),
+    ar1h = one(),
     ar2 = one(),
     cor = one(),
     corh = one(),
+    corgh = one(),
     us = one(),
     id = one(),
     ide = one(),
+    idv = one(),
     lin = one(),
     spl = one(),
     # diag() / idh() take no level: conditioning on selected levels is what
@@ -50,6 +54,9 @@
     # rr() answers to it only to refuse it with the reason.
     fa = list(min_pos = 2L, max_pos = 2L, named = "zero"),
     rr = list(min_pos = 2L, max_pos = 2L, named = "zero"),
+    # chol(f) or chol(f, k): k, when written, is validated as a literal
+    # count below and against the levels of f once the data are known.
+    chol = list(min_pos = 1L, max_pos = 2L, named = character(0)),
     # pol(x) or pol(x, degree).
     pol = list(min_pos = 1L, max_pos = 2L, named = character(0)),
     # dsum(~ units | f): one formula body.

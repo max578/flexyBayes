@@ -112,7 +112,7 @@ test_that("a multi-trait covariance refusal points at brms instead of denying it
   }
 })
 
-test_that("corh() refuses by name on both engines and names the equivalent it fits", {
+test_that("corh() refuses by name on both engines and names the route that fits it", {
   skip_if_not_installed("INLA")
   skip_if_not_installed("brms")
   d <- .rw_data()
@@ -130,9 +130,11 @@ test_that("corh() refuses by name on both engines and names the equivalent it fi
     msg <- conditionMessage(err)
     expect_match(
       msg,
-      "flexyBayes has no lowering for it on either engine",
+      "flexyBayes has no INLA or brms lowering for it",
       fixed = TRUE
     )
+    expect_match(msg, "backend = \"stan\"", fixed = TRUE)
+    expect_false(grepl("ASReml", msg, fixed = TRUE))
     expect_match(msg, "random = ~ gen + env:gen", fixed = TRUE)
     # INLA used to answer with a gate refusal that pointed at brms, which
     # then refused the same model.
@@ -150,9 +152,47 @@ test_that("cor() refuses without a claim about INLA's models", {
     "flexybayes_refusal_corh_no_equicorrelation_representation"
   )
   msg <- conditionMessage(err)
-  expect_match(msg, "flexyBayes has no lowering for it", fixed = TRUE)
+  expect_match(
+    msg,
+    "flexyBayes has no INLA or brms lowering for it",
+    fixed = TRUE
+  )
+  expect_match(msg, "backend = \"stan\"", fixed = TRUE)
   expect_false(grepl("INLA's f()", msg, fixed = TRUE))
   .rw_expect_plain(msg, "cor()")
+})
+
+test_that("str() names the native Stan route instead of ASReml", {
+  skip_if_not_installed("INLA")
+  skip_if_not_installed("brms")
+  d <- .rw_data()
+  for (engine in c("inla", "brms")) {
+    err <- .rw_refusal(
+      y ~ 1,
+      random = ~ str(~gen, ~ us(2):id(gen)),
+      data = d,
+      backend = engine
+    )
+    expect_s3_class(err, "flexybayes_refusal_str_not_representable")
+    msg <- conditionMessage(err)
+    expect_match(msg, "backend = \"stan\"", fixed = TRUE)
+    expect_false(grepl("ASReml", msg, fixed = TRUE))
+    .rw_expect_plain(msg, engine)
+  }
+})
+
+test_that("cor(), corh() and str() pass dispatch on the native route", {
+  # On backend = "stan" the dispatch guard lets them through, and the
+  # emitter refuses by name what no module lowers yet.
+  d <- .rw_data()
+  for (rf in list(~ cor(env), ~ corh(env):gen, ~ str(~gen, ~ us(2):id(gen)))) {
+    err <- .rw_refusal(y ~ 1, random = rf, data = d, backend = "stan")
+    expect_s3_class(err, "flexybayes_refusal")
+    expect_false(
+      err$reason_code %in%
+        c("corh_no_equicorrelation_representation", "str_not_representable")
+    )
+  }
 })
 
 test_that("a factor-analytic refusal says the brms gap is flexyBayes's", {

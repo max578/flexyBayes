@@ -728,6 +728,9 @@ emit_brms <- function(
 # corpus was already refused at fb_from_brms() ingest, so the IR
 # we see here only carries supported shapes.
 .fb_to_brms_formula <- function(fb) {
+  # A native-only spelling would otherwise be lowered as its plain
+  # structure: corgh(f):g as (0 + f | g), say.
+  .fb_refuse_native_only(fb, "brms")
   response <- fb$response
   if (is.null(response) || !nzchar(response)) {
     stop(
@@ -1099,8 +1102,9 @@ emit_brms <- function(
     "):",
     inner,
     " asks for separate variances with one ",
-    "shared correlation. flexyBayes has no lowering for it on either ",
-    "engine. Use diag(",
+    "shared correlation. flexyBayes has no INLA or brms lowering for it. ",
+    "Pass backend = \"stan\", the native Stan route, which fits it. ",
+    "Use diag(",
     outer,
     "):",
     inner,

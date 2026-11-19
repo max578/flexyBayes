@@ -72,10 +72,11 @@ test_that("an unrecognised call is refused, not read as a variable", {
 
 test_that("a near-miss spelling is pointed at the implemented one", {
   d <- .rt_data()
-  bad <- .rt_emit(y ~ 1, random = ~ corgh(site):gen, data = d)
+  bad <- .rt_emit(y ~ 1, random = ~ corv(site):gen, data = d)
   expect_s3_class(bad, "flexybayes_refusal_asreml_function_not_recognised")
-  # corgh is one edit from corh and two from cor; the suggestion must reach
-  # a spelling the parser reads, so the next refusal names an alternative.
+  # corv (an ASReml spelling flexyBayes does not read) is one edit from cor
+  # and corh; the suggestion must reach a spelling the parser reads, so the
+  # next refusal names an alternative.
   expect_match(conditionMessage(bad), "nearest spelling")
   expect_match(conditionMessage(bad), "corh()", fixed = TRUE)
 })
@@ -89,9 +90,13 @@ test_that("every name in the vocabulary is recognised by the walker", {
   d$t <- factor(rep(seq_len(6L), length.out = nrow(d)))
   calls <- list(
     ar1 = quote(ar1(t)),
+    ar1h = quote(ar1h(t)),
+    ar1v = quote(ar1v(t)),
     ar2 = quote(ar2(t)),
     at = quote(at(env)),
+    chol = quote(chol(env, 2)),
     cor = quote(cor(env)),
+    corgh = quote(corgh(env)),
     corh = quote(corh(env)),
     diag = quote(diag(env)),
     dsum = quote(dsum(~ units | env)),
@@ -99,6 +104,7 @@ test_that("every name in the vocabulary is recognised by the walker", {
     id = quote(id(gen)),
     ide = quote(ide(gen)),
     idh = quote(idh(env)),
+    idv = quote(idv(gen)),
     lin = quote(lin(x)),
     ped = quote(ped(gen)),
     pol = quote(pol(x)),

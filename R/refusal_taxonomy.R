@@ -995,6 +995,32 @@
     since_version = "0.20.0"
   )
   .register_refusal(
+    reason_code = "chol_rank_invalid",
+    description = paste0(
+      "The order k of chol(f, k) is not a whole number written in the ",
+      "formula with 1 <= k <= the number of levels of f. chol(f) without k ",
+      "is the full order."
+    ),
+    message_template = "%s",
+    registered_in_adr = "unit 2.3 design D3 (2026-11-19)",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
+    reason_code = "structure_native_stan_only",
+    description = paste0(
+      "A term written as idv(), corgh(), chol(), ar1v() or ar1h(), sent to ",
+      "INLA or brms. Each reads into the IR node of id(), us() or ar1() with ",
+      "a field naming its parameterisation, and flexyBayes fits it on the ",
+      "native Stan route only, so the other engines refuse it by name ",
+      "instead of fitting the plain structure."
+    ),
+    message_template = "%s",
+    registered_in_adr = "unit 2.3 design D3 (2026-11-19)",
+    plan_field = "rejected_routes",
+    since_version = "0.20.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",
