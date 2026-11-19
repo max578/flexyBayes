@@ -245,12 +245,14 @@ test_that("the plain spellings carry no parameterisation field", {
 
 # --- INLA and brms refuse each by name ---------------------------------- #
 
-test_that("INLA, brms and auto refuse every new spelling by name", {
+# backend = "auto" sends these spellings to native Stan
+# (test-auto-route-native-only.R).
+test_that("INLA and brms refuse every new spelling by name", {
   skip_if_not_installed("INLA")
   skip_if_not_installed("brms")
   cases <- .ns_cases()
   for (nm in names(cases)) {
-    for (engine in c("inla", "brms", "auto")) {
+    for (engine in c("inla", "brms")) {
       err <- do.call(.ns_refusal, c(cases[[nm]], list(backend = engine)))
       label <- paste(nm, "on", engine)
       expect_s3_class(err, "flexybayes_refusal")

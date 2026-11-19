@@ -532,9 +532,10 @@
     default_in_auto = FALSE,
     capability_predicate = .capability_brms
   )
-  # The native Stan route (R/emit_stan.R, R/fit_stan.R). Opt-in like brms,
-  # and `auto` never tries it. The emitter refuses by name any part of the
-  # model no module lowers.
+  # The native Stan route (R/emit_stan.R, R/fit_stan.R). It is not an auto
+  # candidate: `auto` sends a model there only when no other engine fits it,
+  # by the auto_native_only_to_stan row of .routing_policy_table(). The
+  # emitter refuses by name any part of the model no module lowers.
   .register_backend(
     name = "stan",
     status = "active",

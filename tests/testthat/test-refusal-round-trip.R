@@ -137,9 +137,11 @@ test_that("ar2() is refused and points at ar1()", {
   expect_match(conditionMessage(bad), "ar1(row)", fixed = TRUE)
 })
 
+# On backend = "auto", cor() and str() go to native Stan
+# (test-auto-route-native-only.R); INLA and brms refuse them by name.
 test_that("cor() is refused with the equicorrelation reason", {
   d <- .rt_data()
-  bad <- .rt_emit(y ~ 1, random = ~ cor(env), data = d)
+  bad <- .rt_emit(y ~ 1, random = ~ cor(env), data = d, backend = "inla")
   expect_s3_class(
     bad,
     "flexybayes_refusal_corh_no_equicorrelation_representation"
@@ -148,7 +150,12 @@ test_that("cor() is refused with the equicorrelation reason", {
 
 test_that("str() is refused and names what to write instead", {
   d <- .rt_data()
-  bad <- .rt_emit(y ~ 1, random = ~ str(~gen, ~ us(2):id(gen)), data = d)
+  bad <- .rt_emit(
+    y ~ 1,
+    random = ~ str(~gen, ~ us(2):id(gen)),
+    data = d,
+    backend = "inla"
+  )
   expect_s3_class(bad, "flexybayes_refusal_str_not_representable")
   expect_match(conditionMessage(bad), "us(f):g", fixed = TRUE)
 })
