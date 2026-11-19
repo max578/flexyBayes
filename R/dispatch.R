@@ -656,6 +656,149 @@
   ))
 }
 
+# The IR fields that mark a spelling only the native Stan route fits:
+# idv() (`spelled`, or `part_spelled` on an interaction containing it),
+# corgh() and chol() (`param`, with `rank`), and ar1v() and ar1h()
+# (`variance` on the ar1 node, `row_variance` / `col_variance` on the
+# fields built from it). The plain spellings carry none of them.
+.FB_NATIVE_ONLY_FIELDS <- c(
+  "spelled",
+  "part_spelled",
+  "param",
+  "variance",
+  "row_variance",
+  "col_variance"
+)
+
+#' Whether a term is written in a spelling only the native Stan route fits
+#'
+#' @param term One IR term.
+#' @return `TRUE` when the term carries any of `.FB_NATIVE_ONLY_FIELDS`.
+#' @noRd
+#' @keywords internal
+.fb_term_native_only <- function(term) {
+  any(vapply(
+    .FB_NATIVE_ONLY_FIELDS,
+    function(f) !is.null(term[[f]]),
+    logical(1L)
+  ))
+}
+
+#' The written form of a native-only term, for a refusal message
+#'
+#' @param term One IR term carrying a native-only field.
+#' @return A single string, the term as the user wrote it.
+#' @noRd
+#' @keywords internal
+.fb_native_only_spelling <- function(term) {
+  ar1_part <- function(var, variance) {
+    fn <- switch(variance %||% "", single = "ar1v", per_level = "ar1h", "ar1")
+    paste0(fn, "(", var, ")")
+  }
+  cov_part <- function(var) {
+    switch(
+      term$param %||% "",
+      corgh = paste0("corgh(", var, ")"),
+      chol = if (is.null(term$rank)) {
+        paste0("chol(", var, ")")
+      } else {
+        paste0("chol(", var, ", ", term$rank, ")")
+      },
+      paste0("us(", var, ")")
+    )
+  }
+  col_part <- function() {
+    if (isTRUE(term$col_ar1)) {
+      ar1_part(term$col_var, term$col_variance)
+    } else {
+      term$col_var
+    }
+  }
+  base <- switch(
+    term$type %||% "",
+    ide = if (identical(term$spelled, "idv")) {
+      paste0("idv(", term$var, ")")
+    } else {
+      term$var
+    },
+    us = cov_part(term$var),
+    us_gxe = paste0(cov_part(term$outer), ":", term$inner),
+    ar1 = ar1_part(term$var, term$variance),
+    ar1_spatial = paste0(
+      if (!is.null(term$at_var)) paste0(term$at_var, ":") else "",
+      ar1_part(term$row_var, term$row_variance),
+      ":",
+      col_part()
+    ),
+    ar1_spatial_at = paste0(
+      "at(",
+      term$by_var,
+      "):",
+      ar1_part(term$row_var, term$row_variance),
+      ":",
+      col_part()
+    ),
+    paste0("a ", term$type %||% "random", " term")
+  )
+  if (!is.null(term$part_spelled)) {
+    base <- paste0(base, " (written with ", term$part_spelled, "())")
+  }
+  base
+}
+
+#' Refuse a native-only spelling on an engine that does not fit it
+#'
+#' idv(), corgh(), chol(), ar1v() and ar1h() read into the IR nodes of
+#' id(), us() and ar1() with a field naming the parameterisation. INLA and
+#' brms have no lowering for any of them, and their emits would read the
+#' node as the plain structure, so every route to them refuses here by name.
+#'
+#' @param fb An `fb_terms` object.
+#' @param engine The engine named in the message, `"INLA"`, `"brms"`, or
+#'   `"INLA or brms"`.
+#' @return `invisible(NULL)` when the model has no such term; otherwise
+#'   raises `structure_native_stan_only`.
+#' @noRd
+#' @keywords internal
+.fb_refuse_native_only <- function(fb, engine = "INLA or brms") {
+  message <- .fb_native_only_message(fb, engine)
+  if (is.null(message)) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "structure_native_stan_only",
+    message = message,
+    engine = engine
+  ))
+}
+
+#' The refusal message for native-only spellings, or NULL when there are none
+#'
+#' @inheritParams .fb_refuse_native_only
+#' @return A single string, or `NULL`.
+#' @noRd
+#' @keywords internal
+.fb_native_only_message <- function(fb, engine = "INLA or brms") {
+  hits <- Filter(
+    .fb_term_native_only,
+    c(fb$random_terms %||% list(), fb$residual_terms %||% list())
+  )
+  if (length(hits) == 0L) {
+    return(NULL)
+  }
+  spellings <- unique(vapply(hits, .fb_native_only_spelling, character(1L)))
+  paste0(
+    paste0("`", spellings, "`", collapse = " and "),
+    if (length(spellings) == 1L) " is" else " are",
+    " written in a parameterisation flexyBayes fits on the native Stan ",
+    "route only. flexyBayes has no ",
+    engine,
+    " lowering for it, and fitting the plain id(), us() or ar1() structure ",
+    "in its place would report another model under this one's name. Pass ",
+    "backend = \"stan\"."
+  )
+}
+
 # .refuse_unrepresentable_structures(): the named-structure guard.
 #
 # Some structures parse into the IR so the formula catalogue can describe
@@ -678,6 +821,16 @@
       ))
     }
   }
+
+  # The spellings only the native Stan route parameterises are refused on
+  # every other route, before the loop below can name a plainer structure.
+  if (!identical(backend, "stan")) {
+    .fb_refuse_native_only(fb)
+  }
+
+  # cor(), corh(f):g and str() are refused below on INLA and brms, and pass
+  # on backend = "stan", whose emitter refuses by name what no module lowers.
+  native <- identical(backend, "stan")
 
   all_terms <- c(fb$random_terms %||% list(), fb$residual_terms %||% list())
   for (term in all_terms) {
@@ -764,42 +917,41 @@
         )
       ))
     }
-    if (identical(ty, "cor")) {
+    if (identical(ty, "cor") && !native) {
       stop(.fb_refusal_condition(
         reason_code = "corh_no_equicorrelation_representation",
         message = paste0(
           "cor(",
           term$var,
           ") asks for one correlation shared by every ",
-          "pair of levels. flexyBayes has no lowering for it on either ",
-          "engine. Use us(",
+          "pair of levels. flexyBayes has no INLA or brms lowering for it. ",
+          "Pass backend = \"stan\", the native Stan route, which fits it. ",
+          "Use diag(",
           term$var,
-          "):g on brms to estimate every ",
-          "correlation, or diag(",
+          "):g for separate variances without correlation, or us(",
           term$var,
-          "):g for separate variances ",
-          "without correlation."
+          "):g on brms to estimate every correlation."
         )
       ))
     }
-    # corh(f):g is refused here, on every engine, so neither engine's
+    # corh(f):g is refused here, on INLA and brms alike, so neither engine's
     # refusal points at the other.
-    if (identical(ty, "corh_gxe")) {
+    if (identical(ty, "corh_gxe") && !native) {
       stop(.fb_refusal_condition(
         reason_code = "corh_no_equicorrelation_representation",
         message = .fb_corh_refusal_message(term)
       ))
     }
-    if (identical(ty, "str")) {
+    if (identical(ty, "str") && !native) {
       stop(.fb_refusal_condition(
         reason_code = "str_not_representable",
         message = paste0(
           "str() declares one covariance structure across a group of ",
-          "terms. flexyBayes has no emit path for it on either active ",
-          "engine, and the terms inside it would otherwise be fitted ",
-          "independently, which is a different model. Write the structure ",
-          "directly on the term that carries it (us(f):g, diag(f):g, ",
-          "ar1(t)), or use ASReml for str()."
+          "terms. flexyBayes has no INLA or brms lowering for it, and the ",
+          "terms inside it would otherwise be fitted independently, which ",
+          "is a different model. Pass backend = \"stan\", the native Stan ",
+          "route, which fits it, or write the structure directly on the ",
+          "term that carries it (us(f):g, diag(f):g, ar1(t))."
         )
       ))
     }

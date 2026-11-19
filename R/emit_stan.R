@@ -36,6 +36,15 @@
 #' covariance by `factors(ir, i)`, the term's outer and inner Cholesky
 #' factors (R/stan_compose.R), and forms its effects with the composer.
 #'
+#' A covariance module lowers only the plain spelling of its term types
+#' unless it lists others in `parameterisations`: the keys
+#' `.fb_stan_term_parameterisation()` returns, such as `"param=corgh"`,
+#' `"param=chol"`, `"spelled=idv"` or `"row_variance=single"`, with `""`
+#' for the plain spelling. A module for `us` that does not list
+#' `"param=corgh"` therefore never receives a corgh() term, and one that
+#' lists it reads `term$param` (and `term$rank` for chol()) to choose its
+#' parameterisation.
+#'
 #' A covariance module may also carry `selects(term)`, which narrows the
 #' terms of its `term_types` it lowers; `requires`, the ids of `"helper"`
 #' modules (function files with no lowering) its file calls; and
@@ -221,10 +230,41 @@
 }
 
 
+#' The parameterisation key of a random term
+#'
+#' The plain spellings carry none of the parameterisation fields and get
+#' `""`. idv(), corgh(), chol(), ar1v() and ar1h() read into the IR nodes of
+#' id(), us() and ar1() with a field naming the parameterisation, and get
+#' one `field=value` entry per such field, sorted and joined by `;`, for
+#' example `"param=chol"` or `"col_variance=per_level"`. The order of a
+#' chol() term (`rank`) is not part of the key: a module for chol() reads
+#' it from the term.
+#'
+#' @param term One IR term.
+#' @return A single string.
+#' @noRd
+#' @keywords internal
+.fb_stan_term_parameterisation <- function(term) {
+  fields <- intersect(sort(.FB_NATIVE_ONLY_FIELDS), names(term))
+  fields <- fields[!vapply(term[fields], is.null, logical(1L))]
+  if (length(fields) == 0L) {
+    return("")
+  }
+  paste0(
+    fields,
+    "=",
+    vapply(term[fields], as.character, character(1L)),
+    collapse = ";"
+  )
+}
+
+
 #' The covariance module of each random term
 #'
-#' A module lowers a term when the term's type is among its `term_types`
-#' and its `selects()`, if it has one, accepts the term.
+#' A module lowers a term when the term's type is among its `term_types`,
+#' the term's parameterisation key is among its `parameterisations` (the
+#' plain spelling, `""`, when the module lists none), and its `selects()`,
+#' if it has one, accepts the term.
 #'
 #' @param ir An `fb_terms` object.
 #' @return A character vector of module ids, one per random term in IR
@@ -237,15 +277,35 @@
   vapply(
     ir$random_terms,
     function(term) {
+      key <- .fb_stan_term_parameterisation(term)
       hit <- Filter(
         function(m) {
           term$type %in%
             m$term_types &&
+            key %in% (m$parameterisations %||% "") &&
             (is.null(m$selects) || isTRUE(m$selects(term)))
         },
         covariance
       )
       if (length(hit) == 0L) {
+        if (nzchar(key)) {
+          .fb_stan_not_lowered(
+            paste0("the random term ", .fb_native_only_spelling(term)),
+            "flexyBayes has no INLA or brms lowering for it either."
+          )
+        }
+        if (term$type %in% c("cor", "corh", "corh_gxe", "str")) {
+          .fb_stan_not_lowered(
+            paste0(
+              "the random term ",
+              term$var %||% term$outer %||% term$type,
+              " (",
+              term$type,
+              ")"
+            ),
+            "flexyBayes has no INLA or brms lowering for it either."
+          )
+        }
         .fb_stan_not_lowered(paste0(
           "the random term ",
           term$var %||% term$type,

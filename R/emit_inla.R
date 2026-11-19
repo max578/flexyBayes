@@ -588,6 +588,10 @@ emit_inla <- function(
   ...
 ) {
   .check_fb_terms(fb, "`fb` must be an fb_terms object.")
+  # A native-only spelling would otherwise be emitted as its plain
+  # structure. The gate refuses it as well; this holds for a direct call
+  # and for a gate the caller overrode.
+  .fb_refuse_native_only(fb, "INLA")
 
   # Legalise non-syntactic factor levels. INLA expands a factor fixed
   # term to per-level names built as paste0(var, level) and evaluates
