@@ -313,7 +313,7 @@
 #' @param group_model The `control.group` model, or `NA`.
 #' @param pinned `TRUE` when the entry writes out the engine's own default.
 #' @param short_name The short name of the hyperparameter the entry lands on
-#'   when it is not the term's first, such as `"rho"`, or `NA`.
+#'   when it is not the term's first, or `NA`.
 #' @returns A one-row data frame.
 #' @noRd
 #' @keywords internal
