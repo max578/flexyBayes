@@ -202,6 +202,12 @@ test_that("the fit's prior read-back lists the uniform rho prior for every AR1 s
   expect_true(all(rho$readback == .u_rho_text))
   expect_true(all(rho$readback_agrees))
   expect_true(all(rho$source == "package"))
+  expect_setequal(rho$target_key, c("rho:rho_row", "rho:rho_col"))
+  # The summary does not call the correlations INLA's own default.
+  expect_false(any(startsWith(
+    names(prior_summary(fit)$engine_default),
+    "rho_"
+  )))
 
   # An AR1 along rows with an iid second dimension has the latent slot only.
   fit2 <- suppressMessages(flexybayes(

@@ -884,7 +884,13 @@ print.prior_summary_flexybayes <- function(x, ...) {
           "  ",
           .prior_summary_show_prior(sent$emitted[[i]], x$response_scale),
           "  [",
-          sent$input_id[[i]],
+          # A slot no input reaches, such as an AR1 correlation, shows its
+          # own key.
+          if (is.na(sent$input_id[[i]])) {
+            sent$target_key[[i]]
+          } else {
+            sent$input_id[[i]]
+          },
           "]  ",
           if (isTRUE(sent$readback_agrees[[i]])) {
             "read back as sent"

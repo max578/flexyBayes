@@ -1293,38 +1293,11 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     }
 
     # AR1 field: its standard deviation is keyed `spatial`, which the
-    # fingerprint names sd_spatial. The correlations keep INLA's own prior.
-    if (identical(ttype, "ar1_spatial_at")) {
+    # fingerprint names sd_spatial. Every AR1 correlation carries the
+    # package's uniform prior on (-1, 1) (.FB_INLA_AR1_RHO_PRIOR in
+    # R/emit_inla.R), which the fit's read-back slots list.
+    if (ttype %in% c("ar1", "ar1_spatial", "ar1_spatial_at")) {
       shared <- c(shared, "spatial")
-      rho <- .fb_ar1_rho_names(t)
-      for (lev in t$by_levels) {
-        sfx <- paste0("__", t$by_var, lev)
-        add_engine(
-          paste0(rho[["row"]], sfx),
-          "AR1 latent field correlation keeps INLA's own default hyperprior"
-        )
-        if (isTRUE(t$col_ar1)) {
-          add_engine(
-            paste0(rho[["col"]], sfx),
-            "AR1 latent field correlation keeps INLA's own default hyperprior"
-          )
-        }
-      }
-      next
-    }
-    if (ttype %in% c("ar1", "ar1_spatial")) {
-      shared <- c(shared, "spatial")
-      rho <- .fb_ar1_rho_names(t)
-      add_engine(
-        rho[["row"]],
-        "AR1 latent field correlation keeps INLA's own default hyperprior"
-      )
-      if (identical(ttype, "ar1_spatial") && isTRUE(t$col_ar1)) {
-        add_engine(
-          rho[["col"]],
-          "AR1 latent field correlation keeps INLA's own default hyperprior"
-        )
-      }
       next
     }
 

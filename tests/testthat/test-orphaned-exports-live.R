@@ -171,8 +171,8 @@ test_that("prior_summary() lists parameters left to the engine's default", {
   )
   rec <- flexyBayes:::.fb_prior_record(fb)
 
-  # The AR1 field sits outside the default-prior walker, so it must be
-  # named as engine-default instead of dropped from the record.
+  # With no fb_prior() the variance components are named as engine-default
+  # instead of dropped from the record.
   expect_true(length(rec$engine_default) > 0L)
   expect_true(all(nzchar(rec$engine_default)))
   expect_false(any(names(rec$engine_default) %in% names(rec$recorded)))

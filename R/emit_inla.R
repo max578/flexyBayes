@@ -1914,13 +1914,15 @@ emit_inla <- function(
   }
 
   # The AR1 correlation slots a field term writes: the row's, and the AR1
-  # group's when the second dimension is autoregressive too.
-  note_ar1_rho <- function(tag, structure, col_ar1) {
+  # group's when the second dimension is autoregressive too. Each is keyed
+  # `rho:<canonical name>`, so the read-back names the correlation it holds.
+  note_ar1_rho <- function(tag, structure, col_ar1, rho, suffix = "") {
     entry <- list(prior = .FB_INLA_AR1_RHO_PRIOR)
     note(
       tag,
       "ar1",
       structure,
+      key = paste0("rho:", rho[["row"]], suffix),
       entry = entry,
       consult = NA_character_,
       short_name = "rho"
@@ -1929,6 +1931,7 @@ emit_inla <- function(
       slots[[length(slots) + 1L]] <<- .fb_manifest_inla_slot(
         tag = tag,
         model = "ar1",
+        key = paste0("rho:", rho[["col"]], suffix),
         structure = structure,
         entry = entry,
         short_name = "rho",
@@ -2203,7 +2206,13 @@ emit_inla <- function(
           hyper_ctrl[["spatial"]],
           group_model = if (isTRUE(term$col_ar1)) "ar1" else "iid"
         )
-        note_ar1_rho(idx[["row"]], term$type, isTRUE(term$col_ar1))
+        note_ar1_rho(
+          idx[["row"]],
+          term$type,
+          isTRUE(term$col_ar1),
+          .fb_ar1_rho_names(term),
+          paste0("__", term$by_var, lev)
+        )
         rhs_terms <- c(
           rhs_terms,
           paste0(
@@ -2231,7 +2240,12 @@ emit_inla <- function(
           "spatial",
           hyper_ctrl[["spatial"]]
         )
-        note_ar1_rho(paste0(term[["var"]], "_id"), term$type, FALSE)
+        note_ar1_rho(
+          paste0(term[["var"]], "_id"),
+          term$type,
+          FALSE,
+          .fb_ar1_rho_names(term)
+        )
       } else {
         note(
           paste0(term[["row_var"]], "_id"),
@@ -2244,7 +2258,8 @@ emit_inla <- function(
         note_ar1_rho(
           paste0(term[["row_var"]], "_id"),
           term$type,
-          isTRUE(term[["col_ar1"]])
+          isTRUE(term[["col_ar1"]]),
+          .fb_ar1_rho_names(term)
         )
       }
       rhs_terms <- c(

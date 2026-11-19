@@ -642,7 +642,8 @@
   if (
     startsWith(key, "wishart:") ||
       startsWith(key, "loading:") ||
-      startsWith(key, "threshold:")
+      startsWith(key, "threshold:") ||
+      startsWith(key, "rho:")
   ) {
     return(if (key %in% ids) key else NA_character_)
   }
