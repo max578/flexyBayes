@@ -532,7 +532,11 @@ test_that("free memory is read from vm_stat on macOS", {
   skip_on_os(c("windows", "linux", "solaris"))
   free <- .fb_free_memory_bytes()
   expect_true(is.finite(free) && free > 0)
-  expect_lt(free, .fb_probe_system_ram())
+  # A restricted host refuses `sysctl hw.memsize`, and the probe then
+  # returns NA by design; the bound below needs the total.
+  total <- .fb_probe_system_ram()
+  skip_if(is.na(total), "this host does not report total RAM")
+  expect_lt(free, total)
 })
 
 test_that("best of 3 runs two fits in fresh R processes, one after another, on a package fixture", {
