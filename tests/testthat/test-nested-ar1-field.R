@@ -226,6 +226,10 @@ test_that("a complete lattice on every trial fits cleanly", {
 # ---------------------------------------------------------------- #
 
 test_that(".inla_ar1_field_term() adds replicate = <at_var>_id only when at_var is set", {
+  rho_unif <- paste0(
+    'rho = list(prior = "expression: log_dens = -log(2 + exp(theta) + ',
+    'exp(-theta)); return(log_dens);")'
+  )
   term_single <- list(
     type = "ar1_spatial",
     row_var = "row",
@@ -234,7 +238,15 @@ test_that(".inla_ar1_field_term() adds replicate = <at_var>_id only when at_var 
   )
   expect_identical(
     flexyBayes:::.inla_ar1_field_term(term_single),
-    'f(row_id, model = "ar1", group = col_id, control.group = list(model = "ar1"))'
+    paste0(
+      'f(row_id, model = "ar1", group = col_id, control.group = ',
+      'list(model = "ar1", hyper = list(',
+      rho_unif,
+      ')), ',
+      'hyper = list(',
+      rho_unif,
+      '))'
+    )
   )
   term_nested <- list(
     type = "ar1_spatial",
@@ -247,7 +259,12 @@ test_that(".inla_ar1_field_term() adds replicate = <at_var>_id only when at_var 
     flexyBayes:::.inla_ar1_field_term(term_nested),
     paste0(
       'f(row_id, model = "ar1", group = col_id, ',
-      'control.group = list(model = "ar1"), replicate = trial_id)'
+      'control.group = list(model = "ar1", hyper = list(',
+      rho_unif,
+      ')), ',
+      'replicate = trial_id, hyper = list(',
+      rho_unif,
+      '))'
     )
   )
 })
