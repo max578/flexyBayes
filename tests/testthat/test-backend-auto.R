@@ -38,7 +38,7 @@ mk_lgm_data <- function() {
 test_that("invalid backend value raises a typed unknown_backend refusal", {
   d <- mk_lgm_data()
   err <- tryCatch(
-    flexybayes(yield ~ env, random = ~geno, data = d, backend = "stan"),
+    flexybayes(yield ~ env, random = ~geno, data = d, backend = "jags"),
     error = function(e) e
   )
   expect_s3_class(err, "flexybayes_unknown_backend_refusal")

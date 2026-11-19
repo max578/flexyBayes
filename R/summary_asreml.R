@@ -46,6 +46,14 @@
   if (!is.null(object$brms)) {
     return("brms")
   }
+  if (!is.null(object$stan) || inherits(object, "flexybayes_stan")) {
+    return("stan")
+  }
+  # A fit from an engine registered through the engine socket names its
+  # engine on the fit (R/socket_fit.R).
+  if (inherits(object, "flexybayes_socket")) {
+    return(object$extras$engine$name %||% "unknown")
+  }
   if (inherits(object, "flexybayes_inla")) {
     return("inla")
   }
@@ -64,7 +72,9 @@
     engine,
     inla = "INLA nested Laplace approximation",
     brms = "Stan HMC via brms",
-    "unrecorded"
+    stan = "native Stan HMC via cmdstanr",
+    unknown = "unrecorded",
+    paste0("\"", engine, "\", registered through the engine socket")
   )
 }
 
@@ -1287,7 +1297,12 @@
       engine,
       inla = .fb_random_inla(object),
       brms = .fb_random_brms(object),
-      .fb_random_blups(object)
+      stan = .fb_random_stan(object),
+      if (inherits(object, "flexybayes_socket")) {
+        .fb_random_stan(object, draws = object$draws)
+      } else {
+        .fb_random_blups(object)
+      }
     ),
     error = function(e) {
       warning(
@@ -1902,8 +1917,17 @@
   }
 
   # Sampler settings describe something that happened only on an engine
-  # that sampled.
-  if (.fb_fit_sampled(object)) {
+  # that sampled. A socket engine may not honour them, so its fit states
+  # the draws it returned instead.
+  if (inherits(object, "flexybayes_socket")) {
+    n_chains <- posterior::nchains(object$draws)
+    cat(sprintf(
+      "  Draws    : %d %s x %d draws, as the engine returned them\n",
+      n_chains,
+      if (n_chains == 1L) "chain" else "chains",
+      posterior::niterations(object$draws)
+    ))
+  } else if (.fb_fit_sampled(object)) {
     cat(sprintf(
       "  Sampler  : %s chain(s) x %s samples (warmup %s)\n",
       format(ci$chains),

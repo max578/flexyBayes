@@ -69,6 +69,7 @@ print.flexybayes <- function(x, ...) {
     c(
       glm = "GLM-compatible (summary, emmeans, etc.)",
       brms = "live brmsfit (loo, posterior_predict, summary)",
+      stan = "CmdStanMCMC from the native Stan route (draws, diagnostics)",
       inla = "raw INLA fit (use INLA's summary, plot, etc.)",
       extras = "diagnostics, BLUPs, variance components"
     ),

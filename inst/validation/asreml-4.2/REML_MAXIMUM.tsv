@@ -1,0 +1,3 @@
+scenario	banked_converged	banked_reml_loglik	reml_maximum_loglik	gap	maximum_at	confirmed_by	decision
+06_us_dim2	FALSE	-1298.27293140654	-1298.19294757512	0.079984	genetic correlation about 0.998 (boundary)	dense REML evaluation of each solution under one objective; glmmTMB REML objective	annotated, target kept as banked (2026-11-18)
+07_us_dim3	FALSE	-1957.98348404251	-1957.66905737553	0.314427	genetic correlation at the boundary	dense REML evaluation of each solution under one objective; glmmTMB REML objective	annotated, target kept as banked (2026-11-18)

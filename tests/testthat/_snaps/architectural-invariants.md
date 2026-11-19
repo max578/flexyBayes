@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=192
+      .refusal_registry: locked=TRUE n_keys=199
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -204,6 +204,11 @@
         model_matrix_not_recoverable
         model_variable_not_in_data
         multivariate_smooth_unsupported
+        native_stan_cmdstan_below_floor
+        native_stan_cmdstan_not_found
+        native_stan_method_unavailable
+        native_stan_not_lowered
+        native_stan_requires_cmdstanr
         nested_index_name_collision
         nested_variable_not_in_data
         newdata_offset_missing
@@ -257,6 +262,8 @@
         review_code_backend_unsupported
         row_count_exceeds_integer
         smooth_variable_not_in_data
+        socket_draws_not_canonical
+        socket_engine_cannot_fit
         spatial_field_requires_ar1_field
         stan_cannot_represent_ar1_field
         stan_cannot_represent_ar1_residual
@@ -286,8 +293,9 @@
         weights_not_supported
         weights_requires_gaussian
       
-      .backend_registry: locked=TRUE n_keys=2
+      .backend_registry: locked=TRUE n_keys=3
         brms
         inla
+        stan
       
 

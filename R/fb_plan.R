@@ -131,8 +131,13 @@ fb_plan <- function(
 ) {
   .check_plan_dots(match.call(expand.dots = FALSE)[["..."]])
   .check_approximate_scheme(backend)
-  .check_known_backend_name(backend, allowed = c("auto", "inla", "brms"))
-  backend <- match.arg(backend)
+  .check_known_backend_name(
+    backend,
+    allowed = c("auto", "inla", "brms", .socket_backend_names())
+  )
+  if (!.is_socket_backend(backend)) {
+    backend <- match.arg(backend)
+  }
   aggregate <- .normalise_aggregate(aggregate)
   syntax <- match.arg(syntax)
 
@@ -299,21 +304,30 @@ fb_plan <- function(
     "clear"
   }
 
-  routing <- .resolve_routing(
-    user_request = backend,
-    gate_outcome = if (is.na(gate_outcome)) {
-      NA_character_
-    } else {
-      gate_outcome
-    },
-    preflight_outcome = if (backend %in% c("inla", "auto")) {
-      preflight_outcome
-    } else {
-      NA_character_
-    },
-    inla_installed = inla_installed,
-    fb = fb
-  )
+  # A socket engine is an explicit request the policy table does not list.
+  routing <- if (.is_socket_backend(backend)) {
+    list(
+      chosen_backend = backend,
+      reason_code = "explicit_socket",
+      rejected_routes = list()
+    )
+  } else {
+    .resolve_routing(
+      user_request = backend,
+      gate_outcome = if (is.na(gate_outcome)) {
+        NA_character_
+      } else {
+        gate_outcome
+      },
+      preflight_outcome = if (backend %in% c("inla", "auto")) {
+        preflight_outcome
+      } else {
+        NA_character_
+      },
+      inla_installed = inla_installed,
+      fb = fb
+    )
+  }
 
   # ---- aggregation overrides chosen backend when eligible ------ #
   # The dispatcher routes aggregate = "auto" or TRUE silently to the

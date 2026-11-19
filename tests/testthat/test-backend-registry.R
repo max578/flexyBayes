@@ -10,21 +10,71 @@
 # flags. This guard is what lets Phase 2 rewire dispatch onto the registry
 # without silent drift.
 
-test_that("backend registry is locked after .onLoad()", {
-  expect_true(environmentIsLocked(flexyBayes:::.backend_registry))
-  # A post-load registration must raise, not mutate.
+test_that("backend registry locks the engines registered at load", {
+  reg <- flexyBayes:::.backend_registry
+  for (nm in c("inla", "brms")) {
+    expect_true(bindingIsLocked(nm, reg), info = nm)
+  }
+  # A registered name cannot be replaced or removed.
   expect_error(
     flexyBayes:::.register_backend(
-      name = "jags",
+      name = "inla",
       status = "active",
-      engine = "emit_jags",
-      grammars = "brms",
-      paradigm = "mcmc_gibbs",
-      available_pkg = "rjags",
+      engine = "emit_inla",
+      grammars = "asreml",
+      paradigm = "laplace_approximation",
+      available_pkg = "INLA",
       default_in_auto = FALSE
     ),
-    "locked"
+    "already"
   )
+  expect_error(flexyBayes:::.unregister_backend("brms"), "locked")
+})
+
+test_that("an engine registered after load joins under a new name", {
+  withr::defer(flexyBayes:::.unregister_backend("toy_registry_test"))
+  flexyBayes:::.register_backend(
+    name = "toy_registry_test",
+    status = "active",
+    engine = NA_character_,
+    grammars = "asreml",
+    paradigm = "none",
+    available_pkg = NA_character_,
+    default_in_auto = FALSE,
+    point_value = function(fb, pars, data) 0,
+    route_rank = 5L
+  )
+  e <- flexyBayes:::.lookup_backend("toy_registry_test")
+  expect_true(is.function(e$point_value))
+  expect_null(e$emit)
+  expect_identical(e$route_rank, 5L)
+  expect_true("toy_registry_test" %in% flexyBayes:::.registered_backend_names())
+})
+
+test_that(".register_backend() refuses a hook that is not a function and a bad rank", {
+  args <- list(
+    name = "toy_bad",
+    status = "active",
+    engine = NA_character_,
+    grammars = "asreml",
+    paradigm = "none",
+    available_pkg = NA_character_,
+    default_in_auto = FALSE
+  )
+  expect_error(
+    do.call(flexyBayes:::.register_backend, c(args, list(run = "emit_x"))),
+    "`run` must be a function"
+  )
+  expect_error(
+    do.call(flexyBayes:::.register_backend, c(args, list(route_rank = 0L))),
+    "route_rank"
+  )
+  expect_false("toy_bad" %in% flexyBayes:::.registered_backend_names())
+})
+
+test_that("auto tries its candidates in route_rank order", {
+  expect_identical(flexyBayes:::.auto_route_order(), "inla")
+  expect_identical(flexyBayes:::.lookup_backend("inla")$route_rank, 1L)
 })
 
 test_that("every backend entry carries the full field schema", {
@@ -38,7 +88,13 @@ test_that("every backend entry carries the full field schema", {
     "default_in_auto",
     "capability_predicate",
     "rename_to",
-    "registered_in_adr"
+    "registered_in_adr",
+    "emit",
+    "run",
+    "draws",
+    "prior_readback",
+    "point_value",
+    "route_rank"
   )
   for (nm in flexyBayes:::.registered_backend_names()) {
     e <- flexyBayes:::.lookup_backend(nm)
@@ -68,12 +124,15 @@ test_that("the 0.9.3 population registers the expected backends", {
   # in 0.9.3 (see NEWS.md): no registry row, export, code path, or
   # `Suggests` entry remains, re-entry, if ever proposed, is a fresh
   # implementation, not a repair of a retained descriptor.
+  # 0.20.0 registers the native Stan route as "stan", a new engine and not
+  # the withdrawn one.
   expect_setequal(
     flexyBayes:::.registered_backend_names(),
-    c("inla", "brms")
+    c("inla", "brms", "stan")
   )
   expect_identical(flexyBayes:::.lookup_backend("inla")$status, "active")
   expect_identical(flexyBayes:::.lookup_backend("brms")$status, "active")
+  expect_identical(flexyBayes:::.lookup_backend("stan")$status, "active")
   # (koine, the dormant 4th-backend slot, moved to flexyBayesOrchestra in the
   # lean-core split, 2026-06-06; it is no longer registered in the core.)
   # brms is retained as the engine label (the brms -> stan rename was
@@ -147,15 +206,17 @@ test_that(".available_backend_names() are active and installed", {
       expect_true(requireNamespace(e$available_pkg, quietly = TRUE), info = nm)
     }
   }
-  # 0.9.3 withdrew the package's third native engine entirely (see
-  # NEWS.md); only the two active engines are ever registered.
+  # 0.9.3 withdrew the package's earlier native engine entirely (see
+  # NEWS.md). 0.20.0 registers the native Stan route, available where
+  # cmdstanr is installed.
   # Only the engines whose packages are installed are available, so the
   # expectation follows the machine (the INLA-absent check has no INLA).
   # as.character() so that a machine with neither engine installed gives
   # character(0) instead of NULL, which expect_setequal() rejects.
   expected <- as.character(c(
     if (requireNamespace("INLA", quietly = TRUE)) "inla",
-    if (requireNamespace("brms", quietly = TRUE)) "brms"
+    if (requireNamespace("brms", quietly = TRUE)) "brms",
+    if (requireNamespace("cmdstanr", quietly = TRUE)) "stan"
   ))
   expect_setequal(avail, expected)
 })

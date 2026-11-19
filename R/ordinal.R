@@ -338,6 +338,7 @@
   .fb_ordinal_engine_column(data, .FB_ORDINAL_RESPONSE)
   engine_fb <- fb
   engine_fb$response <- .FB_ORDINAL_RESPONSE
+  engine_fb$responses[[1L]]$name <- .FB_ORDINAL_RESPONSE
 
   # Cumulative: one row per observation ------------------------------------
   if (identical(fam, "cumulative")) {
@@ -767,6 +768,7 @@
   data[[.FB_ORDINAL_RESPONSE]] <- .fb_ordinal_codes(fb, data, record)
   engine_fb <- fb
   engine_fb$response <- .FB_ORDINAL_RESPONSE
+  engine_fb$responses[[1L]]$name <- .FB_ORDINAL_RESPONSE
   list(fb = engine_fb, data = data, user_fb = fb)
 }
 

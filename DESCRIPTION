@@ -35,9 +35,11 @@ Imports:
     graphics,
     mgcv,
     Matrix,
+    tools,
     utils
 Suggests:
     brms,
+    cmdstanr,
     INLA,
     fst (>= 0.9.0),
     benchmarkme,
@@ -68,7 +70,9 @@ Suggests:
     processx,
     ps
 Additional_repositories:
-    https://inla.r-inla-download.org/R/stable
+    https://inla.r-inla-download.org/R/stable,
+    https://stan-dev.r-universe.dev
+SystemRequirements: CmdStan (>= 2.40) for the native Stan route
 Encoding: UTF-8
 Language: en-AU
 Roxygen: list(markdown = TRUE, roclets = c("rd", "namespace", "collate"))

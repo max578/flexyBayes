@@ -159,6 +159,12 @@
   .populate_refusal_registry_pooled_prior()
   # Ordinal responses and exact K-fold (R/ordinal.R).
   .populate_refusal_registry_ordinal()
+  # The native Stan route without cmdstanr, without CmdStan, or with
+  # a CmdStan below the floor (R/stan_runner.R).
+  .populate_refusal_registry_stan_runner()
+  # An engine registered through the engine socket that cannot fit the
+  # model, or whose draws miss a canonical name (R/socket_fit.R).
+  .populate_refusal_registry_socket()
 
   # Lock the refusal-reason registry (v0.3.8 scaffold).
   # The lock makes the registry immutable to user code once the
@@ -206,9 +212,8 @@
   # against the match.arg vocabularies and .routing_policy_table().
   .populate_backend_registry_v050()
 
-  # Lock the backend registry. Further .register_backend() calls beyond
-  # this point raise, not mutate the locked environment. Future
-  # engines (NIMBLE) register here in later releases.
+  # Lock the engines registered above. A later .register_backend() call
+  # adds a new name and cannot replace one of these.
   .lock_backend_registry()
 }
 
