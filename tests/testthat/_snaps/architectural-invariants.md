@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=204
+      .refusal_registry: locked=TRUE n_keys=206
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -131,6 +131,7 @@
         chol_not_in_known_matrices
         chol_not_square
         chol_not_triangular
+        chol_rank_invalid
         classify_argument_not_supported
         classify_random_factor_not_supported
         classify_requires_emmeans
@@ -280,6 +281,7 @@
         stream_source_invalid
         stream_source_no_rows
         streamed_rows_not_retained
+        structure_native_stan_only
         tensor_smooth_unsupported
         term_in_fixed_and_random
         unknown_backend
