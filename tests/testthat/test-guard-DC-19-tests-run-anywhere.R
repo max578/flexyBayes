@@ -63,7 +63,13 @@
   if (is.symbol(f)) {
     return(as.character(f))
   }
-  if (is.call(f) && as.character(f[[1L]]) %in% c("::", ":::")) {
+  # The head of `stats::ecdf(u)(grid)` is the call `stats::ecdf(u)`, whose
+  # own head is a call; only a `pkg::f` head names a function.
+  if (
+    is.call(f) &&
+      is.symbol(f[[1L]]) &&
+      as.character(f[[1L]]) %in% c("::", ":::")
+  ) {
     return(as.character(f[[3L]]))
   }
   ""
@@ -388,6 +394,15 @@ test_that("DC-19 guard: no test writes into the installed library", {
     }
   }
   expect_identical(hits, character(0))
+})
+
+test_that("DC-19 guard: a call whose function is itself a call is read without error", {
+  expect_identical(.g19_fun_name(quote(stats::ecdf(u))), "ecdf")
+  expect_identical(.g19_fun_name(quote(stats::ecdf(u)(grid))), "")
+  expect_identical(.g19_fun_name(quote(f(x)(y))), "")
+  expect_identical(.g19_fun_name(quote(obj$m(x))), "")
+  helper <- quote(h <- function(u, grid) stats::ecdf(u)(grid) - grid)
+  expect_identical(.g19_helpers(list(helper)), list())
 })
 
 test_that("DC-19 guard: DESCRIPTION does not declare parallel testthat", {

@@ -335,6 +335,7 @@ test_that("the gate holds under an fb_prior(), and catches a dropped LKJ constan
 test_that("each module samples, and a full fit waits for its fit surface", {
   skip_on_cran()
   skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
   withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
   d <- cc_data()
   for (name in c("us", "cor", "corh", "ar1_by", "ar1_ar1", "ar1")) {
