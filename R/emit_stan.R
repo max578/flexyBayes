@@ -32,6 +32,10 @@
 #' module's takes `(ir, theta, eta, data)` and returns the log density of
 #' its prior and of the response.
 #'
+#' A covariance module whose effects enter the linear predictor states its
+#' covariance by `factors(ir, i)`, the term's outer and inner Cholesky
+#' factors (R/stan_compose.R), and forms its effects with the composer.
+#'
 #' A covariance module may also carry `selects(term)`, which narrows the
 #' terms of its `term_types` it lowers; `requires`, the ids of `"helper"`
 #' modules (function files with no lowering) its file calls; and
@@ -81,7 +85,9 @@
       stan_floor = "2.40.0",
       file = "cov_id.stan",
       term_types = c("simple", "ide", "id"),
+      factors = .fb_stan_id_factors,
       lower = function(ir, i) {
+        factors <- .fb_stan_id_factors(ir, i)
         list(
           data = c(
             sprintf("  int<lower=1> J_%d;", i),
@@ -91,13 +97,7 @@
             sprintf("  real<lower=0> sd_%d;", i),
             sprintf("  vector[J_%d] z_%d;", i, i)
           ),
-          transformed = sprintf(
-            "  vector[J_%d] u_%d = fb_id_effects(z_%d, sd_%d);",
-            i,
-            i,
-            i,
-            i
-          ),
+          transformed = .fb_stan_compose(i, factors$outer, factors$inner),
           eta = sprintf("  eta += u_%d[idx_%d];", i, i),
           priors = c(
             .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
@@ -113,12 +113,18 @@
         )
       },
       reference_density = function(ir, i, theta, data) {
-        # The effects are the term's SD times its standardised effects, and
-        # reach the observations through a dense indicator design.
+        # The effects are the Kronecker product of a 1 x 1 factor (the SD)
+        # and the identity on the levels, and reach the observations
+        # through a dense indicator design.
         term <- ir$random_terms[[i]]
         Z <- outer(as.character(data$frame[[term$var]]), term$var_levels, "==")
+        u <- .fb_stan_reference_effects(
+          matrix(theta$sd),
+          diag(length(term$var_levels)),
+          theta$z
+        )
         list(
-          eta = drop(Z %*% (theta$sd * theta$z)),
+          eta = drop(Z %*% u),
           log_density = .fb_stan_reference_prior(
             ir,
             sprintf("sd_%d", i),
@@ -147,6 +153,24 @@
     )
   )
 }
+
+#' The factors of an id() term
+#'
+#' One standard deviation on independent levels: a scalar outer factor by
+#' the identity on the term's levels.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A list of the `outer` and `inner` factors.
+#' @noRd
+#' @keywords internal
+.fb_stan_id_factors <- function(ir, i) {
+  list(
+    outer = .fb_stan_factor("scalar", "1", sprintf("sd_%d", i)),
+    inner = .fb_stan_factor("identity", sprintf("J_%d", i))
+  )
+}
+
 
 # The IR fixed-term types the fixed design lowers.
 .FB_STAN_FIXED_TYPES <- c(
