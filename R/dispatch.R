@@ -898,20 +898,25 @@
 #'
 #' Applies the checks a native Stan fit applies before it compiles, in the
 #' order `.dispatch_backend()` applies them on the auto route: the
-#' named-structure guard, the toolchain, then the lowering of every part of
-#' the model.
+#' named-structure guard, the toolchain, the fit's checks and data reads
+#' (`.fb_stan_prepare()`), the lowering of every part of the model, then
+#' the fit surface.
 #'
 #' @param fb An `fb_terms` object.
+#' @param data The analysis data.
+#' @param known_matrices A named list of known matrices, or `NULL`.
 #' @return `list(ok = TRUE)`, or `list(ok = FALSE, reason_code = <chr>)`
 #'   carrying the code the fit would refuse with.
 #' @noRd
 #' @keywords internal
-.fb_stan_route_check <- function(fb) {
+.fb_stan_route_check <- function(fb, data, known_matrices = NULL) {
   tryCatch(
     {
       .refuse_unrepresentable_structures(fb, "stan")
       .fb_stan_toolchain()
+      fb <- .fb_stan_prepare(fb, data, known_matrices)
       .fb_stan_lowering_plan(fb)
+      .fb_stan_fit_surface_check(fb)
       list(ok = TRUE)
     },
     flexybayes_refusal = function(e) {

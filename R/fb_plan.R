@@ -422,7 +422,7 @@ fb_plan <- function(
   # The checks a native Stan fit makes before it compiles: the toolchain,
   # then a module for every part of the model.
   stan_cap <- if (identical(chosen_backend, "stan")) {
-    .fb_stan_route_check(fb)
+    .fb_stan_route_check(fb, data, known_matrices)
   } else {
     list(ok = TRUE)
   }

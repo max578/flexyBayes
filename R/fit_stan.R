@@ -610,6 +610,38 @@ register_canonical_mapper("stan", .mapper_stan)
 }
 
 
+#' The checks and data reads a native Stan fit makes before its program
+#'
+#' Refuses an fa term or a known relationship matrix the route cannot
+#' carry, then fills the fa, vm and correlated terms from the data and the
+#' known matrices. The fit and `fb_plan()` both call it, so the plan refuses
+#' with the code the fit refuses with.
+#'
+#' @param fb An `fb_terms` object.
+#' @param data The analysis data.
+#' @param known_matrices A named list of known matrices, or `NULL`.
+#' @return The IR, its terms filled.
+#' @noRd
+#' @keywords internal
+.fb_stan_prepare <- function(fb, data, known_matrices = NULL) {
+  .fb_stan_fa_check(fb)
+  reads_known <- vapply(
+    fb$random_terms,
+    function(t) {
+      (identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")) ||
+        identical(t$type, "vm")
+    },
+    logical(1)
+  )
+  if (length(known_matrices) > 0L && !any(reads_known)) {
+    .fb_stan_not_lowered("a known relationship matrix")
+  }
+  fb <- .fb_stan_fa_fill(fb, data, known_matrices)
+  fb <- .fb_stan_vm_fill(fb, known_matrices)
+  .fb_stan_cov_fill(fb, data)
+}
+
+
 #' Fit a model on the native Stan route
 #'
 #' The engine function the registry names for backend `"stan"`. It takes
@@ -651,21 +683,7 @@ register_canonical_mapper("stan", .mapper_stan)
   requested_backend = "stan",
   requested_aggregate = "auto"
 ) {
-  .fb_stan_fa_check(fb)
-  reads_known <- vapply(
-    fb$random_terms,
-    function(t) {
-      (identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")) ||
-        identical(t$type, "vm")
-    },
-    logical(1)
-  )
-  if (length(known_matrices) > 0L && !any(reads_known)) {
-    .fb_stan_not_lowered("a known relationship matrix")
-  }
-  fb <- .fb_stan_fa_fill(fb, data, known_matrices)
-  fb <- .fb_stan_vm_fill(fb, known_matrices)
-  fb <- .fb_stan_cov_fill(fb, data)
+  fb <- .fb_stan_prepare(fb, data, known_matrices)
   program <- .fb_emit_stan(fb)
   if (isTRUE(return_code)) {
     return(paste(program, collapse = "\n"))
@@ -751,8 +769,12 @@ register_canonical_mapper("stan", .mapper_stan)
 .fb_stan_fit_surface_check <- function(fb) {
   modules <- .fb_stan_modules()[.fb_stan_term_module_ids(fb)]
   instead <- paste0(
-    "return_code = TRUE writes its program; backend = \"inla\" or ",
-    "backend = \"brms\" may fit it."
+    "return_code = TRUE writes its program; ",
+    if (.fb_model_native_only(fb)) {
+      "flexyBayes has no INLA or brms lowering for this model either."
+    } else {
+      "backend = \"inla\" or backend = \"brms\" may fit it."
+    }
   )
   for (k in seq_along(modules)) {
     if (isFALSE(modules[[k]]$fit_surface)) {

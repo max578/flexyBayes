@@ -137,14 +137,20 @@ test_that("the routing policy sends a native-only model to stan on auto only", {
 })
 
 test_that("auto sends every native-only row to native Stan", {
-  # The program is written by the native emitter, which refuses each row
-  # its module wave has not reached as not lowered; INLA and brms would
+  # The program is written by the native emitter, which writes the rows a
+  # module lowers and refuses the rest as not lowered; INLA and brms would
   # refuse with structure_native_stan_only or their own named codes.
+  lowered <- "corh_gxe"
   cases <- .ar_cases()
   for (nm in names(cases)) {
-    err <- .ar_auto(cases[[nm]], return_code = TRUE)
-    expect_s3_class(err, "flexybayes_refusal")
-    expect_identical(err$reason_code, "native_stan_not_lowered", label = nm)
+    out <- .ar_auto(cases[[nm]], return_code = TRUE)
+    if (nm %in% lowered) {
+      expect_type(out, "character")
+      expect_match(out, "parameters {", fixed = TRUE, label = nm)
+    } else {
+      expect_s3_class(out, "flexybayes_refusal")
+      expect_identical(out$reason_code, "native_stan_not_lowered", label = nm)
+    }
   }
 })
 
