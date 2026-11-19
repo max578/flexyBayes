@@ -179,13 +179,9 @@ test_that("the log density is evaluated at each point of a matrix", {
     iter_warmup = 100L,
     iter_sampling = 100L
   )
-  fit$init_model_methods()
-  point <- fit$unconstrain_variables(list(
-    mu = 2,
-    sigma = 0.5,
-    tau = 0.8,
-    z = c(0, 0, 0)
-  ))
+  # mu = 2, sigma = 0.5, tau = 0.8 and z = 0 on the unconstrained scale, where
+  # Stan holds a parameter bounded below by zero as its log.
+  point <- c(2, log(0.5), log(0.8), 0, 0, 0)
   points <- rbind(point, point + 0.1)
   lp <- .fb_stan_log_density(fit, points, jacobian = FALSE)
   expect_length(lp, 2L)
