@@ -55,6 +55,10 @@
 #                                   or the verification rule).
 #   auto_gate_refuse_memory:     auto + gate refuse on the
 #                                   memory_feasibility_inla rule.
+#   auto_native_only_to_stan:    auto + a structure only the native
+#                                   Stan route fits (`native_only`);
+#                                   the gate and INLA's presence are
+#                                   not consulted.
 #
 # The table is consulted by `.resolve_routing()`. The actual
 # backend invocation lives in `.dispatch_backend()` below. A
@@ -103,12 +107,18 @@
       "auto",
       "auto",
       "auto",
+      "auto",
       "auto"
     ),
+    # TRUE on the row for a model only the native Stan route fits
+    # (.fb_model_native_only()). It precedes every other auto row, so the
+    # gate outcome and INLA's presence never decide such a model's route.
+    native_only = c(NA, NA, NA, TRUE, NA, NA, NA, NA, NA),
     gate_outcome = c(
       NA_character_,
       "accept",
       "refuse",
+      NA_character_,
       "accept",
       "accept",
       "refuse_structural",
@@ -119,17 +129,19 @@
       NA_character_,
       NA_character_,
       NA_character_,
+      NA_character_,
       "clear",
       "clear",
       NA_character_,
       NA_character_,
       NA_character_
     ),
-    inla_installed = c(NA, NA, NA, TRUE, FALSE, NA, NA, NA),
+    inla_installed = c(NA, NA, NA, NA, TRUE, FALSE, NA, NA, NA),
     chosen_backend = c(
       "brms",
       "inla",
       NA_character_, # explicit-inla refusal raises
+      "stan",
       "inla",
       "pending_fallback",
       "pending_fallback",
@@ -140,6 +152,7 @@
       "explicit_brms",
       "explicit_inla_accept",
       "explicit_inla_gate_refused",
+      "auto_native_only_to_stan",
       "auto_inla_accept",
       "auto_inla_unavailable",
       "auto_gate_refuse_structural",
@@ -155,7 +168,8 @@
 # environmental flag, returns the canonical chosen_backend +
 # rejected_routes per the `.routing_policy_table`. Used to populate the
 # trace at dispatch time. The actual backend invocation lives in
-# `.dispatch_backend()` below.
+# `.dispatch_backend()` below. The `native_only` key is read from `fb`:
+# without an IR no model is native-only.
 #
 # Returns list with:
 #   $chosen_backend   character(1)
@@ -171,10 +185,12 @@
 ) {
   is_explicit <- user_request %in% c("brms", "inla")
   table <- .routing_policy_table()
+  native_only <- !is.null(fb) && .fb_model_native_only(fb)
 
   # Find the matching row, columns with NA are wildcards.
   match_row <- function(row) {
     (is.na(row$user_request) || row$user_request == user_request) &&
+      (is.na(row$native_only) || identical(row$native_only, native_only)) &&
       (is.na(row$gate_outcome) ||
         row$gate_outcome == (gate_outcome %||% NA_character_)) &&
       (is.na(row$preflight_outcome) ||
@@ -237,11 +253,15 @@
     chosen <- chosen_backend
     candidates <- .auto_route_order()
     for (cand in setdiff(candidates, chosen)) {
-      cand_reason <- switch(
-        cand,
-        "inla" = .inla_rejection_reason(gate_outcome, inla_installed),
-        "not_chosen"
-      )
+      cand_reason <- if (identical(chosen, "stan") && native_only) {
+        "structure_native_stan_only"
+      } else {
+        switch(
+          cand,
+          "inla" = .inla_rejection_reason(gate_outcome, inla_installed),
+          "not_chosen"
+        )
+      }
       rejected[[length(rejected) + 1L]] <- list(
         backend = cand,
         reason = cand_reason
@@ -799,6 +819,107 @@
   )
 }
 
+# The IR term types no engine but the native Stan route fits: cor(),
+# corh() (bare and as corh(f):g), str() and the generic Kronecker
+# composition the catalogue reads an unmatched structured interaction into.
+.FB_NATIVE_ONLY_TYPES <- c(
+  "cor",
+  "corh",
+  "corh_gxe",
+  "str",
+  "interaction_generic"
+)
+
+#' The terms that only the native Stan route fits
+#'
+#' A term qualifies when it is written in a native-only parameterisation
+#' (`.fb_term_native_only()`) or its type is among `.FB_NATIVE_ONLY_TYPES`.
+#'
+#' @param fb An `fb_terms` object.
+#' @return A list of IR terms, random then residual, possibly empty.
+#' @noRd
+#' @keywords internal
+.fb_native_only_terms <- function(fb) {
+  Filter(
+    function(term) {
+      .fb_term_native_only(term) ||
+        (term$type %||% "") %in% .FB_NATIVE_ONLY_TYPES
+    },
+    c(fb$random_terms %||% list(), fb$residual_terms %||% list())
+  )
+}
+
+#' Whether a model has a term only the native Stan route fits
+#'
+#' Such a model goes to native Stan on `backend = "auto"` (the
+#' `auto_native_only_to_stan` row of `.routing_policy_table()`), since INLA
+#' and brms refuse it by name.
+#'
+#' @param fb An `fb_terms` object.
+#' @return `TRUE` or `FALSE`.
+#' @noRd
+#' @keywords internal
+.fb_model_native_only <- function(fb) {
+  length(.fb_native_only_terms(fb)) > 0L
+}
+
+#' The routing reason for a model sent to native Stan by `auto`
+#'
+#' @param fb An `fb_terms` object with at least one native-only term.
+#' @return A single string, naming each such term as written.
+#' @noRd
+#' @keywords internal
+.fb_native_route_reason <- function(fb) {
+  labels <- unique(vapply(
+    .fb_native_only_terms(fb),
+    function(term) {
+      if (.fb_term_native_only(term)) {
+        return(.fb_native_only_spelling(term))
+      }
+      what <- term$var %||% term$outer
+      if (is.null(what)) {
+        paste0("a ", term$type, " term")
+      } else {
+        paste0(what, " (", term$type, ")")
+      }
+    },
+    character(1L)
+  ))
+  paste0(
+    "auto routed to the native Stan route: ",
+    paste0("`", labels, "`", collapse = " and "),
+    if (length(labels) == 1L) " is" else " are",
+    " a structure only native Stan fits, and INLA and brms refuse it by ",
+    "name (lgm_gate() not consulted on this path)."
+  )
+}
+
+#' Whether the native Stan route would fit a model, without fitting it
+#'
+#' Applies the checks a native Stan fit applies before it compiles, in the
+#' order `.dispatch_backend()` applies them on the auto route: the
+#' named-structure guard, the toolchain, then the lowering of every part of
+#' the model.
+#'
+#' @param fb An `fb_terms` object.
+#' @return `list(ok = TRUE)`, or `list(ok = FALSE, reason_code = <chr>)`
+#'   carrying the code the fit would refuse with.
+#' @noRd
+#' @keywords internal
+.fb_stan_route_check <- function(fb) {
+  tryCatch(
+    {
+      .refuse_unrepresentable_structures(fb, "stan")
+      .fb_stan_toolchain()
+      .fb_stan_lowering_plan(fb)
+      list(ok = TRUE)
+    },
+    flexybayes_refusal = function(e) {
+      list(ok = FALSE, reason_code = e$reason_code)
+    }
+  )
+}
+
 # .refuse_unrepresentable_structures(): the named-structure guard.
 #
 # Some structures parse into the IR so the formula catalogue can describe
@@ -1199,11 +1320,36 @@
   # and the parser tests continue to cover it.
   .refuse_unsupported_weights(fb, weights)
 
+  # A model only the native Stan route fits goes there on the auto route,
+  # by the policy table's auto_native_only_to_stan row, and from here on is
+  # dispatched as an explicit native Stan request. `requested_backend`
+  # keeps the user's word for the fit's record, so update() routes again.
+  requested_backend <- backend
+  native_routing <- NULL
+  if (identical(backend, "auto") && .fb_model_native_only(fb)) {
+    native_routing <- .resolve_routing(
+      user_request = "auto",
+      gate_outcome = NA_character_,
+      preflight_outcome = NA_character_,
+      inla_installed = "inla" %in% .available_backend_names(),
+      fb = fb
+    )
+    backend <- native_routing$chosen_backend
+  }
+
   # Structures that parse for the formula catalogue and that no active
   # engine emits (the residual-side AR1 spelling above all) are refused
   # by name here, in one vocabulary, not as an lgm_gate() print on
   # one engine and an untyped stop() on the other.
   .refuse_unrepresentable_structures(fb, backend)
+
+  # The auto route checks the native Stan toolchain before the model is
+  # lowered: a missing cmdstanr or CmdStan is refused by name here, and
+  # nothing falls back to an engine that fits another model. Writing the
+  # program (return_code) needs no toolchain.
+  if (!is.null(native_routing) && !isTRUE(return_code)) {
+    .fb_stan_toolchain()
+  }
 
   # A pooled() prior names its term. One the model does not have is refused
   # here, before either engine is chosen.
@@ -1307,8 +1453,9 @@
     ))
   }
 
-  # The native Stan route. Opt-in only, and the emitter refuses by name any
-  # part of the model no module lowers.
+  # The native Stan route: an explicit request, or the auto route for a
+  # model only native Stan fits. The emitter refuses by name any part of the
+  # model no module lowers.
   if (identical(backend, "stan")) {
     fit <- .backend_emit_fn("stan")(
       fb = fb,
@@ -1333,7 +1480,7 @@
       link = link,
       data_name = data_name,
       na_action = na_action,
-      requested_backend = backend,
+      requested_backend = requested_backend,
       requested_aggregate = aggregate
     )
     if (return_code) {
@@ -1341,17 +1488,25 @@
     }
     fit$extras$backend_decision <- .build_routing_decision(
       backend = "stan",
-      path = "explicit_stan",
+      path = if (is.null(native_routing)) {
+        "explicit_stan"
+      } else {
+        native_routing$reason_code
+      },
       gate_checks = NULL,
-      reason = paste0(
-        "user requested the native Stan route explicitly ",
-        "(lgm_gate() not consulted on this path)."
-      ),
+      reason = if (is.null(native_routing)) {
+        paste0(
+          "user requested the native Stan route explicitly ",
+          "(lgm_gate() not consulted on this path)."
+        )
+      } else {
+        .fb_native_route_reason(fb)
+      },
       preflight_summary = preflight_result,
       representation_plan = .representation_plan_from_preflight(
         preflight_result
       ),
-      rejected_routes = list()
+      rejected_routes = native_routing$rejected_routes %||% list()
     )
     fit$extras$fb_terms <- fb
     if (!is.null(fb_dataset_meta_for_fit)) {
@@ -2487,7 +2642,7 @@
 #'   for backward compatibility.
 #'
 #'   \describe{
-#'     \item{`backend`}{Character, one of `"inla"`, `"brms"`.}
+#'     \item{`backend`}{Character, one of `"inla"`, `"brms"`, `"stan"`.}
 #'     \item{`path`}{Character: the dispatch path token.}
 #'     \item{`gate_checks`}{List or NULL: the `lgm_gate()` check
 #'       trail (failures on refusal, capabilities on accept).}

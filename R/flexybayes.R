@@ -845,6 +845,11 @@ flexybayes <- function(
   # Capability gate for the code modes on "auto". Without it, a model
   # brms cannot represent (a structured residual, say) would come back
   # as the code of a different model, an intercept-only iid Gaussian.
+  # A model only native Stan fits stays on "auto" for return_code: the
+  # dispatch routes it to native Stan, which writes its program.
+  if (code_mode_auto && isTRUE(return_code) && .fb_model_native_only(fb)) {
+    code_mode_auto <- FALSE
+  }
   if (code_mode_auto) {
     # Named structures first, so the refusal names the structure and its
     # alternative (a residual-side AR1 spelling, say). The dispatch runs
