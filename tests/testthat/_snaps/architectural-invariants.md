@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=206
+      .refusal_registry: locked=TRUE n_keys=207
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -212,6 +212,7 @@
         multivariate_smooth_unsupported
         native_stan_cmdstan_below_floor
         native_stan_cmdstan_not_found
+        native_stan_known_matrix_invalid
         native_stan_method_unavailable
         native_stan_not_lowered
         native_stan_requires_cmdstanr
