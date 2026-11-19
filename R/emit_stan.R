@@ -57,7 +57,10 @@
 #' module with `marginal = TRUE` integrates its effects out: its
 #' `likelihood` fragment replaces the family's, it adds nothing to `eta`,
 #' and its `reference_density(ir, i, theta, data, eta, sigma)` returns the
-#' log density of the response and of its priors.
+#' log density of the response and of its priors. A module with
+#' `draw_names(ir, i)` names its draws itself (R/fit_stan.R): it returns
+#' the canonical names of its reported `parameters` and of its `effects`,
+#' each keyed by the program's names.
 #'
 #' @return A named list of manifest entries: `id`, `kind` (`"family"`,
 #'   `"covariance"`, `"prior"` or `"helper"`), `version`, `stan_floor`,
@@ -159,6 +162,14 @@
     vm = .fb_stan_vm_module(),
     fa_k1 = .fb_stan_fa_module("fa_k1", "cov_fa_k1.stan", "K1"),
     fa_k2 = .fb_stan_fa_module("fa_k2", "cov_fa_k2.stan", "K2"),
+    us = .fb_stan_cc_module("us", "cov_us.stan", c("us_gxe", "us")),
+    equicor = .fb_stan_cc_module(
+      "equicor",
+      "cov_equicorrelation.stan",
+      c("interaction_generic", "corh_gxe"),
+      kinds = c("cor", "corh")
+    ),
+    ar1 = .fb_stan_cc_module("ar1", "cov_ar1.stan", c("ar1", "ar1_spatial")),
     half_normal = list(
       id = "half_normal",
       kind = "prior",
@@ -166,6 +177,22 @@
       stan_floor = "2.40.0",
       file = "prior_half_normal.stan",
       distribution = "fb_half_normal"
+    ),
+    lkj_corr_cholesky = list(
+      id = "lkj_corr_cholesky",
+      kind = "prior",
+      version = "1",
+      stan_floor = "2.40.0",
+      file = "prior_lkj_corr_cholesky.stan",
+      distribution = "fb_lkj_corr_cholesky"
+    ),
+    uniform = list(
+      id = "uniform",
+      kind = "prior",
+      version = "1",
+      stan_floor = "2.40.0",
+      file = "prior_uniform.stan",
+      distribution = "fb_uniform"
     )
   )
 }

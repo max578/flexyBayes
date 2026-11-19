@@ -90,7 +90,7 @@ test_that("parts no module lowers are refused by name", {
       data = d,
       family = "poisson"
     ),
-    random = fb_from_asreml(fixed = y ~ x, random = ~ us(f):g, data = d),
+    random = fb_from_asreml(fixed = y ~ x, random = ~ ar2(f), data = d),
     residual = fb_from_asreml(
       fixed = y ~ x,
       residual = ~ idh(f):units,
