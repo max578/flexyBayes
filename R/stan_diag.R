@@ -207,6 +207,42 @@
 }
 
 
+#' The canonical names of diagonal term i's draws
+#'
+#' Each standard deviation takes the name the INLA and brms routes give it,
+#' `sd_<g>__<f><level>`, one per kept level of f in the order the term
+#' records them. The effects are `r_<f>:<g>[<level of f>:<level of g>]`,
+#' as the correlated modules name theirs, in the program's order of vec(U)
+#' with the level of f fastest.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The term's position among the random terms.
+#' @return A list of named character vectors, canonical names keyed by the
+#'   program's names: `parameters` and `effects`.
+#' @noRd
+#' @keywords internal
+.fb_stan_diag_draw_names <- function(ir, i) {
+  term <- ir$random_terms[[i]]
+  lev <- term$outer_levels
+  w <- length(lev)
+  cells <- paste0(
+    rep(lev, times = length(term$inner_levels)),
+    ":",
+    rep(term$inner_levels, each = w)
+  )
+  list(
+    parameters = stats::setNames(
+      paste0("sd_", term$inner, "__", term$outer, lev),
+      sprintf("sd_%d[%d]", i, seq_len(w))
+    ),
+    effects = stats::setNames(
+      sprintf("r_%s:%s[%s]", term$outer, term$inner, cells),
+      sprintf("u_%d[%d]", i, seq_along(cells))
+    )
+  )
+}
+
+
 #' The manifest entry of the diagonal module
 #'
 #' @return A manifest entry (R/emit_stan.R).
@@ -221,7 +257,7 @@
     term_types = "at_simple",
     selects = .fb_stan_diag_selects,
     slot_key = function(term) term$inner,
-    fit_surface = FALSE,
+    draw_names = .fb_stan_diag_draw_names,
     factors = .fb_stan_diag_factors,
     lower = .fb_stan_diag_lower,
     stan_data = .fb_stan_diag_data,

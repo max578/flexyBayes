@@ -5,7 +5,8 @@
 # to native Stan, by the auto_native_only_to_stan row of the routing policy
 # table, and fb_plan() reports the same route. A missing cmdstanr or CmdStan
 # is refused by name, and a row whose module has not landed is refused as
-# not lowered: neither falls back to an engine that fits another model.
+# not lowered: neither falls back to an engine that fits another model. A
+# row whose module has landed, corh(env):gen, is planned to fit.
 # Models INLA or brms fit keep their auto route.
 
 .ar_data <- function() {
@@ -157,7 +158,9 @@ test_that("auto sends every native-only row to native Stan", {
 test_that("with the toolchain present, an auto fit reaches the native lowering", {
   .ar_toolchain_present()
   cases <- .ar_cases()
-  for (nm in names(cases)) {
+  # corh(env):gen has a module that names its draws, so its fit is not
+  # refused; the next test shows its plan will fit.
+  for (nm in setdiff(names(cases), "corh_gxe")) {
     err <- .ar_auto(cases[[nm]])
     expect_s3_class(err, "flexybayes_refusal")
     expect_identical(err$reason_code, "native_stan_not_lowered", label = nm)
@@ -221,6 +224,12 @@ test_that("fb_plan() reports the native route the fit takes", {
     expect_identical(plan$backend_chosen, "stan", label = nm)
     expect_identical(plan$path, "auto_native_only_to_stan", label = nm)
     expect_identical(plan$engine_label, "native Stan HMC")
+    if (identical(nm, "corh_gxe")) {
+      # Lowered and named on the native route, so the plan fits it.
+      expect_true(plan$will_fit)
+      expect_identical(plan$will_fit_reason, NA_character_)
+      next
+    }
     expect_false(plan$will_fit)
     err <- .ar_auto(cases[[nm]])
     expect_identical(
