@@ -162,8 +162,8 @@
 
 #' The canonical names of banded chol term i's draws
 #'
-#' `D_<g>__<f><a>` for D[a] and `U_<g>__<f><a>__<f><b>` for each band entry
-#' U[a, b], in ASReml's order (by row, then column). The effects are named
+#' `D_<g>__<f><a>` for `D[a]` and `U_<g>__<f><a>__<f><b>` for each band entry
+#' `U[a, b]`, in ASReml's order (by row, then column). The effects are named
 #' as on every correlated term ([.fb_stan_cc_draw_names()]).
 #'
 #' @param ir An `fb_terms` object, its correlated terms filled.
