@@ -901,9 +901,10 @@
   missing <- setdiff(keys, cells$key)
   if (length(missing) > 0L) {
     stop(
-      "No native Stan cell for the row(s) ",
+      "No native Stan cell for ",
+      if (length(missing) == 1L) "the row " else "the rows ",
       paste(missing, collapse = " | "),
-      ". Re-run the generator after adding their probes to ",
+      ". Re-run the generator after adding the probes to ",
       "tools/native_stan_cells.R.",
       call. = FALSE
     )
