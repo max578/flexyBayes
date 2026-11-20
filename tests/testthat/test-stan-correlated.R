@@ -564,3 +564,109 @@ test_that("each module samples, and its fit surface names its draws", {
   }
 })
 
+
+# SBC node --------------------------------------------------------------------
+
+# The SBC design of the us module: 3 environments by 6 genotypes, two rows
+# a cell, one covariate, the scalar prior pair.
+cc_sbc_config <- function(random) {
+  d <- .fb_with_seed(20261123L, {
+    d <- expand.grid(
+      rep = factor(1:2),
+      gen = factor(sprintf("g%d", 1:6)),
+      env = factor(c("E1", "E2", "E3"))
+    )
+    d$x <- round(stats::rnorm(nrow(d)), 3L)
+    d$y <- 0
+    d
+  })
+  ir <- .fb_stan_cov_fill(
+    .fb_from_asreml_impl(
+      fixed = y ~ x,
+      random = random,
+      data = d,
+      prior_fixed_sd = 1,
+      prior_vc_sd = 0.5
+    ),
+    d
+  )
+  sbc_config(ir, d)
+}
+
+test_that("the SBC LKJ sampler draws LKJ(1) correlation matrices", {
+  # Under LKJ(eta) in dimension d each correlation is 2 B - 1 with
+  # B ~ Beta(eta - 1 + d / 2, eta - 1 + d / 2).
+  for (d in 3:4) {
+    draws <- .fb_with_seed(d, {
+      lapply(seq_len(3000L), function(s) sbc_rlkj(d, 1))
+    })
+    expect_true(all(vapply(
+      draws,
+      function(m) min(eigen(m, only.values = TRUE)$values) > 0,
+      logical(1)
+    )))
+    for (pair in list(c(2L, 1L), c(d, d - 1L))) {
+      r <- vapply(draws, function(m) m[pair[[1L]], pair[[2L]]], numeric(1))
+      p <- suppressWarnings(
+        stats::ks.test(
+          (r + 1) / 2,
+          "pbeta",
+          d / 2,
+          d / 2
+        )$p.value
+      )
+      expect_gt(p, 1e-3)
+    }
+  }
+  # Planted: a uniform correlation on (-1, 1) is not LKJ(1) in dimension 4.
+  r <- .fb_with_seed(5L, stats::runif(3000L, -1, 1))
+  expect_lt(
+    suppressWarnings(stats::ks.test((r + 1) / 2, "pbeta", 2, 2)$p.value),
+    1e-3
+  )
+})
+
+test_that("the SBC us node draws from the prior slots and forms the effects", {
+  for (random in list(~ corgh(env):gen, ~ chol(env):gen)) {
+    config <- cc_sbc_config(random)
+    expect_identical(.fb_stan_term_module_ids(config$ir), "us")
+    sim <- .fb_with_seed(2L, sbc_simulate(config))
+    v <- sim$values
+    reported <- if (identical(config$ir$random_terms[[1L]]$param, "chol")) {
+      c("U_1[2,1]", "D_1[1]")
+    } else {
+      "Omega_1[2,1]"
+    }
+    expect_identical(
+      sim$rank,
+      c(
+        "b[1]",
+        "b[2]",
+        "sd_1[1]",
+        "sd_1[2]",
+        reported,
+        "u_1[1]",
+        "u_1[2]",
+        "sigma"
+      )
+    )
+    expect_true(all(sprintf("u_1[%d]", 1:18) %in% names(v)))
+    # The rows reach their cell's effect, environment fastest.
+    truth <- matrix(v, nrow = 1L, dimnames = list(NULL, names(v)))
+    eta <- drop(sbc_eta(config, sim$nodes, truth))
+    cell <- as.integer(config$design$data$env) +
+      3L * (as.integer(config$design$data$gen) - 1L)
+    expect_equal(
+      eta,
+      v[["b[1]"]] +
+        v[["b[2]"]] * config$design$data$x +
+        v[sprintf("u_1[%d]", cell)],
+      ignore_attr = TRUE,
+      tolerance = 1e-12
+    )
+  }
+  # chol(): U[2, 1] and D[1] are those of G from the drawn SDs: D[1] is the
+  # first variance.
+  sim <- .fb_with_seed(3L, sbc_simulate(cc_sbc_config(~ chol(env):gen)))
+  expect_equal(sim$values[["D_1[1]"]], sim$values[["sd_1[1]"]]^2)
+})
