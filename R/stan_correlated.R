@@ -697,11 +697,11 @@
 #' The canonical names of a chol(f):g term's Cholesky parameters
 #'
 #' ASReml reports chol(f):g as the entries of G = U D U' under the names it
-#' gives us(f):g, `<f>:<g>!<f>_<a>:<b>` for a > b and later levels first,
-#' holding U[a, b] for a > b and D[a] for a = b. Since those names mean a
+#' gives us(f):g, `<f>:<g>!<f>_<a>:<b>` for a >= b, the later level first,
+#' holding `U[a, b]` for a > b and `D[a]` for a = b. Since those names mean a
 #' covariance and a variance under us(), the native route names the two
-#' kinds apart: `U_<g>__<f><a>__<f><b>` for U[a, b], later level first as
-#' ASReml lists it, and `D_<g>__<f><a>` for D[a], in ASReml's order (by
+#' kinds apart: `U_<g>__<f><a>__<f><b>` for `U[a, b]`, later level first as
+#' ASReml lists it, and `D_<g>__<f><a>` for `D[a]`, in ASReml's order (by
 #' row, then column).
 #'
 #' @param term A filled chol(f):g term.
