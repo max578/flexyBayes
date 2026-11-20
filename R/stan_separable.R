@@ -26,6 +26,9 @@
 
 #' Whether a term is a separable AR1 x AR1 residual field
 #'
+#' The sectioned form takes the plain ar1() spelling only: one SD per
+#' section.
+#'
 #' @param term One IR term.
 #' @return `TRUE` or `FALSE`.
 #' @noRd
@@ -36,7 +39,8 @@
     isTRUE(term$residual) &&
     isTRUE(term$col_ar1) &&
     is.null(term$at_var) &&
-    is.null(term$level)
+    is.null(term$level) &&
+    !(identical(term$type, "ar1_spatial_at") && .fb_term_native_only(term))
 }
 
 
@@ -513,7 +517,7 @@
     version = "1",
     stan_floor = "2.40.0",
     file = "cov_ar1_separable.stan",
-    term_types = "ar1_spatial",
+    term_types = c("ar1_spatial", "ar1_spatial_at"),
     selects = .fb_stan_sep_selects,
     marginal = TRUE,
     lower = .fb_stan_sep_lower,

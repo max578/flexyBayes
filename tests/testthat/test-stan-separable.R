@@ -331,3 +331,183 @@ test_that("an AR1 x AR1 residual fit reports the field and no sigma", {
   med <- apply(unclass(draws[, names(truth)]), 2L, stats::median)
   expect_false(all(abs(med[2:3] - truth[2:3]) < 0.35))
 })
+
+
+# dsum(~ ar1(r):ar1(c) | s) -----------------------------------------------------
+
+# Two sections of unequal grids: s1 the 5 x 4 grid of sp_data() with three
+# plots missing, s2 a 3 x 4 grid on columns 2 to 4 with one plot missing.
+sp_sections <- function() {
+  d1 <- sp_data()
+  d1$sec <- "s1"
+  d2 <- withr::with_seed(20261123L, {
+    d <- expand.grid(col = factor(c(2, 3, 4)), row = factor(1:4))
+    d$rep <- factor(ifelse(as.integer(d$row) <= 2L, "r1", "r2"))
+    d <- d[-5L, ]
+    d$x <- stats::rnorm(nrow(d))
+    d$y <- 1 + stats::rnorm(nrow(d), sd = 2)
+    d
+  })
+  d2$sec <- "s2"
+  d <- rbind(d1, d2[names(d1)])
+  d$sec <- factor(d$sec, levels = c("s2", "s1"))
+  d$col <- factor(as.character(d$col), levels = c("3", "1", "4", "2"))
+  d
+}
+
+test_that("dsum(ar1:ar1 | s) is one field per section, 3 parameters each", {
+  d <- sp_sections()
+  ir <- sp_ir(d, residual = ~ dsum(~ ar1(col):ar1(row) | sec))
+  expect_identical(.fb_stan_term_module_ids(ir), c("id", "ar1_separable"))
+  data <- .fb_stan_data(ir, d, .fb_to_fixed_only_formula(ir))
+  # Sections in the level order of sec (s2 first); each grid holds the
+  # levels present in its section, in the factor's level order.
+  expect_identical(data$G_2, 2L)
+  expect_identical(data$R1_2, as.array(c(3L, 4L)))
+  expect_identical(data$R2_2, as.array(c(4L, 5L)))
+  expect_identical(data$off_2, as.array(c(0L, 12L)))
+  expect_identical(data$T_2, 32L)
+  expect_identical(data$M_2, 4L)
+  expect_identical(data$S_2, 2L)
+  s2 <- d$sec == "s2"
+  first <- c("3", "4", "2")
+  expect_identical(
+    data$cell_2[s2],
+    (match(as.character(d$col[s2]), first) - 1L) *
+      4L +
+      as.integer(as.character(d$row[s2]))
+  )
+  map <- .fb_stan_canonical_map(ir, c("(Intercept)", "x"))
+  expect_identical(
+    unname(map[grep("^(sd|rho|rho2)_2\\[", names(map))]),
+    c(
+      "sd_spatial__secs2",
+      "rho_col__secs2",
+      "rho_row__secs2",
+      "sd_spatial__secs1",
+      "rho_col__secs1",
+      "rho_row__secs1"
+    )
+  )
+  # The names the INLA route gives the same fields.
+  inla <- fb_from_asreml(
+    fixed = y ~ x,
+    random = ~rep,
+    residual = ~ dsum(~ ar1(col):ar1(row) | sec),
+    data = d
+  )
+  field <- inla$random_terms[[2L]]
+  expect_identical(
+    paste0(
+      .fb_ar1_rho_names(field)[["row"]],
+      "__",
+      field$by_var,
+      field$by_levels
+    ),
+    c("rho_col__secs2", "rho_col__secs1")
+  )
+  program <- .fb_emit_stan(ir)
+  expect_true(.fb_manifest_stan(ir, program)$readback_complete)
+})
+
+test_that("a sectioned residual written with ar1v() or ar1h() is refused by name", {
+  d <- sp_sections()
+  ir <- sp_ir(d, residual = ~ at(sec):ar1v(col):ar1(row))
+  err <- tryCatch(.fb_emit_stan(ir), error = function(e) e)
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(conditionMessage(err), "ar1v(col)", fixed = TRUE)
+})
+
+test_that("point-value gate and planted defect: dsum(ar1:ar1 | s)", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- sp_sections()
+  ir <- sp_ir(d, residual = ~ dsum(~ ar1(col):ar1(row) | sec))
+  program <- .fb_emit_stan(ir)
+  gate <- sp_gate(program, ir, d)
+  expect_length(gate$native, 20L)
+  expect_true(all(is.finite(gate$reference)))
+  expect_lt(gate$max_relative, 1e-8)
+  # Planted: every section reads the first section's SD.
+  planted <- sub(
+    "rep_vector(sd_2[s], R1_2[s])",
+    "rep_vector(sd_2[1], R1_2[s])",
+    program,
+    fixed = TRUE
+  )
+  expect_false(identical(planted, as.vector(program)))
+  defect <- sp_gate(planted, ir, d)
+  message(sprintf(
+    "dsum AR1 x AR1 residual: gate %.3g, planted defect %.3g",
+    gate$max_relative,
+    defect$max_relative
+  ))
+  expect_gt(defect$max_relative, 1e-8)
+})
+
+test_that("a dsum(ar1:ar1 | s) fit reports each section's field", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.silence_convergence_warning = TRUE
+  )
+  ar1 <- function(r, n) r^abs(outer(seq_len(n), seq_len(n), "-"))
+  field <- function(sd, r1, r2, n1, n2) {
+    sd *
+      as.vector(
+        t(chol(ar1(r2, n2))) %*%
+          matrix(stats::rnorm(n1 * n2), n2) %*%
+          chol(ar1(r1, n1))
+      )
+  }
+  d <- withr::with_seed(20261124L, {
+    one <- function(sec, sd, r1, r2, mu) {
+      d <- expand.grid(row = factor(1:10), col = factor(1:8))
+      d$y <- mu + field(sd, r1, r2, 8L, 10L)
+      d$sec <- sec
+      d
+    }
+    d <- rbind(one("A", 1, 0.2, 0.8, 5), one("B", 3, 0.6, 0.3, 9))
+    d$sec <- factor(d$sec)
+    d[-c(3L, 50L, 120L), ]
+  })
+  started <- proc.time()[["elapsed"]]
+  fit <- suppressMessages(flexybayes(
+    fixed = y ~ sec,
+    residual = ~ dsum(~ ar1(col):ar1(row) | sec),
+    data = d,
+    backend = "stan",
+    prior_vc_sd = 1,
+    chains = 2L,
+    warmup = 300L,
+    n_samples = 300L,
+    seed = 7L,
+    na_action = "omit",
+    verbose = FALSE
+  ))
+  message(sprintf(
+    "dsum AR1 x AR1 residual fit: %.1f s",
+    proc.time()[["elapsed"]] - started
+  ))
+  truth <- c(
+    sd_spatial__secA = 1,
+    rho_col__secA = 0.2,
+    rho_row__secA = 0.8,
+    sd_spatial__secB = 3,
+    rho_col__secB = 0.6,
+    rho_row__secB = 0.3
+  )
+  vc <- fit$extras$variance_comps
+  expect_identical(vc$component, names(truth))
+  expect_identical(ranef(fit), list())
+  expect_true(fit$extras$manifest$readback_complete)
+  med <- stats::setNames(attr(vc, "posterior_median"), vc$component)
+  gap <- abs(med - truth)
+  is_sd <- startsWith(names(truth), "sd_")
+  gap[is_sd] <- abs(log(med[is_sd] / truth[is_sd]))
+  lim <- ifelse(is_sd, log(1.6), 0.35)
+  expect_true(all(gap < lim), label = paste(round(gap, 2), collapse = " "))
+})
