@@ -62,6 +62,10 @@
 #' the canonical names of its reported `parameters` and of its `effects`,
 #' each keyed by the program's names.
 #'
+#' A family module may carry `stan_data(ir, data)`, its program data beyond
+#' the response, and `draw_names(ir)`, the canonical names of its residual
+#' standard deviations keyed by the program's names (R/stan_residual.R).
+#'
 #' @return A named list of manifest entries: `id`, `kind` (`"family"`,
 #'   `"covariance"`, `"prior"` or `"helper"`), `version`, `stan_floor`,
 #'   `file` (under `inst/stan/functions/`; absent for a module whose
@@ -79,21 +83,11 @@
       file = "family_gaussian.stan",
       family = "gaussian",
       link = "identity",
-      lower = function(ir, i = NULL) {
-        list(
-          data = "  vector[N] y;",
-          parameters = "  real<lower=0> sigma;",
-          priors = .fb_stan_prior_line(ir, "sigma"),
-          likelihood = "  target += fb_gaussian_lpdf(y | eta, sigma);"
-        )
-      },
-      reference_layout = function(ir, i = NULL, data) {
-        list(sigma = list(size = 1L, lower = 0))
-      },
-      reference_density = function(ir, theta, eta, data) {
-        .fb_stan_reference_prior(ir, "sigma", theta$sigma) +
-          sum(stats::dnorm(data$y, eta, theta$sigma, log = TRUE))
-      }
+      lower = .fb_stan_gaussian_lower,
+      stan_data = .fb_stan_residual_data,
+      draw_names = .fb_stan_residual_names,
+      reference_layout = .fb_stan_gaussian_reference_layout,
+      reference_density = .fb_stan_gaussian_reference_density
     ),
     id = list(
       id = "id",
@@ -417,10 +411,8 @@
   ))
   # A marginal module's density is a Gaussian one: it reads the family's
   # sigma as the residual SD.
-  if (
-    any(vapply(modules[terms], function(m) isTRUE(m$marginal), logical(1))) &&
-      !identical(family[[1L]]$id, "gaussian")
-  ) {
+  marginal <- vapply(modules[terms], function(m) isTRUE(m$marginal), logical(1))
+  if (any(marginal) && !identical(family[[1L]]$id, "gaussian")) {
     stop(.fb_refusal_condition(
       reason_code = "fa_kernel_cannot_carry",
       message = paste0(
@@ -436,10 +428,20 @@
   }
 
   residual_types <- vapply(ir$residual_terms, `[[`, character(1), "type")
-  if (!identical(residual_types, "units")) {
+  by <- .fb_stan_residual_by(ir)
+  if (!identical(residual_types, "units") && is.null(by)) {
     .fb_stan_not_lowered(paste0(
       "the residual ",
       paste(residual_types, collapse = " + ")
+    ))
+  }
+  # A marginal module reads one residual SD for every row.
+  if (!is.null(by) && any(marginal)) {
+    .fb_stan_not_lowered(paste0(
+      "the residual dsum(~ units | ",
+      by$var,
+      ") together with a term whose effects are integrated out of the ",
+      "likelihood, which reads one residual SD for every row"
     ))
   }
 

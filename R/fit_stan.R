@@ -26,9 +26,10 @@
 #' @param data The analysis data, as the missing-response layer left it.
 #' @param fixed_formula The two-sided fixed formula.
 #' @return A named list: `N`, `y`, `K`, `X` (with the design's column
-#'   names), and `J_i`, `idx_i` for each random term `i`, the levels in the
-#'   order of `term$var_levels`, or the data its module's `stan_data()`
-#'   returns. Refuses by name a missing response, a
+#'   names), the family's own data (the sectioned residual's `n_sigma` and
+#'   `sigma_idx`), and `J_i`, `idx_i` for each random term `i`, the levels
+#'   in the order of `term$var_levels`, or the data its module's
+#'   `stan_data()` returns. Refuses by name a missing response, a
 #'   missing fixed-effect value and a grouping value outside the recorded
 #'   levels.
 #' @noRd
@@ -67,6 +68,10 @@
   }
 
   out <- list(N = length(y), y = y, K = ncol(X), X = X)
+  family <- .fb_stan_modules()[[.fb_stan_lowering_plan(ir)$family]]
+  if (!is.null(family$stan_data)) {
+    out <- c(out, family$stan_data(ir, data))
+  }
   modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
   for (i in seq_along(ir$random_terms)) {
     if (!is.null(modules[[i]]$stan_data)) {
@@ -198,7 +203,11 @@
     parameter = c("b", "sigma", sprintf("sd_%d", sd_terms)),
     section = c("fixed", "residual", rep("random", n)),
     target_key = c("b", "sigma", groups),
-    structure = c("fixed", "units", types),
+    structure = c(
+      "fixed",
+      if (is.null(.fb_stan_residual_by(ir))) "units" else "at_units",
+      types
+    ),
     stringsAsFactors = FALSE
   )
   prior <- ir$priors
@@ -512,7 +521,7 @@
 .fb_stan_canonical_map <- function(ir, fixed_names) {
   map <- c(
     stats::setNames(fixed_names, sprintf("b[%d]", seq_along(fixed_names))),
-    sigma = "sigma"
+    .fb_stan_residual_names(ir)
   )
   modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
   for (i in seq_along(ir$random_terms)) {
@@ -1073,7 +1082,7 @@ register_canonical_mapper("stan", .mapper_stan)
         dm_plain,
         c(
           .fb_stan_component_names(fb, map, fa_at),
-          "sigma",
+          unname(.fb_stan_residual_names(fb)),
           setdiff(colnames(dm_plain), map)
         )
       ),
