@@ -388,8 +388,8 @@
 #' The data a composed term's outer module reads
 #'
 #' For a str() term, the analysis data with one more column naming each
-#' formula term's column, so that the outer module reads the columns as
-#' the levels of a factor.
+#' formula term's column. The outer module reads that column as the levels
+#' of a factor.
 #'
 #' @param term A composed term, filled or not.
 #' @param data The analysis data.
@@ -553,10 +553,9 @@
 #' The IR the outer structure's module reads
 #'
 #' The model's IR with the composed term replaced by its outer structure's
-#' term. Its priors are the scalar pair, so that the module writes its
-#' lines without checking the model's prior against a term it does not
-#' carry; this module states the term's prior lines from the model's own
-#' prior slots.
+#' term, with the scalar pair as its priors: the outer module writes its
+#' lines with no check of the model's prior, and this module states the
+#' term's prior lines from the model's own prior slots.
 #'
 #' @param ir An `fb_terms` object, its composed terms filled.
 #' @param i The term's position among the random terms.
