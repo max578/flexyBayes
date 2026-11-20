@@ -19,6 +19,13 @@
   parameter; `dsum(ar1(f):ar1(g) | s)`, one field per section; and `ar1v()`
   and `ar1h()`. INLA approximates the field with no nugget by a nugget held
   very small. `?flexybayes_stan` lists the names of the draws.
+* The native Stan route fits `corgh(f):g` and the full-order `chol(f):g`
+  as the same covariance as `us(f):g`, under the same priors. `corgh()`
+  reports standard deviations and correlations, and `chol()` ASReml's
+  Cholesky parameters (`U_*`, `D_*`). `idv(f)` fits as `id(f)` and reports
+  ASReml's name `sd_f!f`. `us()`, `corgh()` or `chol()` with no inner
+  factor is refused by name (`native_stan_us_without_inner_factor`), and
+  `chol(f, k)` with k below the number of levels is refused.
 
 # flexyBayes 0.19.1
 
