@@ -73,6 +73,14 @@ The draws carry canonical names: \code{(Intercept)} and the other
 fixed-effect columns as \code{\link[stats:model.matrix]{stats::model.matrix()}} names them, \code{sigma} for
 the residual standard deviation, \verb{sd_<group>} for each random term's
 standard deviation, and \verb{r_<group>[<level>]} for each level's random
-effect. \code{as_draws()} returns a \code{draws_array} and keeps the chains, so
-\code{posterior::as_draws_array()} does too.
+effect. A term with one standard deviation per level of a factor \code{f}
+over a grouping factor \code{g} (\code{diag()}, \code{idh()}, \code{at()}, \code{us()},
+\code{corh()}) names them \verb{sd_<g>__<f><level>}, and its correlations
+\verb{cor_<g>__<f><level>__<f><level>} (\code{us()}) or \verb{cor_<g>__<f>} (\code{cor()},
+\code{corh()}). \code{cor(f):g} has one standard deviation, \verb{sd_<f>:<g>}. An AR1
+term's standard deviation is \code{sd_spatial} and its correlations
+\verb{rho_<factor>}. The effects of a term over two factors are
+\verb{r_<f>:<g>[<level of f>:<level of g>]}. \code{as_draws()} returns a
+\code{draws_array} and keeps the chains, so \code{posterior::as_draws_array()}
+does too.
 }
