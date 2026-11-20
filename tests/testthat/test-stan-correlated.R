@@ -332,7 +332,7 @@ test_that("the gate holds under an fb_prior(), and catches a dropped LKJ constan
 
 # Smoke fits ------------------------------------------------------------------
 
-test_that("each module samples, and a full fit waits for its fit surface", {
+test_that("each module samples, and its fit surface names its draws", {
   skip_on_cran()
   skip_if_no_native_stan()
   skip_if_not_installed("posterior")
@@ -357,22 +357,8 @@ test_that("each module samples, and a full fit waits for its fit surface", {
     expect_true(all(is.finite(unclass(draws))), label = name)
     expect_true(.fb_manifest_stan(ir, program)$readback_complete, label = name)
 
-    # The full fit is refused by name before anything is compiled: the
-    # draws of these terms have no canonical names yet.
-    err <- tryCatch(
-      suppressMessages(flexybayes(
-        fixed = y ~ x,
-        random = cc_forms[[name]]$random,
-        data = d,
-        backend = "stan",
-        # The default augments an AR1 field's incomplete grid, which
-        # refuses here because x varies.
-        na_action = if (startsWith(name, "ar1")) "omit" else "augment",
-        verbose = FALSE
-      )),
-      error = function(e) e
-    )
-    expect_identical(err$reason_code, "native_stan_not_lowered", label = name)
-    expect_match(conditionMessage(err), "fit surface", fixed = TRUE)
+    # A full fit is no longer refused: the module names its draws, which
+    # test-stan-fit-names.R checks on full fits.
+    expect_null(.fb_stan_fit_surface_check(ir), label = name)
   }
 })

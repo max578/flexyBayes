@@ -649,9 +649,6 @@
     file = file,
     term_types = term_types,
     selects = function(term) isTRUE(.fb_stan_cc_kind(term) %in% kinds),
-    # The fit surface reports these terms once their canonical ASReml
-    # names are built; until then a full fit is refused by name.
-    fit_surface = FALSE,
     factors = .fb_stan_cc_factors,
     lower = .fb_stan_cc_lower,
     stan_data = .fb_stan_cc_data,

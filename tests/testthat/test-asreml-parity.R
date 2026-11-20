@@ -76,19 +76,8 @@
   )
 }
 
-# ASReml's component and coefficient names in flexyBayes's spelling.
-.ap_component_name <- function(term) {
-  out <- paste0("sd_", term)
-  out[term == "units!R"] <- "sigma"
-  diag_gen <- grepl("^env:gen!env_[^:]+$", term)
-  out[diag_gen] <- sub("^env:gen!env_", "sd_gen__env", term[diag_gen])
-  us_var <- grepl("^env:gen!env_([^:]+):\\1$", term)
-  out[us_var] <- sub("^env:gen!env_([^:]+):.*$", "sd_gen__env\\1", term[us_var])
-  section <- grepl("^env_.+!R$", term)
-  out[section] <- sub("^env_(.+)!R$", "sigma_\\1", term[section])
-  out
-}
-
+# ASReml's coefficient names in flexyBayes's spelling. Its component names
+# are mapped by .ap_component_name() (helper-asreml-names.R).
 .ap_fixed_name <- function(term) {
   sub("^(gen|env)_", "\\1", term)
 }

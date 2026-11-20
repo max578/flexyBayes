@@ -1,0 +1,68 @@
+# helper-asreml-names.R, ASReml-R 4.2's variance-component names in
+# flexyBayes's spelling, and ASReml's estimates on the scale flexyBayes
+# reports them.
+#
+# ASReml names a component by its term and, inside a structured term, by
+# the level or pair of levels it belongs to; it reports variances and
+# covariances. flexyBayes reports standard deviations and correlations
+# under the names the INLA, brms and native Stan routes share:
+#
+#   units!R                      sigma
+#   <f>:<g>!<f>_<a>              sd_<g>__<f><a>    idh(), diag(), at(), corh()
+#   <f>:<g>!<f>_<a>:<a>          sd_<g>__<f><a>    us() variance
+#   <f>:<g>!<f>_<a>:<b>          cor_<g>__<f><b>__<f><a>    us() covariance
+#   <f>:<g>!<f>!cor              cor_<g>__<f>      cor(), corh()
+#   <f>_<a>!R                    sigma_<a>         dsum() section
+#   anything else, <t>           sd_<t>            id(), cor()'s one variance
+#
+# ASReml lists a us() covariance once, with the later level first
+# (env_E2:E1), so the correlation takes the earlier level first, as the
+# other routes name it. The names are those of the ASReml parity record
+# (inst/extdata/asreml_parity.rds) and of the unit 2.3 ASReml bank, whose
+# terms are recorded in test-stan-fit-names.R.
+
+# The flexyBayes name of each ASReml component.
+.ap_component_name <- function(term) {
+  out <- paste0("sd_", term)
+  out[term == "units!R"] <- "sigma"
+  per_level <- "^([^:!]+):([^:!]+)!\\1_([^:!]+)$"
+  hit <- grepl(per_level, term)
+  out[hit] <- sub(per_level, "sd_\\2__\\1\\3", term[hit])
+  pair <- "^([^:!]+):([^:!]+)!\\1_([^:!]+):([^:!]+)$"
+  hit <- grepl(pair, term)
+  variance <- hit & sub(pair, "\\3", term) == sub(pair, "\\4", term)
+  out[variance] <- sub(pair, "sd_\\2__\\1\\3", term[variance])
+  covariance <- hit & !variance
+  out[covariance] <- sub(
+    pair,
+    "cor_\\2__\\1\\4__\\1\\3",
+    term[covariance]
+  )
+  equicor <- "^([^:!]+):([^:!]+)!\\1!cor$"
+  hit <- grepl(equicor, term)
+  out[hit] <- sub(equicor, "cor_\\2__\\1", term[hit])
+  section <- grepl("^[^:!]+_.+!R$", term)
+  out[section] <- sub("^[^:!]+_(.+)!R$", "sigma_\\1", term[section])
+  out
+}
+
+# ASReml's estimate of each component on the scale flexyBayes reports it: a
+# standard deviation for a variance, a correlation for a us() covariance
+# (its covariance over the two variances' geometric mean), and a correlation
+# as ASReml gives it.
+.ap_component_value <- function(term, component) {
+  name <- .ap_component_name(term)
+  out <- sqrt(component)
+  is_cor <- startsWith(name, "cor_")
+  out[is_cor] <- component[is_cor]
+  pair <- "^([^:!]+):([^:!]+)!\\1_([^:!]+):([^:!]+)$"
+  cov <- is_cor & grepl(pair, term)
+  for (k in which(cov)) {
+    head <- sub(pair, "\\1:\\2!\\1_", term[[k]])
+    a <- sub(pair, "\\3", term[[k]])
+    b <- sub(pair, "\\4", term[[k]])
+    v <- component[match(paste0(head, c(a, b), ":", c(a, b)), term)]
+    out[[k]] <- component[[k]] / sqrt(v[[1L]] * v[[2L]])
+  }
+  stats::setNames(out, name)
+}

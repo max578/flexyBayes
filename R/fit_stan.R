@@ -758,9 +758,10 @@ register_canonical_mapper("stan", .mapper_stan)
 #' Refuse a model whose draws the fit surface cannot name
 #'
 #' A term whose module has no canonical names yet (`fit_surface = FALSE`),
-#' and two terms on one grouping factor, whose draws would take the same
-#' canonical names, are refused before the program is compiled. Their
-#' programs are still written by `return_code = TRUE`.
+#' and two terms whose draws would take the same canonical names (two terms
+#' on one grouping factor, or two terms whose modules state one name), are
+#' refused before the program is compiled. Their programs are still written
+#' by `return_code = TRUE`.
 #'
 #' @param fb An `fb_terms` object.
 #' @return `NULL`, invisibly, or does not return.
@@ -815,6 +816,27 @@ register_canonical_mapper("stan", .mapper_stan)
         " and r_",
         twice[[1L]],
         "[<level>]"
+      ),
+      instead = instead
+    )
+  }
+  # Terms whose modules name their own draws can still meet on one name,
+  # as idh(f):g and us(f):g do on sd_<g>__<f><level>.
+  stated <- unlist(
+    lapply(seq_along(modules), function(k) {
+      if (is.null(modules[[k]]$draw_names) || !named[[k]]) {
+        return(NULL)
+      }
+      unname(unlist(modules[[k]]$draw_names(fb, k), use.names = FALSE))
+    }),
+    use.names = FALSE
+  )
+  clash <- unique(stated[duplicated(stated)])
+  if (length(clash) > 0L) {
+    .fb_stan_not_lowered(
+      paste0(
+        "two random terms whose draws would both be named ",
+        clash[[1L]]
       ),
       instead = instead
     )
@@ -998,7 +1020,9 @@ register_canonical_mapper("stan", .mapper_stan)
     # Term i's effects, u_<i>[1], u_<i>[2], ..., in program order.
     raw <- grep(sprintf("^u_%d\\[", i), names(map), value = TRUE)
     u <- colMeans(dm_plain[, unname(map[raw]), drop = FALSE])
-    eta <- eta + u[stan_data[[paste0("idx_", i)]]]
+    # A term that reaches only some rows lists them in obs_<i>.
+    rows <- stan_data[[paste0("obs_", i)]] %||% seq_along(eta)
+    eta[rows] <- eta[rows] + u[stan_data[[paste0("idx_", i)]]]
   }
   eta <- unname(eta)
   glm_obj <- structure(

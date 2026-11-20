@@ -363,16 +363,27 @@ test_that("the default prior reaches vm(g, K) + ide(g) once per SD", {
 
 test_that("the fit surface refuses before compiling what it cannot name", {
   d <- bd_data()
-  diag_err <- bd_refusal(flexybayes(
+  # The diagonal module names its draws (test-stan-fit-names.R), so a
+  # diagonal term passes; two terms whose draws take one name do not.
+  ir <- .fb_stan_vm_fill(
+    fb_from_asreml(fixed = y ~ x, random = ~ idh(f):g, data = d),
+    NULL
+  )
+  expect_null(.fb_stan_fit_surface_check(ir))
+  clash_err <- bd_refusal(flexybayes(
     y ~ x,
-    random = ~ idh(f):g,
+    random = ~ idh(f):g + diag(f):g,
     data = d,
     backend = "stan",
     prior_vc_sd = 1,
     verbose = FALSE
   ))
-  expect_identical(diag_err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(diag_err), "fit surface", fixed = TRUE)
+  expect_identical(clash_err$reason_code, "native_stan_not_lowered")
+  expect_match(
+    conditionMessage(clash_err),
+    "both be named sd_g__fmid",
+    fixed = TRUE
+  )
   both_err <- bd_refusal(flexybayes(
     y ~ x,
     random = ~ vm(g, K) + ide(g),
