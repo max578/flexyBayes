@@ -946,7 +946,9 @@
 #' that the term is: `sd_<g>` for the column of the factor alone,
 #' `sd_<x>_<g>` for the column of g by x, and `cor_<g>__<a>__<b>` for the
 #' correlation of columns a and b, as the INLA and brms routes name them.
-#' Its effects are `r_<g>[<level>,<column>]`.
+#' Its effects are `r_<g>[<level>,<column>]`. Over an inner vm(g, K) the
+#' group in each of these names is `vm_<g>` (.fb_vm_group()), as for a lone
+#' vm(g, K) term: `sd_vm_<g>` is the column of the factor alone.
 #'
 #' @param ir An `fb_terms` object, its composed terms filled.
 #' @param i The term's position among the random terms.
@@ -979,18 +981,25 @@
 
   if (!is.null(sides$columns)) {
     g <- sides$inner$var
+    named <- if (identical(sides$inner$type, "vm")) .fb_vm_group(g) else g
     p <- gsub(.FB_STAN_STR_VAR, "", parameters, fixed = TRUE)
     intercept <- p == paste0("sd_", g, "__Intercept")
-    p[intercept] <- paste0("sd_", g)
+    p[intercept] <- paste0("sd_", named)
     slope <- startsWith(p, paste0("sd_", g, "__")) & !intercept
     p[slope] <- paste0(
       "sd_",
       substring(p[slope], nchar(paste0("sd_", g, "__")) + 1L),
       "_",
-      g
+      named
+    )
+    correlation <- startsWith(p, paste0("cor_", g, "__"))
+    p[correlation] <- paste0(
+      "cor_",
+      named,
+      substring(p[correlation], nchar(paste0("cor_", g)) + 1L)
     )
     parameters[] <- p
-    effects <- sprintf("r_%s[%s,%s]", g, inner_index, outer_index)
+    effects <- sprintf("r_%s[%s,%s]", named, inner_index, outer_index)
   } else {
     cells <- if (identical(sides$written[[1L]], sides$outer$var)) {
       paste0(outer_index, ":", inner_index)

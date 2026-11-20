@@ -384,19 +384,25 @@ test_that("the fit surface refuses before compiling what it cannot name", {
     "both be named sd_g__fmid",
     fixed = TRUE
   )
+  # vm(g, K) is named sd_vm_g beside ide(g)'s sd_g (test-stan-vm-names.R),
+  # so the two pass. Two vm() terms on g share sd_vm_g and do not.
+  K <- bd_K()$in_order
+  expect_null(.fb_stan_fit_surface_check(
+    bd_ir(~ vm(g, K) + ide(g), d, list(K = K))
+  ))
   both_err <- bd_refusal(flexybayes(
     y ~ x,
-    random = ~ vm(g, K) + ide(g),
+    random = ~ vm(g, K) + vm(g, K),
     data = d,
     backend = "stan",
-    known_matrices = list(K = bd_K()$in_order),
+    known_matrices = list(K = K),
     prior_vc_sd = 1,
     verbose = FALSE
   ))
   expect_identical(both_err$reason_code, "native_stan_not_lowered")
   expect_match(
     conditionMessage(both_err),
-    "two random terms on g",
+    "two random terms on g, whose draws would both be named sd_vm_g",
     fixed = TRUE
   )
 })

@@ -775,9 +775,10 @@ register_canonical_mapper("stan", .mapper_stan)
 #'
 #' A term whose module has no canonical names yet (`fit_surface = FALSE`),
 #' and two terms whose draws would take the same canonical names (two terms
-#' on one grouping factor, or two terms whose modules state one name), are
-#' refused before the program is compiled. Their programs are still written
-#' by `return_code = TRUE`.
+#' on one grouping factor, two `vm()` terms on one factor, or two terms whose
+#' modules state one name), are refused before the program is compiled. A
+#' `vm(g, K)` term and another term on `g` take different names. Their
+#' programs are still written by `return_code = TRUE`.
 #'
 #' @param fb An `fb_terms` object.
 #' @return `NULL`, invisibly, or does not return.
@@ -816,21 +817,24 @@ register_canonical_mapper("stan", .mapper_stan)
     }
   }
   named <- !vapply(modules, function(m) isTRUE(m$marginal), logical(1))
-  groups <- vapply(
-    fb$random_terms[named],
-    function(t) t$var %||% NA_character_,
-    character(1)
-  )
-  twice <- unique(groups[duplicated(groups) & !is.na(groups)])
+  terms <- fb$random_terms[named]
+  vars <- vapply(terms, function(t) t$var %||% NA_character_, character(1))
+  # A known-matrix term's draws are named after vm_<g> (.fb_vm_group()), so
+  # it shares no name with another term on g, and two of them share theirs.
+  groups <- vars
+  is_vm <- vapply(terms, function(t) identical(t$type, "vm"), logical(1))
+  groups[is_vm] <- .fb_vm_group(vars[is_vm])
+  twice <- which(duplicated(groups) & !is.na(groups))
   if (length(twice) > 0L) {
+    k <- twice[[1L]]
     .fb_stan_not_lowered(
       paste0(
         "two random terms on ",
-        twice[[1L]],
+        vars[[k]],
         ", whose draws would both be named sd_",
-        twice[[1L]],
+        groups[[k]],
         " and r_",
-        twice[[1L]],
+        groups[[k]],
         "[<level>]"
       ),
       instead = instead
