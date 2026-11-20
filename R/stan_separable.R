@@ -9,6 +9,12 @@
 # and D = diag(d1) (x) diag(d2) diagonal. The plain spelling has one SD per
 # section: d1 = sd, d2 = 1.
 #
+# ar1v() and ar1h() on one factor of the unsectioned field read as ASReml
+# fits them: ASReml fixes the residual scale R at 1 (bound F in the
+# varcomp table) and the factor's variance carries the scale. ar1v() has
+# one variance, so it is the plain field with the same likelihood; ar1h()
+# has one variance per level of its factor, D = diag(sd) on that factor.
+#
 # The module owns the likelihood (`marginal = TRUE`), and its density is
 # exact on the complete grid. A plot of the grid with no observation is a
 # parameter, its residual, with no prior beyond the likelihood, so the grid
@@ -462,8 +468,11 @@
 #'
 #' The names the INLA route gives the same field: `sd_spatial` for its SD
 #' and `rho_<factor>` for the correlation along each factor, each with the
-#' suffix `__<s><level>` in a section of dsum(). The missing plots' values
-#' have no canonical name, and the field has no effects.
+#' suffix `__<s><level>` in a section of dsum(). ar1v() has the one
+#' `sd_spatial`. ar1h() on factor f, beside factor g, has one SD per level
+#' of f, `sd_<g>__<f><level>`, the name ASReml's `f:g!f_<level>` takes in
+#' the other routes' convention. The missing plots' values have no
+#' canonical name, and the field has no effects.
 #'
 #' @param ir An `fb_terms` object, its separable residual filled.
 #' @param i The term's position among the random terms.
@@ -485,6 +494,30 @@
     ""
   }
   k <- seq_len(n_sections)
+  scale <- .fb_stan_sep_scale(term)
+  if (!identical(scale, "section")) {
+    sec <- term$stan_sections[[1L]]
+    lev <- if (identical(scale, "first")) sec$first else sec$second
+    vars <- if (identical(scale, "first")) {
+      c(term$row_var, term$col_var)
+    } else {
+      c(term$col_var, term$row_var)
+    }
+    parameters <- c(
+      stats::setNames(
+        paste0("sd_", vars[[2L]], "__", vars[[1L]], lev),
+        sprintf("sd_%d[%d]", i, seq_along(lev))
+      ),
+      stats::setNames(
+        unname(rho[c("row", "col")]),
+        sprintf(c("rho_%d[1]", "rho2_%d[1]"), i)
+      )
+    )
+    return(list(
+      parameters = parameters,
+      effects = stats::setNames(character(0), character(0))
+    ))
+  }
   per_section <- rbind(
     sprintf("sd_%d[%d]", i, k),
     sprintf("rho_%d[%d]", i, k),
@@ -518,6 +551,13 @@
     stan_floor = "2.40.0",
     file = "cov_ar1_separable.stan",
     term_types = c("ar1_spatial", "ar1_spatial_at"),
+    parameterisations = c(
+      "",
+      "row_variance=single",
+      "row_variance=per_level",
+      "col_variance=single",
+      "col_variance=per_level"
+    ),
     selects = .fb_stan_sep_selects,
     marginal = TRUE,
     lower = .fb_stan_sep_lower,

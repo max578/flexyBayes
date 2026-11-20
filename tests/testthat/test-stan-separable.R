@@ -511,3 +511,158 @@ test_that("a dsum(ar1:ar1 | s) fit reports each section's field", {
   lim <- ifelse(is_sd, log(1.6), 0.35)
   expect_true(all(gap < lim), label = paste(round(gap, 2), collapse = " "))
 })
+
+
+# ar1v() and ar1h() residuals ---------------------------------------------------
+
+test_that("ar1v() is the plain field, and ar1h() one SD per level of its factor", {
+  d <- sp_data()
+  plain <- sp_ir(d)
+  ar1v <- sp_ir(d, residual = ~ ar1v(col):ar1(row))
+  # ASReml's ar1v_serp and the ar1:ar1 fit id_serp of the bank reach one
+  # log-likelihood with R fixed at 1 and colf!var at the field variance.
+  expect_identical(.fb_emit_stan(ar1v), .fb_emit_stan(plain))
+  expect_identical(
+    .fb_stan_canonical_map(ar1v, c("(Intercept)", "x")),
+    .fb_stan_canonical_map(plain, c("(Intercept)", "x"))
+  )
+
+  first <- sp_ir(d, residual = ~ ar1h(col):ar1(row))
+  data <- .fb_stan_data(first, d, .fb_to_fixed_only_formula(first))
+  expect_identical(data$S_2, 4L)
+  program <- .fb_emit_stan(first)
+  expect_length(
+    grep("| sd_2, rep_vector(1, R2_2[s])", program, fixed = TRUE),
+    1L
+  )
+  map <- .fb_stan_canonical_map(first, c("(Intercept)", "x"))
+  levels_col <- levels(d$col)
+  expect_identical(
+    unname(map[sprintf("sd_2[%d]", 1:4)]),
+    .ap_component_name(paste0("col:row!col_", levels_col))
+  )
+  expect_identical(
+    unname(map[c("rho_2[1]", "rho2_2[1]")]),
+    c("rho_col", "rho_row")
+  )
+  expect_true(.fb_manifest_stan(first, program)$readback_complete)
+
+  second <- sp_ir(d, residual = ~ ar1(col):ar1h(row))
+  data <- .fb_stan_data(second, d, .fb_to_fixed_only_formula(second))
+  expect_identical(data$S_2, 5L)
+  map <- .fb_stan_canonical_map(second, c("(Intercept)", "x"))
+  expect_identical(
+    unname(map[sprintf("sd_2[%d]", 1:5)]),
+    paste0("sd_col__row", 1:5)
+  )
+
+  both <- sp_ir(d, residual = ~ ar1v(col):ar1h(row))
+  err <- tryCatch(.fb_emit_stan(both), error = function(e) e)
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(conditionMessage(err), "ar1v(col):ar1h(row)", fixed = TRUE)
+})
+
+test_that("point-value gate and planted defect: ar1h() on either factor", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- sp_data()
+  plants <- list(
+    first = list(
+      residual = ~ ar1h(col):ar1(row),
+      plant = c(
+        "| sd_2, rep_vector(1, R2_2[s])",
+        "| rep_vector(sd_2[1], R1_2[s]), rep_vector(1, R2_2[s])"
+      )
+    ),
+    second = list(
+      residual = ~ ar1(col):ar1h(row),
+      plant = c(
+        "| rep_vector(1, R1_2[s]), sd_2,",
+        "| rep_vector(1, R1_2[s]), reverse(sd_2),"
+      )
+    )
+  )
+  for (name in names(plants)) {
+    ir <- sp_ir(d, residual = plants[[name]]$residual)
+    program <- .fb_emit_stan(ir)
+    gate <- sp_gate(program, ir, d)
+    expect_lt(gate$max_relative, 1e-8, label = name)
+    plant <- plants[[name]]$plant
+    planted <- sub(plant[[1L]], plant[[2L]], program, fixed = TRUE)
+    expect_false(identical(planted, as.vector(program)), label = name)
+    defect <- sp_gate(planted, ir, d)
+    message(sprintf(
+      "ar1h on the %s factor: gate %.3g, planted defect %.3g",
+      name,
+      gate$max_relative,
+      defect$max_relative
+    ))
+    expect_gt(defect$max_relative, 1e-8, label = name)
+  }
+})
+
+test_that("an ar1h() residual fit reports one SD per level under ASReml's names", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.silence_convergence_warning = TRUE
+  )
+  ar1 <- function(r, n) r^abs(outer(seq_len(n), seq_len(n), "-"))
+  sds <- c(0.5, 1, 2, 4)
+  d <- withr::with_seed(20261125L, {
+    n_row <- 30L
+    e <- t(chol(ar1(0.6, n_row))) %*%
+      matrix(stats::rnorm(n_row * 4L), n_row) %*%
+      chol(ar1(0.4, 4L)) %*%
+      diag(sds)
+    d <- expand.grid(row = factor(seq_len(n_row)), col = factor(1:4))
+    d$y <- 10 + as.vector(e)
+    d[-c(7L, 70L), ]
+  })
+  started <- proc.time()[["elapsed"]]
+  fit <- suppressMessages(flexybayes(
+    fixed = y ~ 1,
+    residual = ~ ar1h(col):ar1(row),
+    data = d,
+    backend = "stan",
+    prior_vc_sd = 1,
+    chains = 2L,
+    warmup = 300L,
+    n_samples = 300L,
+    seed = 7L,
+    na_action = "omit",
+    verbose = FALSE
+  ))
+  message(sprintf(
+    "ar1h residual fit: %.1f s",
+    proc.time()[["elapsed"]] - started
+  ))
+  truth <- c(
+    stats::setNames(sds, paste0("sd_row__col", 1:4)),
+    rho_col = 0.4,
+    rho_row = 0.6
+  )
+  vc <- fit$extras$variance_comps
+  expect_identical(vc$component, names(truth))
+  expect_true(fit$extras$manifest$readback_complete)
+  med <- stats::setNames(attr(vc, "posterior_median"), vc$component)
+  gap <- abs(med - truth)
+  is_sd <- startsWith(names(truth), "sd_")
+  gap[is_sd] <- abs(log(med[is_sd] / truth[is_sd]))
+  lim <- ifelse(is_sd, log(1.6), 0.35)
+  expect_true(all(gap < lim), label = paste(round(gap, 2), collapse = " "))
+  # Planted: each SD named after the next level.
+  named <- .fb_stan_sep_draw_names
+  rotated <- function(ir, i) {
+    out <- named(ir, i)
+    out$parameters[1:4] <- out$parameters[c(2:4, 1L)]
+    out
+  }
+  local_mocked_bindings(.fb_stan_sep_draw_names = rotated)
+  draws <- posterior::as_draws_matrix(.fb_stan_canonical_draws(fit))
+  med <- apply(unclass(draws[, names(truth)[1:4]]), 2L, stats::median)
+  expect_false(all(abs(log(med / sds)) < log(1.6)))
+})

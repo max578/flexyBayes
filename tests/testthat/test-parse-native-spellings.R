@@ -325,7 +325,10 @@ test_that("idv() inside an interaction is refused on INLA and brms too", {
 # --- the native route refuses each until a module lowers it -------------- #
 
 test_that("the native Stan route refuses every new spelling as not lowered", {
+  # The residual ar1v() and ar1h() fields are lowered by the separable
+  # residual module (test-stan-separable.R).
   cases <- .ns_cases()
+  cases <- cases[setdiff(names(cases), c("ar1v_residual", "ar1h_residual"))]
   for (nm in names(cases)) {
     err <- do.call(.ns_refusal, c(cases[[nm]], list(backend = "stan")))
     expect_s3_class(err, "flexybayes_refusal")
