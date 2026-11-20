@@ -26,6 +26,12 @@
   ASReml's name `sd_f!f`. `us()`, `corgh()` or `chol()` with no inner
   factor is refused by name (`native_stan_us_without_inner_factor`), and
   `chol(f, k)` with k below the number of levels is refused.
+* The native Stan route fits `str(~ g + g:x, ~ us(2):id(g))`, the same
+  model as `(x | g)` and named as it is, and the Kronecker product of an
+  outer `diag()`, `idh()`, `at()`, `us()`, `corgh()`, `chol()`, `cor()`,
+  `corh()` or `ar1()` structure with an inner `id()`, `vm(g, K)` or
+  `ar1()` structure, `id(f):vm(g, K)` in either order included. Other
+  compositions are refused by name.
 
 # flexyBayes 0.19.1
 
