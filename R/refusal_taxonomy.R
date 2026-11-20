@@ -1,8 +1,8 @@
 # Refusal registry: the canonical refusal-reason vocabulary
 #
 # Container, registration helper, and the user-facing fb_refusals()
-# accessor. Populated: 207 codes registered across versioned
-# .populate_refusal_registry_*() calls in .onLoad(), against 215 distinct
+# accessor. Populated: 208 codes registered across versioned
+# .populate_refusal_registry_*() calls in .onLoad(), against 216 distinct
 # reason_code slugs written in R/; the other 8 are routing and aggregation
 # reasons and one documentation example, not refusals.
 #

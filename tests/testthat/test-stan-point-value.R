@@ -142,3 +142,45 @@ test_that("the gate holds under an fb_prior(): half-normals and flat fixed effec
   expect_false(identical(planted, as.vector(program)))
   expect_gt(pv_gate(planted, ir, d)$max_relative, 1e-8)
 })
+
+test_that("idv() lowers on the id module, and the gate holds and catches a defect", {
+  # idv(g) is id(g) under ASReml's other name for it: the same density,
+  # with its standard deviation named sd_g!g.
+  d <- pv_data()
+  ir <- fb_from_asreml(fixed = y ~ x + f, random = ~ idv(g) + h, data = d)
+  ir$priors$fixed_sd <- 7.5
+  ir$priors$vc_sd <- 0.6
+  expect_identical(.fb_stan_lowering_plan(ir)$terms, c("id", "id"))
+  expect_identical(
+    unname(.fb_stan_canonical_map(
+      ir,
+      colnames(
+        fb_fixed_design(.fb_to_fixed_only_formula(ir), d)$X
+      )
+    )[c("sd_1", "sd_2")]),
+    c("sd_g!g", "sd_h")
+  )
+  plain <- pv_ir(d)
+  expect_identical(
+    as.vector(.fb_emit_stan(ir)),
+    as.vector(.fb_emit_stan(plain))
+  )
+
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  program <- .fb_emit_stan(ir)
+  gate <- pv_gate(program, ir, d)
+  expect_length(gate$native, 20L)
+  expect_lt(gate$max_relative, 1e-8)
+  # Planted: the standardised effects of idv(g) left without their density.
+  planted <- sub("  target += fb_id_lpdf(z_1);", "", program, fixed = TRUE)
+  expect_false(identical(planted, as.vector(program)))
+  defect <- pv_gate(planted, ir, d)
+  message(sprintf(
+    "idv: gate %.3g, planted defect %.3g",
+    gate$max_relative,
+    defect$max_relative
+  ))
+  expect_gt(defect$max_relative, 1e-8)
+})

@@ -112,7 +112,9 @@ prior_summary.flexybayes_stan <- function(object, ...) {
 #' leaves as `"engine default"` or `"legacy scalar bridge"` is replaced by
 #' the prior read back on the parameter its component is drawn from. A
 #' correlation matrix `Omega_<k>` is built from the sampled `Lcorr_<k>`,
-#' whose slot carries its prior.
+#' whose slot carries its prior. The Cholesky parameters `U_<k>` and `D_<k>`
+#' of a chol() term are built from both `sd_<k>` and `Lcorr_<k>`, and their
+#' cell names the two priors, joined by "and".
 #'
 #' @param object A `flexybayes_stan` fit.
 #' @param ps Its `prior_summary()`.
@@ -130,6 +132,11 @@ prior_summary.flexybayes_stan <- function(object, ...) {
   map <- .mapper_stan(object, .fb_fit_ir(object))$map
   param <- sub("\\[.*$", "", names(map))
   param <- sub("^Omega_", "Lcorr_", param)
+  chol <- grepl("^[UD]_[0-9]+$", param)
+  sources <- as.list(param)
+  sources[chol] <- lapply(sub("^[UD]_", "", param[chol]), function(k) {
+    paste0(c("sd_", "Lcorr_"), k)
+  })
   stated <- character(0)
   for (s in ps$fb_prior$specs %||% list()) {
     stated[[.fb_manifest_spec_input_id(s)]] <- .fb_prior_spec_string(s)
@@ -139,16 +146,25 @@ prior_summary.flexybayes_stan <- function(object, ...) {
     if (is.na(k)) {
       next
     }
-    row <- match(paste0("stan:", param[[k]]), slots$slot_id)
-    if (is.na(row)) {
+    rows <- match(paste0("stan:", sources[[k]]), slots$slot_id)
+    if (anyNA(rows)) {
       next
     }
-    input <- slots$input_id[[row]]
-    cells[[j]] <- if (!is.na(input) && input %in% names(stated)) {
-      unname(stated[[input]])
-    } else {
-      sub("^fb_", "", slots$emitted[[row]])
-    }
+    cells[[j]] <- paste(
+      vapply(
+        rows,
+        function(row) {
+          input <- slots$input_id[[row]]
+          if (!is.na(input) && input %in% names(stated)) {
+            unname(stated[[input]])
+          } else {
+            sub("^fb_", "", slots$emitted[[row]])
+          }
+        },
+        character(1L)
+      ),
+      collapse = " and "
+    )
   }
   cells
 }

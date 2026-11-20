@@ -12,6 +12,7 @@
 #   <f>:<g>!<f>_<a>:<a>          sd_<g>__<f><a>    us() variance
 #   <f>:<g>!<f>_<a>:<b>          cor_<g>__<f><b>__<f><a>    us() covariance
 #   <f>:<g>!<f>!cor              cor_<g>__<f>      cor(), corh()
+#   <f>:<g>!<f>!<a>:!<f>!<b>.cor cor_<g>__<f><b>__<f><a>    corgh() correlation
 #   <f>_<a>!R                    sigma_<a>         dsum() section
 #   anything else, <t>           sd_<t>            id(), cor()'s one variance
 #
@@ -38,6 +39,9 @@
     "cor_\\2__\\1\\4__\\1\\3",
     term[covariance]
   )
+  corgh <- "^([^:!]+):([^:!]+)!\\1!([^:!]+):!\\1!([^:!]+)\\.cor$"
+  hit <- grepl(corgh, term)
+  out[hit] <- sub(corgh, "cor_\\2__\\1\\4__\\1\\3", term[hit])
   equicor <- "^([^:!]+):([^:!]+)!\\1!cor$"
   hit <- grepl(equicor, term)
   out[hit] <- sub(equicor, "cor_\\2__\\1", term[hit])
@@ -65,4 +69,20 @@
     out[[k]] <- component[[k]] / sqrt(v[[1L]] * v[[2L]])
   }
   stats::setNames(out, name)
+}
+
+# The flexyBayes name of each component of a chol(f):g fit. ASReml names
+# them as it names us(f):g, `<f>:<g>!<f>_<a>:<b>` with a at or after b, and
+# holds the Cholesky parameters of G = U D U' there: U[a, b] for a > b and
+# D[a] for a = b. flexyBayes names them `U_<g>__<f><a>__<f><b>` and
+# `D_<g>__<f><a>`, apart from us()'s SDs and correlations.
+.ap_chol_component_name <- function(term) {
+  out <- .ap_component_name(term)
+  pair <- "^([^:!]+):([^:!]+)!\\1_([^:!]+):([^:!]+)$"
+  hit <- grepl(pair, term)
+  diagonal <- hit & sub(pair, "\\3", term) == sub(pair, "\\4", term)
+  out[diagonal] <- sub(pair, "D_\\2__\\1\\3", term[diagonal])
+  below <- hit & !diagonal
+  out[below] <- sub(pair, "U_\\2__\\1\\3__\\1\\4", term[below])
+  out
 }

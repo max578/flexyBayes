@@ -326,9 +326,12 @@ test_that("idv() inside an interaction is refused on INLA and brms too", {
 
 test_that("the native Stan route refuses every new spelling as not lowered", {
   # The residual ar1v() and ar1h() fields are lowered by the separable
-  # residual module (test-stan-separable.R).
+  # residual module (test-stan-separable.R), idv() by the id module, and
+  # corgh() and the full-order chol() by the us module
+  # (test-stan-correlated.R).
   cases <- .ns_cases()
-  cases <- cases[setdiff(names(cases), c("ar1v_residual", "ar1h_residual"))]
+  lowered <- c("ar1v_residual", "ar1h_residual", "idv", "corgh", "chol_full")
+  cases <- cases[setdiff(names(cases), lowered)]
   for (nm in names(cases)) {
     err <- do.call(.ns_refusal, c(cases[[nm]], list(backend = "stan")))
     expect_s3_class(err, "flexybayes_refusal")
@@ -347,11 +350,11 @@ test_that("the native Stan route refuses every new spelling as not lowered", {
   }
   err <- .ns_refusal(
     y ~ env,
-    random = ~ corgh(env):gen,
+    random = ~ chol(env, 2):gen,
     data = .ns_data(),
     backend = "stan"
   )
-  expect_match(conditionMessage(err), "corgh(env):gen", fixed = TRUE)
+  expect_match(conditionMessage(err), "chol(env, 2):gen", fixed = TRUE)
 })
 
 test_that("a us module that does not list corgh never receives a corgh term", {
@@ -396,12 +399,17 @@ test_that("a us module that does not list corgh never receives a corgh term", {
   )
 })
 
-test_that("the id module does not take an idv() term for id()", {
+test_that("the id module takes an idv() term by listing its key", {
   fb <- .ns_ir(.ns_cases()$idv)
   expect_identical(
     .fb_stan_term_parameterisation(fb$random_terms[[1L]]),
     "spelled=idv"
   )
+  expect_identical(.fb_stan_term_module_ids(fb), "id")
+  # Without the key in its list, the id module leaves the term alone.
+  modules <- .fb_stan_modules()
+  modules$id$parameterisations <- NULL
+  local_mocked_bindings(.fb_stan_modules = function() modules)
   err <- tryCatch(.fb_stan_term_module_ids(fb), error = function(e) e)
   expect_identical(err$reason_code, "native_stan_not_lowered")
 })

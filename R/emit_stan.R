@@ -96,7 +96,9 @@
       stan_floor = "2.40.0",
       file = "cov_id.stan",
       term_types = c("simple", "ide", "id"),
+      parameterisations = c("", "spelled=idv"),
       factors = .fb_stan_id_factors,
+      draw_names = .fb_stan_id_draw_names,
       lower = function(ir, i) {
         factors <- .fb_stan_id_factors(ir, i)
         list(
@@ -156,7 +158,14 @@
     vm = .fb_stan_vm_module(),
     fa_k1 = .fb_stan_fa_module("fa_k1", "cov_fa_k1.stan", "K1"),
     fa_k2 = .fb_stan_fa_module("fa_k2", "cov_fa_k2.stan", "K2"),
-    us = .fb_stan_cc_module("us", "cov_us.stan", c("us_gxe", "us")),
+    us = .fb_stan_cc_module(
+      "us",
+      "cov_us.stan",
+      "us_gxe",
+      version = "2",
+      parameterisations = c("", "param=corgh", "param=chol"),
+      selects = .fb_stan_us_selects
+    ),
     equicor = .fb_stan_cc_module(
       "equicor",
       "cov_equicorrelation.stan",
@@ -206,6 +215,37 @@
   list(
     outer = .fb_stan_factor("scalar", "1", sprintf("sd_%d", i)),
     inner = .fb_stan_factor("identity", sprintf("J_%d", i))
+  )
+}
+
+
+#' The canonical names of an id() term's draws
+#'
+#' The standard deviation is `sd_<f>` and the effects `r_<f>[<level>]`.
+#' idv(f) is the same covariance, and ASReml names its variance `f!f`
+#' where it names that of id(f) `f`, so its standard deviation is
+#' `sd_<f>!<f>`.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A list of named character vectors, canonical names keyed by the
+#'   program's names: `parameters` and `effects`.
+#' @noRd
+#' @keywords internal
+.fb_stan_id_draw_names <- function(ir, i) {
+  term <- ir$random_terms[[i]]
+  levels <- term$var_levels
+  sd_name <- if (identical(term$spelled, "idv")) {
+    paste0("sd_", term$var, "!", term$var)
+  } else {
+    paste0("sd_", term$var)
+  }
+  list(
+    parameters = stats::setNames(sd_name, sprintf("sd_%d", i)),
+    effects = stats::setNames(
+      sprintf("r_%s[%s]", term$var, levels),
+      sprintf("u_%d[%d]", i, seq_along(levels))
+    )
   )
 }
 

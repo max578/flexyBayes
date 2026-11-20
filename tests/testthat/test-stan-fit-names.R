@@ -15,8 +15,9 @@
 # The bank's components ----------------------------------------------------
 
 # Transcribed from `rownames(fit$varcomp)` and `fit$varcomp$component` of
-# the bank's fits idh_d07, cor_d07, corh_d07 and us_das4. The d07 data have
-# environments C1 to C3, the das4 data E1 to E4.
+# the bank's fits idh_d07, cor_d07, corh_d07 and us_das4, and of corgh_d07
+# from the retry run 20261119_133455. The d07 data have environments C1 to
+# C3, the das4 data E1 to E4.
 .fn_bank <- list(
   idh = list(
     random = ~ idh(env):gen,
@@ -33,6 +34,19 @@
     levels = paste0("C", 1:3),
     term = c(
       "env:gen!env!cor",
+      "env:gen!env_C1",
+      "env:gen!env_C2",
+      "env:gen!env_C3",
+      "units!R"
+    )
+  ),
+  corgh = list(
+    random = ~ corgh(env):gen,
+    levels = paste0("C", 1:3),
+    term = c(
+      "env:gen!env!C2:!env!C1.cor",
+      "env:gen!env!C3:!env!C1.cor",
+      "env:gen!env!C3:!env!C2.cor",
       "env:gen!env_C1",
       "env:gen!env_C2",
       "env:gen!env_C3",
@@ -92,6 +106,58 @@ test_that("each module's components are ASReml's, by name", {
     b <- .fn_bank[[nm]]
     ir <- .fn_ir(b$random, b$levels)
     expect_setequal(.fn_components(ir), .ap_component_name(b$term))
+  }
+})
+
+test_that("chol() components are ASReml's chol() positions, by name", {
+  # ASReml's parameter table for chol(env, 1):gen on the das4 data (the
+  # start-values table of the retry run 20261119_142658) lists every
+  # position of the lower triangle, those outside order 1 marked
+  # <NotEstimated>; at the full order every position is estimated.
+  asreml_terms <- c(
+    "env:gen!env_E1:E1",
+    "env:gen!env_E2:E1",
+    "env:gen!env_E2:E2",
+    "env:gen!env_E3:E1<NotEstimated>",
+    "env:gen!env_E3:E2",
+    "env:gen!env_E3:E3",
+    "env:gen!env_E4:E1<NotEstimated>",
+    "env:gen!env_E4:E2<NotEstimated>",
+    "env:gen!env_E4:E3",
+    "env:gen!env_E4:E4",
+    "units!R"
+  )
+  term <- sub("<NotEstimated>", "", asreml_terms, fixed = TRUE)
+  ir <- .fn_ir(~ chol(env):gen, paste0("E", 1:4))
+  expect_identical(.fn_components(ir), .ap_chol_component_name(term))
+  # Planted: the module names U[a, b] with the earlier level first.
+  named <- .fb_stan_cc_draw_names
+  transposed <- function(ir, i) {
+    out <- named(ir, i)
+    p <- out$parameters
+    hit <- startsWith(p, "U_")
+    p[hit] <- sub("^(U_[^_]+)__(.+)__(.+)$", "\\1__\\3__\\2", p[hit])
+    out$parameters <- p
+    out
+  }
+  local_mocked_bindings(.fb_stan_cc_draw_names = transposed)
+  expect_false(identical(
+    .fn_components(.fn_ir(~ chol(env):gen, paste0("E", 1:4))),
+    .ap_chol_component_name(term)
+  ))
+})
+
+test_that("idv() takes ASReml's name for it, rep!rep where id() has rep", {
+  # idv_john and id_john in the bank: ~ idv(rep) + rep:block and
+  # ~ id(rep) + rep:block, with the same log-likelihood.
+  d <- expand.grid(rep = factor(c("R1", "R2", "R3")), plot = 1:4)
+  d$y <- seq_len(nrow(d)) / 10
+  for (case in list(
+    list(random = ~ idv(rep), term = c("rep!rep", "units!R")),
+    list(random = ~ id(rep), term = c("rep", "units!R"))
+  )) {
+    ir <- fb_from_asreml(fixed = y ~ 1, random = case$random, data = d)
+    expect_identical(.fn_components(ir), .ap_component_name(case$term))
   }
 })
 
@@ -325,6 +391,145 @@ test_that("us(env):gen reports SDs and correlations under the shared names", {
   }
   local_mocked_bindings(.fb_stan_cc_draw_names = misread)
   expect_false(.fn_recovered(.fn_medians(fit), truth))
+})
+
+test_that("corgh(env):gen reports SDs and correlations under the shared names", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  sd <- c(0.4, 2.5, 4)
+  cor <- matrix(c(1, 0.8, -0.5, 0.8, 1, 0, -0.5, 0, 1), 3)
+  d <- .fn_gxe(sd, cor)
+  fit <- .fn_fit(y ~ env, ~ corgh(env):gen, d)
+  rows <- c(
+    paste0("sd_gen__envE", 1:3),
+    "cor_gen__envE1__envE2",
+    "cor_gen__envE1__envE3",
+    "cor_gen__envE2__envE3",
+    "sigma"
+  )
+  truth <- stats::setNames(c(sd, 0.8, -0.5, 0, 0.3), rows)
+  .fn_expect_surface(fit, rows, truth, "env:gen", 120L, "corgh")
+  # Planted: each SD named after the next level.
+  named <- .fb_stan_cc_draw_names
+  rotated <- function(ir, i) {
+    out <- named(ir, i)
+    hit <- which(startsWith(out$parameters, "sd_"))
+    out$parameters[hit] <- out$parameters[hit[c(2:3, 1L)]]
+    out
+  }
+  local_mocked_bindings(.fb_stan_cc_draw_names = rotated)
+  expect_false(.fn_recovered(.fn_medians(fit), truth))
+})
+
+test_that("chol(env):gen reports U and D, from which G is recovered", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  sd <- c(0.4, 2.5, 4)
+  cor <- matrix(c(1, 0.8, -0.5, 0.8, 1, 0, -0.5, 0, 1), 3)
+  d <- .fn_gxe(sd, cor)
+  started <- proc.time()[["elapsed"]]
+  fit <- .fn_fit(y ~ env, ~ chol(env):gen, d)
+  message(sprintf("chol fit: %.1f s", proc.time()[["elapsed"]] - started))
+  rows <- c(
+    "D_gen__envE1",
+    "U_gen__envE2__envE1",
+    "D_gen__envE2",
+    "U_gen__envE3__envE1",
+    "U_gen__envE3__envE2",
+    "D_gen__envE3",
+    "sigma"
+  )
+  vc <- fit$extras$variance_comps
+  expect_identical(vc$component, rows)
+  expect_true(all(vc$q2.5[startsWith(rows, "D_")] > 0))
+  s <- summary(fit)
+  expect_identical(s$varcomp$component, rows)
+  expect_identical(names(s$random), "env:gen")
+  expect_identical(nrow(s$random[["env:gen"]]), 120L)
+  expect_identical(ranef(fit), s$random)
+  expect_true(all(prior_summary(fit)$slots$readback_agrees))
+  expect_true(fit$extras$manifest$readback_complete)
+  # Each U and D row's prior cell names the two priors it is drawn from.
+  expect_true(all(grepl(
+    "lkj_corr_cholesky(1)",
+    s$varcomp$prior[startsWith(rows, "U_") | startsWith(rows, "D_")],
+    fixed = TRUE
+  )))
+
+  # G = U D U' at each draw, read by the reported names, recovers the
+  # planted SDs and correlations.
+  recovered_from <- function(fit) {
+    ir <- .fb_stan_cov_fill(.fb_fit_ir(fit), fit$data)
+    dm <- unclass(posterior::as_draws_matrix(.fb_stan_canonical_draws(fit)))
+    lev <- paste0("envE", 1:3)
+    g <- t(vapply(
+      seq_len(nrow(dm)),
+      function(r) {
+        U <- diag(3)
+        for (a in 2:3) {
+          for (b in seq_len(a - 1L)) {
+            U[a, b] <- dm[r, paste0("U_gen__", lev[a], "__", lev[b])]
+          }
+        }
+        D <- dm[r, paste0("D_gen__", lev)]
+        G <- U %*% diag(D) %*% t(U)
+        c(sqrt(diag(G)), stats::cov2cor(G)[cbind(c(2, 3, 3), c(1, 1, 2))])
+      },
+      numeric(6)
+    ))
+    med <- apply(g, 2L, stats::median)
+    names(med) <- c(
+      paste0("sd_gen__envE", 1:3),
+      "cor_gen__envE1__envE2",
+      "cor_gen__envE1__envE3",
+      "cor_gen__envE2__envE3"
+    )
+    med
+  }
+  truth <- stats::setNames(
+    c(sd, 0.8, -0.5, 0),
+    c(
+      paste0("sd_gen__envE", 1:3),
+      "cor_gen__envE1__envE2",
+      "cor_gen__envE1__envE3",
+      "cor_gen__envE2__envE3"
+    )
+  )
+  .fn_expect_recovered(recovered_from(fit), truth, "chol")
+
+  # Planted: the D rows named in reverse level order.
+  named <- .fb_stan_cc_draw_names
+  reversed <- function(ir, i) {
+    out <- named(ir, i)
+    hit <- which(startsWith(out$parameters, "D_"))
+    out$parameters[hit] <- rev(out$parameters[hit])
+    out
+  }
+  local_mocked_bindings(.fb_stan_cc_draw_names = reversed)
+  expect_false(.fn_recovered(recovered_from(fit), truth))
+})
+
+test_that("idv(g) reports its SD as sd_g!g", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  d <- withr::with_seed(20261122L, {
+    d <- expand.grid(plot = 1:4, g = factor(sprintf("g%02d", 1:30)))
+    d$y <- 3 +
+      stats::rnorm(30L, sd = 2.5)[as.integer(d$g)] +
+      stats::rnorm(nrow(d), sd = 0.5)
+    d
+  })
+  fit <- .fn_fit(y ~ 1, ~ idv(g), d)
+  rows <- c("sd_g!g", "sigma")
+  truth <- stats::setNames(c(2.5, 0.5), rows)
+  .fn_expect_surface(fit, rows, truth, "g", 30L, "idv")
+  # Planted: the variance under the SD's name.
+  med <- .fn_medians(fit)
+  med[["sd_g!g"]] <- med[["sd_g!g"]]^2
+  expect_false(.fn_recovered(med, truth))
 })
 
 test_that("cor(env):gen reports one SD and one correlation", {
