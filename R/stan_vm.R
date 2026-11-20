@@ -144,12 +144,22 @@
 #'
 #' @param ir An `fb_terms` object.
 #' @param known_matrices The fit's `known_matrices`.
+#' A composed term with an inner vm() structure (R/stan_kronecker.R)
+#' records the known matrices as `stan_known_matrices`; its levels are read
+#' from the data later, and the matrix aligned to them, by
+#' [.fb_stan_kron_fill()].
+#'
 #' @return `ir`, each vm term the module selects carrying `stan_K`.
 #' @noRd
 #' @keywords internal
 .fb_stan_vm_fill <- function(ir, known_matrices = NULL) {
   for (i in seq_along(ir$random_terms)) {
     term <- ir$random_terms[[i]]
+    if (.fb_stan_kron_reads_known(term)) {
+      term$stan_known_matrices <- known_matrices %||% list()
+      ir$random_terms[[i]] <- term
+      next
+    }
     if (!identical(term$type, "vm") || !.fb_stan_vm_selects(term)) {
       next
     }

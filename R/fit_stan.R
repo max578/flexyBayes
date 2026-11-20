@@ -644,7 +644,8 @@ register_canonical_mapper("stan", .mapper_stan)
     fb$random_terms,
     function(t) {
       (identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")) ||
-        identical(t$type, "vm")
+        identical(t$type, "vm") ||
+        .fb_stan_kron_reads_known(t)
     },
     logical(1)
   )
@@ -1040,6 +1041,14 @@ register_canonical_mapper("stan", .mapper_stan)
     # Term i's effects, u_<i>[1], u_<i>[2], ..., in program order.
     raw <- grep(sprintf("^u_%d\\[", i), names(map), value = TRUE)
     u <- colMeans(dm_plain[, unname(map[raw]), drop = FALSE])
+    # A str() term reads one effect per column, times the column's
+    # covariate (R/stan_kronecker.R).
+    pos <- stan_data[[paste0("pos_", i)]]
+    if (!is.null(pos)) {
+      xs <- stan_data[[paste0("Xs_", i)]]
+      eta <- eta + rowSums(xs * matrix(u[pos], nrow = nrow(pos)))
+      next
+    }
     # A term that reaches only some rows lists them in obs_<i>.
     rows <- stan_data[[paste0("obs_", i)]] %||% seq_along(eta)
     eta[rows] <- eta[rows] + u[stan_data[[paste0("idx_", i)]]]

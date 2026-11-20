@@ -821,13 +821,16 @@
 
 # The IR term types no engine but the native Stan route fits: cor(),
 # corh() (bare and as corh(f):g), str() and the generic Kronecker
-# composition the catalogue reads an unmatched structured interaction into.
+# composition the catalogue reads an unmatched structured interaction into,
+# among them vm(g, K):id(f) and at(f):ar1(t).
 .FB_NATIVE_ONLY_TYPES <- c(
   "cor",
   "corh",
   "corh_gxe",
   "str",
-  "interaction_generic"
+  "interaction_generic",
+  "vm_gxe",
+  "at_ar1_partial"
 )
 
 #' The terms that only the native Stan route fits
@@ -1082,10 +1085,13 @@
       ))
     }
     # cor(f):g reads as an interaction of cor() with g, and the native route
-    # lowers it (R/stan_correlated.R).
+    # lowers it (R/stan_correlated.R), as it lowers the outer and inner
+    # structure pairs the composer reads (R/stan_kronecker.R).
+    composed <- !is.null(.fb_stan_kron_sides(term))
     if (
       identical(ty, "interaction_generic") &&
-        !(native && identical(.fb_stan_cc_kind(term), "cor"))
+        !(native &&
+          (identical(.fb_stan_cc_kind(term), "cor") || composed))
     ) {
       left <- term$left$type %||% "?"
       right <- term$right$type %||% "?"
@@ -1104,11 +1110,18 @@
           if (multi_trait) {
             paste0(
               "flexyBayes has no lowering for a multi-trait covariance, ",
-              "us(trait):vm(gen). Fit it with brms directly, as ",
+              "us(trait):vm(gen), on INLA or brms. Fit it with brms directly, as ",
               "(0 + trait | gr(gen, cov = K)), or fit each trait separately."
             )
           } else {
             "Write the structure as one of these."
+          },
+          if (composed) {
+            paste0(
+              " flexyBayes has no INLA or brms lowering for this ",
+              "composition. Pass backend = \"stan\", the native Stan ",
+              "route, which fits it."
+            )
           }
         )
       ))

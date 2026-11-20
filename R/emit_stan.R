@@ -50,8 +50,10 @@
 #' terms of its `term_types` it lowers; `slot_key(term)`, the target key of
 #' its one standard-deviation slot when that is not `term$var`;
 #' `fit_surface = FALSE` when its draws have no canonical names yet, so that
-#' only its program is written; `requires`, the ids of `"helper"`
-#' modules (function files with no lowering) its file calls; and
+#' only its program is written; `requires`, the ids of the modules whose
+#' function files its program calls (a `"helper"` module, a function file
+#' with no lowering, or another module), or a function `(ir, i)` returning
+#' them for one term; and
 #' `prior_slots(ir, i)` and `stan_data(ir, i, data)`, its own slot rows and
 #' program data in place of one standard deviation and one level index. A
 #' module with `marginal = TRUE` integrates its effects out: its
@@ -165,6 +167,7 @@
     ),
     ar1 = .fb_stan_cc_module("ar1", "cov_ar1.stan", c("ar1", "ar1_spatial")),
     ar1_separable = .fb_stan_sep_module(),
+    kronecker = .fb_stan_kron_module(),
     half_normal = list(
       id = "half_normal",
       kind = "prior",
@@ -301,29 +304,19 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_term_module_ids <- function(ir) {
-  modules <- .fb_stan_modules()
-  covariance <- Filter(function(m) identical(m$kind, "covariance"), modules)
   vapply(
     ir$random_terms,
     function(term) {
       key <- .fb_stan_term_parameterisation(term)
-      hit <- Filter(
-        function(m) {
-          term$type %in%
-            m$term_types &&
-            key %in% (m$parameterisations %||% "") &&
-            (is.null(m$selects) || isTRUE(m$selects(term)))
-        },
-        covariance
-      )
-      if (length(hit) == 0L) {
+      hit <- .fb_stan_match_module(term)
+      if (is.null(hit)) {
         if (nzchar(key)) {
           .fb_stan_not_lowered(
             paste0("the random term ", .fb_native_only_spelling(term)),
             "flexyBayes has no INLA or brms lowering for it either."
           )
         }
-        if (term$type %in% c("cor", "corh", "corh_gxe", "str")) {
+        if (term$type %in% c("cor", "corh", "corh_gxe")) {
           .fb_stan_not_lowered(
             paste0(
               "the random term ",
@@ -331,6 +324,20 @@
               " (",
               term$type,
               ")"
+            ),
+            "flexyBayes has no INLA or brms lowering for it either."
+          )
+        }
+        if (
+          term$type %in%
+            c("str", "interaction_generic", "vm_gxe", "at_ar1_partial")
+        ) {
+          .fb_stan_not_lowered(
+            paste0(
+              "the random term ",
+              .fb_stan_kron_spelling(term),
+              ", which composes no outer and inner structure pair it ",
+              "lowers"
             ),
             "flexyBayes has no INLA or brms lowering for it either."
           )
@@ -343,10 +350,36 @@
           ")"
         ))
       }
-      hit[[1L]]$id
+      hit
     },
     character(1)
   )
+}
+
+
+#' The covariance module that lowers one term
+#'
+#' The first module in manifest order whose `term_types` hold the term's
+#' type, whose `parameterisations` hold its key, and whose `selects()`, if
+#' it has one, accepts it.
+#'
+#' @param term One random term of the IR.
+#' @return The module id, or `NULL` when no module lowers the term.
+#' @noRd
+#' @keywords internal
+.fb_stan_match_module <- function(term) {
+  key <- .fb_stan_term_parameterisation(term)
+  for (m in .fb_stan_modules()) {
+    if (
+      identical(m$kind, "covariance") &&
+        term$type %in% m$term_types &&
+        key %in% (m$parameterisations %||% "") &&
+        (is.null(m$selects) || isTRUE(m$selects(term)))
+    ) {
+      return(m$id)
+    }
+  }
+  NULL
 }
 
 
@@ -407,7 +440,10 @@
   .fb_stan_fa_check(ir)
   terms <- .fb_stan_term_module_ids(ir)
   helpers <- unique(unlist(
-    lapply(modules[terms], `[[`, "requires"),
+    lapply(seq_along(terms), function(i) {
+      r <- modules[[terms[[i]]]]$requires
+      if (is.function(r)) r(ir, i) else r
+    }),
     use.names = FALSE
   ))
   # A marginal module's density is a Gaussian one: it reads the family's
