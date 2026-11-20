@@ -57,6 +57,10 @@
   )
 }
 
+# The rows a native module lowers and names, so their auto fit and plan
+# go ahead: corh(env):gen and the ar1v() and ar1h() residual fields.
+.ar_lowered <- c("corh_gxe", "ar1v_residual", "ar1h_residual")
+
 # The condition an auto call raises, or the fit.
 .ar_auto <- function(case, return_code = FALSE) {
   withr::local_options(
@@ -141,7 +145,7 @@ test_that("auto sends every native-only row to native Stan", {
   # The program is written by the native emitter, which writes the rows a
   # module lowers and refuses the rest as not lowered; INLA and brms would
   # refuse with structure_native_stan_only or their own named codes.
-  lowered <- "corh_gxe"
+  lowered <- .ar_lowered
   cases <- .ar_cases()
   for (nm in names(cases)) {
     out <- .ar_auto(cases[[nm]], return_code = TRUE)
@@ -158,9 +162,9 @@ test_that("auto sends every native-only row to native Stan", {
 test_that("with the toolchain present, an auto fit reaches the native lowering", {
   .ar_toolchain_present()
   cases <- .ar_cases()
-  # corh(env):gen has a module that names its draws, so its fit is not
-  # refused; the next test shows its plan will fit.
-  for (nm in setdiff(names(cases), "corh_gxe")) {
+  # The lowered rows have modules that name their draws, so their fits are
+  # not refused; the next test shows their plans will fit.
+  for (nm in setdiff(names(cases), .ar_lowered)) {
     err <- .ar_auto(cases[[nm]])
     expect_s3_class(err, "flexybayes_refusal")
     expect_identical(err$reason_code, "native_stan_not_lowered", label = nm)
@@ -224,7 +228,7 @@ test_that("fb_plan() reports the native route the fit takes", {
     expect_identical(plan$backend_chosen, "stan", label = nm)
     expect_identical(plan$path, "auto_native_only_to_stan", label = nm)
     expect_identical(plan$engine_label, "native Stan HMC")
-    if (identical(nm, "corh_gxe")) {
+    if (nm %in% .ar_lowered) {
       # Lowered and named on the native route, so the plan fits it.
       expect_true(plan$will_fit)
       expect_identical(plan$will_fit_reason, NA_character_)
