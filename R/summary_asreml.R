@@ -409,7 +409,7 @@
   # intention, see .fb_inla_wishart_sd_not_applied().
   not_applied <- names(ps$not_applied %||% character(0))
 
-  vapply(
+  cells <- vapply(
     components,
     function(cmp) {
       if (cmp %in% not_applied) {
@@ -487,6 +487,10 @@
     character(1L),
     USE.NAMES = FALSE
   )
+  if (inherits(object, "flexybayes_stan")) {
+    cells <- .fb_stan_varcomp_slot_priors(object, ps, components, cells)
+  }
+  cells
 }
 
 # .fb_legacy_bridge_priors() --- what the legacy scalar bridge actually

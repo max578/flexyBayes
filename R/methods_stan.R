@@ -78,14 +78,79 @@ prior_summary.flexybayes_stan <- function(object, ...) {
     backend_label = "stan",
     declaration_only = FALSE
   )
-  # The program states normal(0, prior_fixed_sd) on every coefficient
-  # whether or not the call wrote the argument.
-  out$fixed_sd_engine_default <- paste0(
-    "normal(0, ",
-    .fmt_num(.fb_fit_ir(object)$priors$fixed_sd),
-    "), the argument's default, on each one, intercept included"
-  )
+  # With the scalar pair the program states normal(0, prior_fixed_sd) on
+  # every coefficient whether or not the call wrote the argument; with an
+  # fb_prior() it states no prior on them, so each is flat.
+  fixed_sd <- .fb_fit_ir(object)$priors$fixed_sd
+  out$fixed_sd_engine_default <- if (is.numeric(fixed_sd)) {
+    paste0(
+      "normal(0, ",
+      .fmt_num(fixed_sd),
+      "), the argument's default, on each one, intercept included"
+    )
+  } else {
+    "flat on each coefficient, intercept included; the program states no prior on them"
+  }
+  # A native module states the prior on each correlation it fits, and the
+  # read-back lists it, so a correlation the shared walker records as the
+  # engine's own default carries this package's prior here.
+  if (length(out$engine_default) > 0L && !is.null(out$slots)) {
+    stated <- out$slots$source == "package" &
+      grepl("lkj|uniform", out$slots$emitted)
+    keys <- paste0("cor_", out$slots$target_key[stated])
+    out$engine_default <- out$engine_default[
+      !names(out$engine_default) %in% keys
+    ]
+  }
   out
+}
+
+#' The prior cells of a native fit's variance-component table, read back
+#'
+#' Every parameter of a native program carries a prior the program states,
+#' and the fit's read-back lists each one. A cell the declaration alone
+#' leaves as `"engine default"` or `"legacy scalar bridge"` is replaced by
+#' the prior read back on the parameter its component is drawn from. A
+#' correlation matrix `Omega_<k>` is built from the sampled `Lcorr_<k>`,
+#' whose slot carries its prior.
+#'
+#' @param object A `flexybayes_stan` fit.
+#' @param ps Its `prior_summary()`.
+#' @param components Canonical component names.
+#' @param cells The cells from the declaration, one per component.
+#' @return `cells`, with those cells replaced.
+#' @noRd
+#' @keywords internal
+.fb_stan_varcomp_slot_priors <- function(object, ps, components, cells) {
+  slots <- ps$slots
+  if (!is.data.frame(slots) || !nrow(slots)) {
+    return(cells)
+  }
+  slots <- slots[slots$source == "package", , drop = FALSE]
+  map <- .mapper_stan(object, .fb_fit_ir(object))$map
+  param <- sub("\\[.*$", "", names(map))
+  param <- sub("^Omega_", "Lcorr_", param)
+  stated <- character(0)
+  for (s in ps$fb_prior$specs %||% list()) {
+    stated[[.fb_manifest_spec_input_id(s)]] <- .fb_prior_spec_string(s)
+  }
+  for (j in which(cells %in% c("engine default", "legacy scalar bridge"))) {
+    k <- match(components[[j]], unname(map))
+    if (is.na(k)) {
+      next
+    }
+    row <- match(paste0("stan:", param[[k]]), slots$slot_id)
+    if (is.na(row)) {
+      next
+    }
+    input <- slots$input_id[[row]]
+    cells[[j]] <- if (!is.na(input) && input %in% names(stated)) {
+      unname(stated[[input]])
+    } else {
+      sub("^fb_", "", slots$emitted[[row]])
+    }
+  }
+  cells
 }
 
 #' @rdname flexybayes_stan
