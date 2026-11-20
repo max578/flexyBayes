@@ -3,9 +3,15 @@
 # predictor. The SD is ranked. Under dsum(~ units | f) the program's
 # `sigma` holds one SD per level of f, each row reading its level's
 # through `sigma_idx`; each SD is drawn from the one sigma slot and ranked.
+# Under the nugget-free separable residual the family has no SD: the
+# residual node's draw is the whole residual, so the response is the
+# linear predictor with it added.
 sbc_node_gaussian <- function() {
   list(
     simulate = function(ir, design, eta, draw_prior) {
+      if (.fb_stan_nugget_free(ir)) {
+        return(list(values = numeric(0), y = eta, rank = character(0)))
+      }
       idx <- design$stan_data$sigma_idx
       if (is.null(idx)) {
         sigma <- draw_prior("sigma")

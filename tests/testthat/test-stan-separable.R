@@ -666,3 +666,79 @@ test_that("an ar1h() residual fit reports one SD per level under ASReml's names"
   med <- apply(unclass(draws[, names(truth)[1:4]]), 2L, stats::median)
   expect_false(all(abs(log(med / sds)) < log(1.6)))
 })
+
+
+# SBC node --------------------------------------------------------------------
+
+test_that("the SBC residual node draws the field and owns the log likelihood", {
+  # A complete 5 x 4 grid, so the observed rows' marginal density is the
+  # module's reference density.
+  d <- withr::with_seed(1L, {
+    d <- expand.grid(col = factor(1:4), row = factor(1:5))
+    d$y <- 0
+    d
+  })
+  ir <- .fb_stan_cov_fill(
+    .fb_from_asreml_impl(
+      fixed = y ~ 1,
+      residual = ~ ar1(col):ar1(row),
+      data = d,
+      prior_fixed_sd = 1,
+      prior_vc_sd = 0.5
+    ),
+    d
+  )
+  config <- sbc_config(ir, d)
+  sim <- .fb_with_seed(2L, sbc_simulate(config))
+  expect_named(sim$values, c("b[1]", "sd_1[1]", "rho_1[1]", "rho2_1[1]"))
+  expect_identical(sim$rank, names(sim$values))
+  # No nugget: the response is the fixed part plus the field.
+  expect_false(any(c("sigma", "sigma[1]") %in% names(sim$values)))
+  loglik <- sbc_loglik(sim)
+  truth <- matrix(
+    sim$values,
+    nrow = 1L,
+    dimnames = list(NULL, names(sim$values))
+  )
+  eta <- sbc_eta(config, sim$nodes, truth)
+  expect_equal(drop(eta), rep(sim$values[["b[1]"]], nrow(d)))
+  theta <- list(
+    sd = sim$values[["sd_1[1]"]],
+    rho = sim$values[["rho_1[1]"]],
+    rho2 = sim$values[["rho2_1[1]"]],
+    miss = numeric(0)
+  )
+  module <- .fb_stan_modules()$ar1_separable
+  ref <- module$reference_density(
+    ir,
+    1L,
+    theta,
+    list(y = sim$y, frame = d),
+    eta = drop(eta)
+  ) -
+    .fb_stan_reference_prior(ir, "sd_1", theta$sd) -
+    .fb_stan_reference_prior(ir, "rho_1", theta$rho) -
+    .fb_stan_reference_prior(ir, "rho2_1", theta$rho2)
+  expect_equal(
+    loglik(ir, config$design, sim$y, eta, truth),
+    ref,
+    tolerance = 1e-10
+  )
+
+  # With missing plots, their values are drawn and the first is ranked.
+  gap <- d[-c(3L, 11L), ]
+  ir <- .fb_stan_cov_fill(
+    .fb_from_asreml_impl(
+      fixed = y ~ 1,
+      residual = ~ ar1(col):ar1(row),
+      data = gap,
+      prior_fixed_sd = 1,
+      prior_vc_sd = 0.5
+    ),
+    gap
+  )
+  sim <- .fb_with_seed(3L, sbc_simulate(sbc_config(ir, gap)))
+  expect_true(all(c("miss_1[1]", "miss_1[2]") %in% names(sim$values)))
+  expect_true("miss_1[1]" %in% sim$rank)
+  expect_false("miss_1[2]" %in% sim$rank)
+})

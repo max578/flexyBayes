@@ -36,6 +36,12 @@
 #   simulate(ir, design, eta, draw_prior) -> list(values, y, rank)
 #   loglik(ir, design, y, eta, draws) -> one log likelihood per row of
 #     `draws`, where `eta` holds one linear predictor per row.
+# A covariance node whose module owns the likelihood (a marginal module,
+# such as the separable residual) also carries
+#   loglik(ir, i, design, y, eta, draws) -> one log likelihood per row of
+#     `draws`, which replaces the family's;
+# its simulate() returns as `eta` the residual it draws, and its eta_draws()
+# returns zeros, since the program's linear predictor leaves it out.
 # draw_prior(parameter, n = 1L) draws n values from the prior of the slot
 # the program calls `parameter`. A node whose prior slots use a
 # distribution the core has no sampler for adds `prior_samplers`, a named
@@ -246,6 +252,20 @@ sbc_eta <- function(config, nodes, draws) {
   eta
 }
 
+# The log likelihood of a simulation's model: a marginal node's, which owns
+# the likelihood, or else the family's.
+sbc_loglik <- function(sim) {
+  for (i in seq_along(sim$nodes)) {
+    node <- sim$nodes[[i]]
+    if (!is.null(node$loglik)) {
+      return(function(ir, design, y, eta, draws) {
+        node$loglik(ir, i, design, y, eta, draws)
+      })
+    }
+  }
+  sim$family$loglik
+}
+
 # Fit one simulated response and rank its true values.
 sbc_one <- function(config, model, sim, seed) {
   stan_data <- config$design$stan_data
@@ -288,14 +308,15 @@ sbc_one <- function(config, model, sim, seed) {
     numeric(1)
   )
   design <- config$design
-  ll_draws <- sim$family$loglik(
+  loglik <- sbc_loglik(sim)
+  ll_draws <- loglik(
     config$ir,
     design,
     sim$y,
     sbc_eta(config, sim$nodes, draws),
     draws
   )
-  ll_true <- sim$family$loglik(
+  ll_true <- loglik(
     config$ir,
     design,
     sim$y,
