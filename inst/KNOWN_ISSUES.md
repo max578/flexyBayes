@@ -490,8 +490,13 @@ has priority.
     A posterior median under a flat prior on a skewed correlation need not
     sit at the REML mode. The comparison in `tests/testthat/test-at-fields.R`
     allows 0.45 for this model, and the other AR1 comparisons there stay
-    within 0.3. *What is open*: whether the difference shrinks as the
-    trials grow.
+    within 0.3. The same prior separates INLA's two readings of a
+    cumulative ordinal fit with an AR1 field: the threshold table, read
+    from INLA's joint hyperparameter approximation, and the thresholds in
+    `as_draws_df()`, drawn from its integration design, differ by up to
+    0.27 posterior SDs on the simulated trial in
+    `tests/testthat/test-ordinal.R`, where INLA's default prior gave 0.07.
+    *What is open*: whether the difference shrinks as the trials grow.
 
 ## Closed since the previous revision
 
