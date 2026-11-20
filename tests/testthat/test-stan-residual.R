@@ -360,3 +360,26 @@ test_that("the SBC gaussian node draws one SD per section from the sigma slot", 
   })
   expect_equal(stats::sd(log(draws)), 0.6, tolerance = 0.1)
 })
+
+test_that("a prior pooled over a factor's levels is refused by name", {
+  # `by =` is legal only with pooled(), which the native route does not
+  # lower, so neither form can reach the sampler as one unpooled prior.
+  d <- rs_data()
+  cases <- list(
+    sigma = fb_prior(
+      sigma(by = "f") ~ pooled(scale = half_normal(0.5)),
+      sd(group = "g") ~ half_normal(1.7)
+    ),
+    sd = fb_prior(
+      sigma ~ half_normal(0.9),
+      sd(group = "g", by = "f") ~ pooled(scale = half_normal(0.5))
+    )
+  )
+  for (case in names(cases)) {
+    ir <- rs_ir(d, prior = cases[[case]])
+    err <- tryCatch(.fb_stan_ir_prior_slots(ir), error = identity)
+    expect_s3_class(err, "error")
+    expect_identical(err$reason_code, "native_stan_not_lowered", label = case)
+    expect_match(conditionMessage(err), "pooled prior", fixed = TRUE, label = case)
+  }
+})

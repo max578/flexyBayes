@@ -13,6 +13,12 @@
   same route and the same refusal as the fit. The fit is refused by name
   when cmdstanr or CmdStan is missing, or when the route cannot yet fit
   that structure. Fits record routing policy `stage5a_v2`.
+* The native Stan route (`backend = "stan"`) fits these residuals
+  exactly: `dsum(~ units | f)`, one standard deviation per level; the AR1 x
+  AR1 field with no nugget, with each missing plot sampled as a
+  parameter; `dsum(ar1(f):ar1(g) | s)`, one field per section; and `ar1v()`
+  and `ar1h()`. INLA approximates the field with no nugget by a nugget held
+  very small. `?flexybayes_stan` lists the names of the draws.
 
 # flexyBayes 0.19.1
 

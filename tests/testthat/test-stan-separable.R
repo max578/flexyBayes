@@ -742,3 +742,51 @@ test_that("the SBC residual node draws the field and owns the log likelihood", {
   expect_true("miss_1[1]" %in% sim$rank)
   expect_false("miss_1[2]" %in% sim$rank)
 })
+
+test_that("the field's components are ASReml's, by name", {
+  # ASReml's terms for the bank's id_serp, ar1v_serp and ar1h_serp fits
+  # (ASReml-R 4.2.0.482, run 20261119_131843), with colf and rowf spelled
+  # col and row and ar1h()'s levels those of this grid. Under ar1v() and
+  # ar1h() ASReml fixes col:row!R at 1, a scale flexyBayes does not have.
+  d <- sp_data()
+  per_level <- paste0("col:row!col_", levels(d$col))
+  bank <- list(
+    plain = list(
+      residual = ~ ar1(col):ar1(row),
+      term = c("rep", "col:row!R", "col:row!col!cor", "col:row!row!cor")
+    ),
+    ar1v = list(
+      residual = ~ ar1v(col):ar1(row),
+      term = c(
+        "rep",
+        "col:row!R",
+        "col:row!col!cor",
+        "col:row!col!var",
+        "col:row!row!cor"
+      )
+    ),
+    ar1h = list(
+      residual = ~ ar1h(col):ar1(row),
+      term = c(
+        "rep",
+        "col:row!R",
+        "col:row!col!cor",
+        per_level,
+        "col:row!row!cor"
+      )
+    )
+  )
+  for (nm in names(bank)) {
+    ir <- sp_ir(d, residual = bank[[nm]]$residual)
+    map <- .fb_stan_canonical_map(ir, c("(Intercept)", "x"))
+    asreml <- .ap_component_name(bank[[nm]]$term)
+    expect_identical(sum(is.na(asreml)), if (nm == "plain") 0L else 1L)
+    expect_setequal(
+      .fb_stan_component_names(ir, map, NA_integer_),
+      asreml[!is.na(asreml)]
+    )
+  }
+  # The AR1 correlation along the first factor has a cor() correlation's
+  # shape, and is still read as the AR1 correlation.
+  expect_identical(.ap_component_name(bank$plain$term)[[3L]], "rho_col")
+})

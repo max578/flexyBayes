@@ -80,7 +80,16 @@ over a grouping factor \code{g} (\code{diag()}, \code{idh()}, \code{at()}, \code
 \code{corh()}). \code{cor(f):g} has one standard deviation, \verb{sd_<f>:<g>}. An AR1
 term's standard deviation is \code{sd_spatial} and its correlations
 \verb{rho_<factor>}. The effects of a term over two factors are
-\verb{r_<f>:<g>[<level of f>:<level of g>]}. \code{as_draws()} returns a
+\verb{r_<f>:<g>[<level of f>:<level of g>]}.
+
+The residual takes the same names. \code{dsum(~ units | f)} has one standard
+deviation per level, \verb{sigma_<level>}. An AR1 x AR1 residual with no
+nugget is the field alone, \code{sd_spatial} and \verb{rho_<factor>}, with no
+\code{sigma}; inside \code{dsum(ar1(f):ar1(g) | s)} each name carries the
+suffix \verb{__<s><level>}. \code{ar1v()} has the one \code{sd_spatial}, and \code{ar1h(f)}
+beside \code{g} one standard deviation per level of \code{f},
+\verb{sd_<g>__<f><level>}. Missing plots in the field are sampled with the
+other parameters and carry no canonical name. \code{as_draws()} returns a
 \code{draws_array} and keeps the chains, so \code{posterior::as_draws_array()}
 does too.
 }

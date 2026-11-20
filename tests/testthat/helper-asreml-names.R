@@ -15,6 +15,18 @@
 #   <f>_<a>!R                    sigma_<a>         dsum() section
 #   anything else, <t>           sd_<t>            id(), cor()'s one variance
 #
+# A separable residual ar1(f):ar1(g) is a block <f>:<g>!R, and the names in
+# it are read by the block, not by their shape: <f>:<g>!<f>!cor has the
+# shape of a cor() correlation and is the AR1 correlation along f.
+#
+#   <f>:<g>!<x>!cor              rho_<x>           AR1 correlation along x
+#   <f>:<g>!<x>!var              sd_spatial        ar1v() field variance
+#   <f>:<g>!R                    sd_spatial        field variance of ar1()
+#   <f>:<g>!R beside !var or a per-level row   NA  the scale ASReml fixes
+#                                                  at 1; flexyBayes has none
+#
+# ar1h()'s per-level rows <f>:<g>!<f>_<a> take the per-level rule.
+#
 # ASReml lists a us() covariance once, with the later level first
 # (env_E2:E1), so the correlation takes the earlier level first, as the
 # other routes name it. The names are those of the ASReml parity record
@@ -43,6 +55,22 @@
   out[hit] <- sub(equicor, "cor_\\2__\\1", term[hit])
   section <- grepl("^[^:!]+_.+!R$", term)
   out[section] <- sub("^[^:!]+_(.+)!R$", "sigma_\\1", term[section])
+  # The separable residual's blocks.
+  block_r <- "^([^:!]+:[^:!]+)!R$"
+  for (block in sub(block_r, "\\1", term[grepl(block_r, term)])) {
+    inside <- startsWith(term, paste0(block, "!"))
+    rest <- substring(term, nchar(block) + 2L)
+    is_cor <- inside & grepl("^[^:!]+!cor$", rest)
+    out[is_cor] <- paste0("rho_", sub("!cor$", "", rest[is_cor]))
+    is_var <- inside & grepl("^[^:!]+!var$", rest)
+    out[is_var] <- "sd_spatial"
+    scaled <- any(is_var) || any(inside & grepl("^[^:!]+_", rest))
+    out[term == paste0(block, "!R")] <- if (scaled) {
+      NA_character_
+    } else {
+      "sd_spatial"
+    }
+  }
   out
 }
 
@@ -53,9 +81,10 @@
 .ap_component_value <- function(term, component) {
   name <- .ap_component_name(term)
   out <- sqrt(component)
-  is_cor <- startsWith(name, "cor_")
+  is_cor <- startsWith(name, "cor_") | startsWith(name, "rho_")
   out[is_cor] <- component[is_cor]
   pair <- "^([^:!]+):([^:!]+)!\\1_([^:!]+):([^:!]+)$"
+  is_cor[is.na(is_cor)] <- FALSE
   cov <- is_cor & grepl(pair, term)
   for (k in which(cov)) {
     head <- sub(pair, "\\1:\\2!\\1_", term[[k]])

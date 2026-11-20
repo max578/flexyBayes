@@ -28,7 +28,16 @@
 #' `corh()`). `cor(f):g` has one standard deviation, `sd_<f>:<g>`. An AR1
 #' term's standard deviation is `sd_spatial` and its correlations
 #' `rho_<factor>`. The effects of a term over two factors are
-#' `r_<f>:<g>[<level of f>:<level of g>]`. `as_draws()` returns a
+#' `r_<f>:<g>[<level of f>:<level of g>]`.
+#'
+#' The residual takes the same names. `dsum(~ units | f)` has one standard
+#' deviation per level, `sigma_<level>`. An AR1 x AR1 residual with no
+#' nugget is the field alone, `sd_spatial` and `rho_<factor>`, with no
+#' `sigma`; inside `dsum(ar1(f):ar1(g) | s)` each name carries the
+#' suffix `__<s><level>`. `ar1v()` has the one `sd_spatial`, and `ar1h(f)`
+#' beside `g` one standard deviation per level of `f`,
+#' `sd_<g>__<f><level>`. Missing plots in the field are sampled with the
+#' other parameters and carry no canonical name. `as_draws()` returns a
 #' `draws_array` and keeps the chains, so `posterior::as_draws_array()`
 #' does too.
 #'
