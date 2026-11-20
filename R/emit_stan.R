@@ -164,6 +164,7 @@
       kinds = c("cor", "corh")
     ),
     ar1 = .fb_stan_cc_module("ar1", "cov_ar1.stan", c("ar1", "ar1_spatial")),
+    ar1_separable = .fb_stan_sep_module(),
     half_normal = list(
       id = "half_normal",
       kind = "prior",
@@ -183,7 +184,7 @@
     uniform = list(
       id = "uniform",
       kind = "prior",
-      version = "1",
+      version = "2",
       stan_floor = "2.40.0",
       file = "prior_uniform.stan",
       distribution = "fb_uniform"
@@ -434,6 +435,21 @@
       "the residual ",
       paste(residual_types, collapse = " + ")
     ))
+  }
+  # Each marginal module's likelihood replaces the family's, so a model
+  # carries one.
+  if (sum(marginal) > 1L) {
+    .fb_stan_not_lowered(
+      "two terms whose effects are integrated out of the likelihood"
+    )
+  }
+  # A residual field is the whole residual: the model's residual is the
+  # nugget-free units term R/fb.R leaves beside it.
+  field <- vapply(ir$random_terms, function(t) isTRUE(t$residual), logical(1))
+  if (any(field) && !.fb_stan_nugget_free(ir)) {
+    .fb_stan_not_lowered(
+      "a residual field beside a residual with its own variance"
+    )
   }
   # A marginal module reads one residual SD for every row.
   if (!is.null(by) && any(marginal)) {

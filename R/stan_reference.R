@@ -132,12 +132,16 @@
       }
       # A marginal term's density of the response replaces the family's;
       # the family keeps its prior on sigma (gaussian is the only family a
-      # marginal module accepts).
+      # marginal module accepts), and has no sigma under a nugget-free
+      # residual.
       if (any(marginal)) {
         k <- which(marginal)[[1L]]
         sigma <- thetas[[2L]]$sigma
+        if (!is.null(sigma)) {
+          log_density <- log_density +
+            .fb_stan_reference_prior(fb, "sigma", sigma)
+        }
         log_density <- log_density +
-          .fb_stan_reference_prior(fb, "sigma", sigma) +
           parts[[k]]$module$reference_density(
             fb,
             parts[[k]]$i,

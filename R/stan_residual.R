@@ -5,6 +5,8 @@
 # written at(f):units or idh(f):units), one standard deviation per level of
 # f. The sectioned form declares `sigma` as a vector with one element per
 # level and reads each row's element through the level index `sigma_idx`.
+# Under the nugget-free separable residual (R/stan_separable.R) the field is
+# the whole residual, and the family declares no `sigma`.
 
 #' The sectioned residual of a model, or NULL
 #'
@@ -31,7 +33,7 @@
 #'
 #' `sigma` for the units residual, and `sigma_<level>` for each section of
 #' dsum(~ units | f), as the INLA route and ASReml's `f_<level>!R` name
-#' them.
+#' them. None under the nugget-free residual.
 #'
 #' @param ir An `fb_terms` object.
 #' @return A named character vector: canonical names keyed by the
@@ -39,6 +41,9 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_residual_names <- function(ir) {
+  if (.fb_stan_nugget_free(ir)) {
+    return(stats::setNames(character(0), character(0)))
+  }
   by <- .fb_stan_residual_by(ir)
   if (is.null(by)) {
     return(c(sigma = "sigma"))
@@ -87,6 +92,9 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_gaussian_lower <- function(ir) {
+  if (.fb_stan_nugget_free(ir)) {
+    return(list(data = "  vector[N] y;"))
+  }
   if (is.null(.fb_stan_residual_by(ir))) {
     return(list(
       data = "  vector[N] y;",
@@ -113,6 +121,9 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_gaussian_reference_layout <- function(ir, i = NULL, data) {
+  if (.fb_stan_nugget_free(ir)) {
+    return(list())
+  }
   by <- .fb_stan_residual_by(ir)
   list(
     sigma = list(

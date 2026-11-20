@@ -210,6 +210,12 @@
     ),
     stringsAsFactors = FALSE
   )
+  # Under the nugget-free residual the field is the whole residual, and
+  # there is no residual SD.
+  if (.fb_stan_nugget_free(ir)) {
+    slots <- slots[slots$parameter != "sigma", , drop = FALSE]
+  }
+  n_sd <- nrow(slots) - 1L
   prior <- ir$priors
 
   # The scalar pair ----------------------------------------------------------
@@ -221,11 +227,11 @@
   ) {
     slots$input_id <- c(
       "scalar:prior_fixed_sd",
-      rep("scalar:prior_vc_sd", n + 1L)
+      rep("scalar:prior_vc_sd", n_sd)
     )
-    slots$distribution <- c("normal", rep("lognormal", n + 1L))
+    slots$distribution <- c("normal", rep("lognormal", n_sd))
     slots$location <- 0
-    slots$scale <- c(prior$fixed_sd, rep(prior$vc_sd, n + 1L))
+    slots$scale <- c(prior$fixed_sd, rep(prior$vc_sd, n_sd))
     own_slots$input_id[fill] <- "scalar:prior_vc_sd"
     own_slots$distribution[fill] <- "lognormal"
     own_slots$location[fill] <- 0
@@ -304,7 +310,7 @@
     NA_character_,
     vapply(spec_of, .fb_manifest_spec_input_id, character(1))
   )
-  slots$distribution <- c("flat", rep("fb_half_normal", n + 1L))
+  slots$distribution <- c("flat", rep("fb_half_normal", n_sd))
   slots$location <- NA_real_
   slots$scale <- c(
     NA_real_,
@@ -1020,12 +1026,17 @@ register_canonical_mapper("stan", .mapper_stan)
   fixed_draws <- dm_plain[, fixed_names, drop = FALSE]
   coefs <- colMeans(fixed_draws)
   vcov_mx <- stats::cov(fixed_draws)
-  # An fa term's effects are integrated out of the likelihood and are not
-  # in the linear predictor.
+  # A marginal term (an fa term, the separable residual) has no effects in
+  # the linear predictor.
   eta <- as.numeric(X %*% coefs)
   fa_at <- .fb_stan_fa_position(fb)
   map <- .fb_stan_canonical_map(fb, fixed_names)
-  for (i in setdiff(seq_along(groups), fa_at)) {
+  marginal <- which(vapply(
+    .fb_stan_modules()[.fb_stan_term_module_ids(fb)],
+    function(m) isTRUE(m$marginal),
+    logical(1)
+  ))
+  for (i in setdiff(seq_along(groups), marginal)) {
     # Term i's effects, u_<i>[1], u_<i>[2], ..., in program order.
     raw <- grep(sprintf("^u_%d\\[", i), names(map), value = TRUE)
     u <- colMeans(dm_plain[, unname(map[raw]), drop = FALSE])
