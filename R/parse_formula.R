@@ -587,9 +587,9 @@
     "us" = list(list(type = "us", var = .dep(expr, 2))),
     # corgh() and chol() are the unstructured covariance under two other
     # parameterisations: correlations with heterogeneous variances, and the
-    # Cholesky factor. chol(f, k) keeps the first k columns of the factor;
-    # without k, or with k equal to the number of levels, it is the full
-    # order. Each reads into the us node with `param` naming the
+    # Cholesky factor. chol(f, k) keeps the first k sub-diagonal bands of
+    # the factor; without k, or with k equal to the number of levels, it is
+    # the full order. Each reads into the us node with `param` naming the
     # parameterisation, so no engine can take it for the plain us().
     "corgh" = list(list(type = "us", var = .dep(expr, 2), param = "corgh")),
     "chol" = list(list(
@@ -1216,8 +1216,8 @@
 
 # The order of a chol() term, checked against the number of levels of its
 # factor. chol(f) is the full order, so `rank` becomes the number of
-# levels; chol(f, k) keeps k columns of the factor, which needs
-# 1 <= k <= levels. Other terms come back unchanged.
+# levels; chol(f, k) keeps k sub-diagonal bands of the factor, which
+# needs 1 <= k <= levels. Other terms come back unchanged.
 .fb_chol_order <- function(term, var, n_levels) {
   if (!identical(term$param, "chol") || is.null(n_levels)) {
     return(term)

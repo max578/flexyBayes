@@ -58,12 +58,14 @@
 }
 
 # The rows a native module lowers and names, so their auto fit and plan
-# go ahead: idv(), corgh(env):gen, the full-order chol(env):gen,
-# corh(env):gen and the ar1v() and ar1h() residual fields.
+# go ahead: idv(), corgh(env):gen, the full-order chol(env):gen, the banded
+# chol(env, 2):gen over four levels, corh(env):gen and the ar1v() and
+# ar1h() residual fields.
 .ar_lowered <- c(
   "idv",
   "corgh",
   "chol_full",
+  "chol_k",
   "corh_gxe",
   "ar1v_residual",
   "ar1h_residual"

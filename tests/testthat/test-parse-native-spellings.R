@@ -326,11 +326,19 @@ test_that("idv() inside an interaction is refused on INLA and brms too", {
 
 test_that("the native Stan route refuses every new spelling as not lowered", {
   # The residual ar1v() and ar1h() fields are lowered by the separable
-  # residual module (test-stan-separable.R), idv() by the id module, and
+  # residual module (test-stan-separable.R), idv() by the id module,
   # corgh() and the full-order chol() by the us module
-  # (test-stan-correlated.R).
+  # (test-stan-correlated.R), and chol(f, k) with k below w - 1 by the
+  # banded module (test-stan-chol-banded.R).
   cases <- .ns_cases()
-  lowered <- c("ar1v_residual", "ar1h_residual", "idv", "corgh", "chol_full")
+  lowered <- c(
+    "ar1v_residual",
+    "ar1h_residual",
+    "idv",
+    "corgh",
+    "chol_full",
+    "chol_k"
+  )
   cases <- cases[setdiff(names(cases), lowered)]
   for (nm in names(cases)) {
     err <- do.call(.ns_refusal, c(cases[[nm]], list(backend = "stan")))
@@ -350,18 +358,19 @@ test_that("the native Stan route refuses every new spelling as not lowered", {
   }
   err <- .ns_refusal(
     y ~ env,
-    random = ~ chol(env, 2):gen,
+    random = ~ chol(env, 3):gen,
     data = .ns_data(),
     backend = "stan"
   )
-  expect_match(conditionMessage(err), "chol(env, 2):gen", fixed = TRUE)
+  expect_match(conditionMessage(err), "chol(env, 3):gen", fixed = TRUE)
 })
 
 test_that("a us module that does not list corgh never receives a corgh term", {
-  # The package's own us module is set aside, so the stub is the only
-  # module that can take a us_gxe term.
+  # The package's own us and banded chol modules are set aside, so the
+  # stub is the only module that can take a us_gxe term.
   modules <- .fb_stan_modules()
   modules$us <- NULL
+  modules$chol_banded <- NULL
   stub <- modules$id
   stub$id <- "us_stub"
   stub$term_types <- "us_gxe"
