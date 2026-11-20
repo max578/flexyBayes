@@ -6,7 +6,7 @@
 # table, and fb_plan() reports the same route. A missing cmdstanr or CmdStan
 # is refused by name, and a row whose module has not landed is refused as
 # not lowered: neither falls back to an engine that fits another model. A
-# row whose module has landed, corh(env):gen, is planned to fit.
+# row whose module has landed, such as corh(env):gen, is planned to fit.
 # Models INLA or brms fit keep their auto route.
 
 .ar_data <- function() {
@@ -58,8 +58,16 @@
 }
 
 # The rows a native module lowers and names, so their auto fit and plan
-# go ahead: corh(env):gen and the ar1v() and ar1h() residual fields.
-.ar_lowered <- c("corh_gxe", "ar1v_residual", "ar1h_residual")
+# go ahead: idv(), corgh(env):gen, the full-order chol(env):gen,
+# corh(env):gen and the ar1v() and ar1h() residual fields.
+.ar_lowered <- c(
+  "idv",
+  "corgh",
+  "chol_full",
+  "corh_gxe",
+  "ar1v_residual",
+  "ar1h_residual"
+)
 
 # The condition an auto call raises, or the fit.
 .ar_auto <- function(case, return_code = FALSE) {
@@ -315,14 +323,8 @@ test_that("an INLA row on auto is still fitted on INLA", {
 })
 
 test_that("an auto fit on the native route records the route and its reason", {
-  # idv() has no native module until its wave lands. Lowering it as id(),
-  # which is its covariance (DESIGN 2.3, class A), stands in for that wave so
-  # the whole auto path runs to a fit.
   skip_if_no_native_stan()
   skip_on_cran()
-  testthat::local_mocked_bindings(
-    .fb_stan_term_parameterisation = function(term) ""
-  )
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   d <- .ar_data()
   fit <- suppressMessages(flexybayes(

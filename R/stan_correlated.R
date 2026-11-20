@@ -3,6 +3,14 @@
 # corh) and the first-order autoregressive correlation (ar1), each by the
 # identity on an inner factor's levels.
 #
+# corgh(f):g and chol(f):g are us(f):g under the names ASReml gives them.
+# They are one model with one prior: the us module lowers all three, reads
+# `term$param` to choose what it reports, and reports corgh() as us()
+# (standard deviations and correlations) and the full-order chol() as
+# ASReml's Cholesky parameters, G = U D U' with U unit lower triangular and
+# D diagonal. A reduced-order chol(f, k):g, k below the number of levels,
+# is not taken by any module and is refused by name.
+#
 # Every term here states its outer Cholesky factor and has the composer
 # (R/stan_compose.R) form its effects, vec(U) = (I (x) L_outer) vec(Z), with
 # the outer level fastest. The priors are those of the 2.3 review: a
@@ -24,7 +32,7 @@
 # The kind of correlated term each IR term is, or NA.
 .fb_stan_cc_kind <- function(term) {
   type <- term$type %||% ""
-  if (type %in% c("us_gxe", "us")) {
+  if (identical(type, "us_gxe")) {
     return("us")
   }
   if (
@@ -62,7 +70,6 @@
     term$type,
     us_gxe = ,
     corh_gxe = list(outer = term$outer, inner = term$inner),
-    us = ,
     ar1 = list(outer = term$var, inner = NULL),
     interaction_generic = list(outer = term$left$var, inner = term$right$var),
     ar1_spatial = list(outer = term$row_var, inner = term$col_var)
@@ -77,6 +84,9 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_cc_spelling <- function(term) {
+  if (.fb_term_native_only(term)) {
+    return(.fb_native_only_spelling(term))
+  }
   v <- .fb_stan_cc_vars(term)
   switch(
     .fb_stan_cc_kind(term),
@@ -98,8 +108,9 @@
 #'
 #' Each correlated term gains `stan_outer_levels` and `stan_inner_levels`
 #' (`NULL` for a one-factor term). An outer factor with one level is
-#' refused by name: it has no correlation to estimate. A separable residual
-#' gains its sections and grids ([.fb_stan_sep_fill()]).
+#' refused by name: it has no correlation to estimate. So is a us(),
+#' corgh() or chol() term with no inner factor ([.fb_stan_us_bare_refuse()]).
+#' A separable residual gains its sections and grids ([.fb_stan_sep_fill()]).
 #'
 #' @param ir An `fb_terms` object.
 #' @param data The analysis data.
@@ -109,6 +120,9 @@
 .fb_stan_cov_fill <- function(ir, data) {
   for (i in seq_along(ir$random_terms)) {
     term <- ir$random_terms[[i]]
+    if (identical(term$type, "us")) {
+      .fb_stan_us_bare_refuse(term)
+    }
     if (is.na(.fb_stan_cc_kind(term))) {
       next
     }
@@ -140,6 +154,38 @@
     ir$random_terms[[i]] <- term
   }
   .fb_stan_sep_fill(ir, data)
+}
+
+
+#' Refuse an unstructured covariance with no inner factor
+#'
+#' us(f), corgh(f) or chol(f) written alone gives each level of f one
+#' effect, so the w (w + 1) / 2 variances and covariances among the w
+#' levels rest on one draw of w effects. ASReml writes the structure on an
+#' interaction, us(f):g, and the native route fits that form.
+#'
+#' @param term A random term of type `"us"`.
+#' @return Does not return.
+#' @noRd
+#' @keywords internal
+.fb_stan_us_bare_refuse <- function(term) {
+  written <- .fb_native_only_spelling(term)
+  stop(.fb_refusal_condition(
+    reason_code = "native_stan_us_without_inner_factor",
+    message = paste0(
+      written,
+      " has no inner factor, so each level of ",
+      term$var,
+      " has one effect and the covariance among its levels rests on a ",
+      "single draw of those effects. The native Stan route refuses it ",
+      "instead of fitting it. Write ",
+      written,
+      ":g for the factor g the covariance is repeated over, or idh(",
+      term$var,
+      ") for one variance per level."
+    ),
+    written = written
+  ))
 }
 
 
@@ -200,8 +246,7 @@
 #'
 #' The `sd(group = )` key the default prior walker gives the term
 #' ([.fb_default_prior_targets()]): the inner factor of a two-factor term
-#' with an outer covariance, the factor of a bare us(), and `spatial` for an
-#' AR1 field.
+#' with an outer covariance, and `spatial` for an AR1 field.
 #'
 #' @param term A term [.fb_stan_cc_kind()] accepts.
 #' @return A string.
@@ -213,6 +258,15 @@
   }
   v <- .fb_stan_cc_vars(term)
   v$inner %||% v$outer
+}
+
+
+#' Whether a us term is written chol(f):g, reported by its Cholesky factors
+#'
+#' @noRd
+#' @keywords internal
+.fb_stan_cc_is_chol <- function(term) {
+  identical(term$param, "chol")
 }
 
 
@@ -303,10 +357,16 @@
     parameters = c(sd, correlation, s("  vector[W_%d * J_%d] z_%d;")),
     transformed = c(
       .fb_stan_compose(i, factors$outer, factors$inner),
-      if (identical(kind, "us")) {
+      if (identical(kind, "us") && !.fb_stan_cc_is_chol(term)) {
         s(
           "  matrix[W_%d, W_%d] Omega_%d = multiply_lower_tri_self_transpose(Lcorr_%d);"
         )
+      },
+      if (.fb_stan_cc_is_chol(term)) {
+        s(c(
+          "  matrix[W_%d, W_%d] U_%d = fb_chol_unit_factor(sd_%d, Lcorr_%d);",
+          "  vector[W_%d] D_%d = fb_chol_diagonal(sd_%d, Lcorr_%d);"
+        ))
       }
     ),
     eta = s("  eta += u_%d[idx_%d];"),
@@ -570,7 +630,9 @@
   per_level <- paste0("sd_", key, "__", v$outer, lev)
   parameters <- switch(
     kind,
-    us = {
+    us = if (.fb_stan_cc_is_chol(term)) {
+      .fb_stan_cc_chol_names(term, i)
+    } else {
       pairs <- which(lower.tri(diag(w)), arr.ind = TRUE)
       pairs <- pairs[order(pairs[, 2L], pairs[, 1L]), , drop = FALSE]
       c(
@@ -632,24 +694,98 @@
 }
 
 
+#' The canonical names of a chol(f):g term's Cholesky parameters
+#'
+#' ASReml reports chol(f):g as the entries of G = U D U' under the names it
+#' gives us(f):g, `<f>:<g>!<f>_<a>:<b>` for a >= b, the later level first,
+#' holding `U[a, b]` for a > b and `D[a]` for a = b. Since those names mean a
+#' covariance and a variance under us(), the native route names the two
+#' kinds apart: `U_<g>__<f><a>__<f><b>` for `U[a, b]`, later level first as
+#' ASReml lists it, and `D_<g>__<f><a>` for `D[a]`, in ASReml's order (by
+#' row, then column).
+#'
+#' @param term A filled chol(f):g term.
+#' @param i The term's position among the random terms.
+#' @return Canonical names keyed by the program's names.
+#' @noRd
+#' @keywords internal
+.fb_stan_cc_chol_names <- function(term, i) {
+  v <- .fb_stan_cc_vars(term)
+  lev <- term$stan_outer_levels
+  w <- length(lev)
+  key <- .fb_stan_cc_key(term)
+  pairs <- which(lower.tri(diag(w), diag = TRUE), arr.ind = TRUE)
+  pairs <- pairs[order(pairs[, 1L], pairs[, 2L]), , drop = FALSE]
+  a <- pairs[, 1L]
+  b <- pairs[, 2L]
+  stats::setNames(
+    ifelse(
+      a == b,
+      paste0("D_", key, "__", v$outer, lev[a]),
+      paste0("U_", key, "__", v$outer, lev[a], "__", v$outer, lev[b])
+    ),
+    ifelse(
+      a == b,
+      sprintf("D_%d[%d]", i, a),
+      sprintf("U_%d[%d,%d]", i, a, b)
+    )
+  )
+}
+
+
+#' Whether the us module takes a term
+#'
+#' It takes us(f):g, corgh(f):g and the full-order chol(f):g, whose order
+#' is the number of levels of f. chol(f, k):g with k below that is a
+#' reduced-order factor and is left to the refusal.
+#'
+#' @param term One IR term.
+#' @return `TRUE` or `FALSE`.
+#' @noRd
+#' @keywords internal
+.fb_stan_us_selects <- function(term) {
+  if (!identical(.fb_stan_cc_kind(term), "us")) {
+    return(FALSE)
+  }
+  if (!.fb_stan_cc_is_chol(term)) {
+    return(TRUE)
+  }
+  w <- term$n_outer %||% length(term$outer_levels)
+  isTRUE(as.integer(term$rank) == as.integer(w))
+}
+
+
 #' The manifest entry of a correlated covariance module
 #'
 #' @param id The module id.
 #' @param file The module file under `inst/stan/functions/`.
 #' @param term_types The IR term types it lowers.
 #' @param kinds The kinds of term ([.fb_stan_cc_kind()]) it selects.
+#' @param version The module's version.
+#' @param parameterisations The parameterisation keys it lowers besides the
+#'   plain spelling (R/emit_stan.R).
+#' @param selects The term filter, by default the term's kind.
 #' @return A manifest entry (R/emit_stan.R).
 #' @noRd
 #' @keywords internal
-.fb_stan_cc_module <- function(id, file, term_types, kinds = id) {
+.fb_stan_cc_module <- function(
+  id,
+  file,
+  term_types,
+  kinds = id,
+  version = "1",
+  parameterisations = "",
+  selects = function(term) isTRUE(.fb_stan_cc_kind(term) %in% kinds)
+) {
   list(
     id = id,
     kind = "covariance",
-    version = "1",
+    version = version,
     stan_floor = "2.40.0",
     file = file,
     term_types = term_types,
-    selects = function(term) isTRUE(.fb_stan_cc_kind(term) %in% kinds),
+    parameterisations = parameterisations,
+    selects = selects,
     factors = .fb_stan_cc_factors,
     lower = .fb_stan_cc_lower,
     stan_data = .fb_stan_cc_data,
