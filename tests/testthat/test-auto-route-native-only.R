@@ -252,16 +252,47 @@ test_that("fb_plan() reports the native route the fit takes", {
   }
 })
 
-test_that("a generic Kronecker composition keeps its named refusal on auto", {
-  # The composition goes to native Stan, whose dispatch guard still refuses
-  # it by name until the composer lowers it; a missing toolchain does not
-  # hide that no engine fits it yet.
+test_that("a generic Kronecker composition goes to native Stan on auto", {
+  # us(trait):vm(gen, K), the multi-trait idiom, is composed on the native
+  # route (R/stan_kronecker.R), so a missing toolchain is what refuses it.
   d <- .ar_data()
   k <- diag(6)
   dimnames(k) <- list(as.character(seq_len(6L)), as.character(seq_len(6L)))
   case <- list(
     fixed = y ~ env,
-    random = ~ us(trait):vm(gen),
+    random = ~ us(trait):vm(gen, K),
+    data = d,
+    known_matrices = list(K = k)
+  )
+  testthat::local_mocked_bindings(.fb_stan_cmdstanr_available = function() {
+    FALSE
+  })
+  err <- .ar_auto(case)
+  expect_s3_class(err, "flexybayes_refusal_native_stan_requires_cmdstanr")
+  fb <- fb_from_asreml(y ~ env, random = ~ us(trait):vm(gen, K), data = d)
+  expect_true(.fb_model_native_only(fb))
+  plan <- suppressMessages(fb_plan(
+    y ~ env,
+    random = ~ us(trait):vm(gen, K),
+    data = d,
+    known_matrices = list(K = k)
+  ))
+  expect_identical(plan$backend_chosen, "stan")
+  expect_identical(
+    plan$will_fit_reason,
+    "native Stan refuses: native_stan_requires_cmdstanr"
+  )
+})
+
+test_that("a composition the composer does not read keeps its named refusal on auto", {
+  # The composition goes to native Stan, whose dispatch guard refuses it by
+  # name; a missing toolchain does not hide that no engine fits it.
+  d <- .ar_data()
+  k <- diag(6)
+  dimnames(k) <- list(as.character(seq_len(6L)), as.character(seq_len(6L)))
+  case <- list(
+    fixed = y ~ env,
+    random = ~ vm(gen, K):ar1(rep),
     data = d,
     known_matrices = list(K = k)
   )
@@ -270,11 +301,11 @@ test_that("a generic Kronecker composition keeps its named refusal on auto", {
   })
   err <- .ar_auto(case)
   expect_s3_class(err, "flexybayes_refusal_interaction_not_representable")
-  fb <- fb_from_asreml(y ~ env, random = ~ us(trait):vm(gen), data = d)
+  fb <- fb_from_asreml(y ~ env, random = ~ vm(gen, K):ar1(rep), data = d)
   expect_true(.fb_model_native_only(fb))
   plan <- suppressMessages(fb_plan(
     y ~ env,
-    random = ~ us(trait):vm(gen),
+    random = ~ vm(gen, K):ar1(rep),
     data = d,
     known_matrices = list(K = k)
   ))

@@ -1262,6 +1262,15 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
       next
     }
 
+    # A composition of an outer and an inner structure (R/stan_kronecker.R),
+    # str() among them: its SDs are keyed as the outer structure's module
+    # keys them, and it sets any correlation's prior itself.
+    kron_key <- .fb_stan_kron_key(t)
+    if (!is.null(kron_key)) {
+      shared <- c(shared, kron_key)
+      next
+    }
+
     if (identical(ttype, "us_gxe")) {
       if (!is.null(t$inner) && nzchar(t$inner)) {
         shared <- c(shared, t$inner)
