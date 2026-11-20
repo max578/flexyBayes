@@ -87,29 +87,30 @@ the models neither engine fits, are in
 
 <!-- capability-matrix:begin -->
 <!-- Generated from .fb_capability_matrix() in R/capability_matrix.R by tools/generate_capability_matrix.R. Edit the R table and re-run the generator; tests/testthat/test-capability-matrix.R fails on a hand edit here. -->
-| Model class | Spelling | INLA | brms |
-|---|---|:-:|:-:|
-| Gaussian LMM, simple random intercept | `random = ~ g` / `(1 \| g)` | fits | fits |
-| GLMM (binomial, Poisson, negative binomial, gamma, beta), simple random effect | `(1 \| g)` with `family =` | fits | fits |
-| Hurdle gamma (zero mass plus a positive gamma part) | `family = "hurdle_gamma"` | refuses | fits |
-| Ordinal regression (cumulative, continuation ratio) | `family = "cumulative"` / `family = "cratio"` | fits | fits |
-| Uncorrelated random slope | `(x \|\| g)` | fits | fits |
-| Factor-by-numeric fixed interaction | `y ~ f * x` with numeric `x` | fits | fits |
-| Correlated random slope | `(x \| g)` | refuses | fits |
-| Nested / interaction random effects, multi-stratum | `~ gen:env`, `~ env:rep:block` | fits | fits |
-| Heterogeneous variance by factor level | `~ diag(f):g`, `~ idh(f):g`, `~ at(f):g` | fits | fits |
-| Unstructured genotype-by-environment covariance | `~ us(f):g` | refuses | fits |
-| Heterogeneous residual by factor level | `residual = ~ dsum(~ units \| f)` / `~ at(f):units` | fits | fits |
-| Baseline heteroscedastic MET: iid genotype, iid genotype-by-environment and a sectioned residual | `random = ~ gen + gen:env` with the `dsum` residual | fits | fits |
-| Known-covariance genomic / pedigree random effect | `~ vm(g, K)`, `~ ped(a, A)` | fits | fits |
-| Separable AR1 spatial field | `random = ~ ar1(row):ar1(col)`, `random = ~ ar1(t)` | fits | refuses |
-| Per-trial separable AR1 field | `random = ~ id(trial):ar1(row):ar1(col)` | fits | refuses |
-| Grouped temporal AR1 field | `random = ~ ar1(t):g`, `~ g:ar1(t)`, `~ ar1(t):id(g)` | fits | refuses |
-| Univariate P-spline | `~ spl(x)` | fits | refuses |
-| Observation weights (Gaussian, identity link) | `weights = w` | fits | fits |
-| Exact sufficient-statistic aggregation (binomial, Poisson) | `aggregate = TRUE`, `flexybayes_stream()` | fits | n/a |
+| Model class | Spelling | INLA | brms | Native Stan |
+|---|---|:-:|:-:|:-:|
+| Gaussian LMM, simple random intercept | `random = ~ g` / `(1 \| g)` | fits | fits | `random = ~ g` fits. `(1 \| g)` refuses. |
+| GLMM (binomial, Poisson, negative binomial, gamma, beta), simple random effect | `(1 \| g)` with `family =` | fits | fits | refuses |
+| Hurdle gamma (zero mass plus a positive gamma part) | `family = "hurdle_gamma"` | refuses | fits | refuses |
+| Ordinal regression (cumulative, continuation ratio) | `family = "cumulative"` / `family = "cratio"` | fits | fits | refuses |
+| Uncorrelated random slope | `(x \|\| g)` | fits | fits | refuses |
+| Factor-by-numeric fixed interaction | `y ~ f * x` with numeric `x` | fits | fits | fits |
+| Correlated random slope | `(x \| g)` | refuses | fits | refuses |
+| Nested / interaction random effects, multi-stratum | `~ gen:env`, `~ env:rep:block` | fits | fits | refuses |
+| Heterogeneous variance by factor level | `~ diag(f):g`, `~ idh(f):g`, `~ at(f):g` | fits | fits | fits |
+| Unstructured genotype-by-environment covariance | `~ us(f):g` | refuses | fits | fits |
+| Heterogeneous variances with one shared correlation | `~ corh(f):g` | refuses | refuses | fits |
+| Heterogeneous residual by factor level | `residual = ~ dsum(~ units \| f)` / `~ at(f):units` | fits | fits | fits |
+| Baseline heteroscedastic MET: iid genotype, iid genotype-by-environment and a sectioned residual | `random = ~ gen + gen:env` with the `dsum` residual | fits | fits | refuses |
+| Known-covariance genomic / pedigree random effect | `~ vm(g, K)`, `~ ped(a, A)` | fits | fits | `~ vm(g, K)` fits. `~ ped(a, A)` refuses. |
+| Separable AR1 spatial field | `random = ~ ar1(row):ar1(col)`, `random = ~ ar1(t)` | fits | refuses | fits |
+| Per-trial separable AR1 field | `random = ~ id(trial):ar1(row):ar1(col)` | fits | refuses | refuses |
+| Grouped temporal AR1 field | `random = ~ ar1(t):g`, `~ g:ar1(t)`, `~ ar1(t):id(g)` | fits | refuses | fits |
+| Univariate P-spline | `~ spl(x)` | fits | refuses | refuses |
+| Observation weights (Gaussian, identity link) | `weights = w` | fits | fits | refuses |
+| Exact sufficient-statistic aggregation (binomial, Poisson) | `aggregate = TRUE`, `flexybayes_stream()` | fits | n/a | refuses |
 
-`fits`: the engine fits it, and a test checks the fit. `refuses`: flexyBayes stops with a message saying why and what to use instead. `n/a`: the request does not apply to that engine.
+`fits`: the engine fits it, and a test checks the fit. `refuses`: flexyBayes stops with a message saying why and what to use instead. `n/a`: the request does not apply to that engine. The Native Stan column, `backend = "stan"`, is read from the code by tools/generate_capability_matrix.R: `fits` where the native route takes the spelling through to compiling its program, `refuses` where it stops with a reason code. TRANSLATION.md gives each spelling's reason code and the priors its program states.
 <!-- capability-matrix:end -->
 
 ## Documentation
