@@ -98,7 +98,8 @@
 #'
 #' Each correlated term gains `stan_outer_levels` and `stan_inner_levels`
 #' (`NULL` for a one-factor term). An outer factor with one level is
-#' refused by name: it has no correlation to estimate.
+#' refused by name: it has no correlation to estimate. A separable residual
+#' gains its sections and grids ([.fb_stan_sep_fill()]).
 #'
 #' @param ir An `fb_terms` object.
 #' @param data The analysis data.
@@ -138,7 +139,7 @@
     }
     ir$random_terms[[i]] <- term
   }
-  ir
+  .fb_stan_sep_fill(ir, data)
 }
 
 

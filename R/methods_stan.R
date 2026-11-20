@@ -294,7 +294,9 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
 #' An fa term's block is drawn on demand ([.fb_stan_fa_random()]) and named
 #' as the term was written. A term whose module names its own draws
 #' (`draw_names()`) is reported under the group and levels of its effects'
-#' names, `r_<group>[<level>]`.
+#' names, `r_<group>[<level>]`. A native fit's residual field (the
+#' nugget-free separable residual) is the model's residual, not a random
+#' effect, and has no block.
 #'
 #' @param object A `flexybayes_stan` fit, or a fit from a socket engine.
 #' @param draws The fit's canonical draws.
@@ -304,6 +306,9 @@ fb_log_posterior.flexybayes_stan <- function(fit, ...) {
 #' @keywords internal
 .fb_random_stan <- function(object, draws = .fb_stan_canonical_draws(object)) {
   ir <- .fb_fit_ir(object)
+  if (inherits(object, "flexybayes_stan")) {
+    ir$random_terms <- Filter(function(t) !isTRUE(t$residual), ir$random_terms)
+  }
   if (length(ir$random_terms) == 0L) {
     return(list())
   }
