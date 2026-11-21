@@ -408,9 +408,19 @@
   # declaration says, and the cell has to report the fit instead of the
   # intention, see .fb_inla_wishart_sd_not_applied().
   not_applied <- names(ps$not_applied %||% character(0))
+  # A vm(g, K) term's standard deviation, sd_vm_<g>, runs under the prior
+  # keyed by its group, sd_<g>, as every engine applies it.
+  vm_vars <- .fb_vm_vars(.fb_fit_ir(object))
+  vm_key <- stats::setNames(
+    sprintf("sd_%s", vm_vars),
+    sprintf("sd_%s", .fb_vm_group(vm_vars))
+  )
+  keys <- components
+  hit <- keys %in% names(vm_key)
+  keys[hit] <- vm_key[keys[hit]]
 
   cells <- vapply(
-    components,
+    keys,
     function(cmp) {
       if (cmp %in% not_applied) {
         return("engine default")
@@ -1205,7 +1215,8 @@
 # grouping factor, with the statistics named Estimate / Est.Error /
 # Q2.5 / Q97.5 (verified against brms 2.23.0 on a live fit). The array
 # is stacked effect by effect so the result is one data frame per
-# grouping factor whatever the effect count.
+# grouping factor whatever the effect count. A vm(g, K) term's block is
+# reported as `vm_<g>` (.fb_vm_group()), as on every engine.
 #
 # @noRd
 # @keywords internal
@@ -1217,6 +1228,8 @@
   if (!is.list(re) || length(re) == 0L) {
     return(list())
   }
+  vm_vars <- .fb_vm_vars(.fb_fit_ir(object))
+  label <- function(nm) if (nm %in% vm_vars) .fb_vm_group(nm) else nm
 
   out <- lapply(names(re), function(nm) {
     arr <- re[[nm]]
@@ -1235,7 +1248,7 @@
     blocks <- lapply(effects, function(k) {
       lab <- if (length(effects) > 1L) paste0(levs, ":", k) else levs
       .fb_random_rows(
-        group = nm,
+        group = label(nm),
         level = lab,
         estimate = stat("Estimate", k),
         std_error = stat("Est.Error", k),
@@ -1245,7 +1258,7 @@
     })
     do.call(rbind, blocks)
   })
-  names(out) <- names(re)
+  names(out) <- vapply(names(re), label, character(1L), USE.NAMES = FALSE)
   out[!vapply(out, is.null, logical(1L))]
 }
 

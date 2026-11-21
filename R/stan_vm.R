@@ -257,6 +257,32 @@
 }
 
 
+#' The canonical names of vm term i's draws
+#'
+#' The standard deviation is `sd_vm_<g>` and the effects
+#' `r_vm_<g>[<level>]` (.fb_vm_group()), the names every engine gives a
+#' known-matrix term. An `ide(g)` term beside it keeps `sd_<g>`.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The term's position among the random terms.
+#' @return A list of named character vectors, canonical names keyed by the
+#'   program's names: `parameters` and `effects`.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_draw_names <- function(ir, i) {
+  term <- ir$random_terms[[i]]
+  group <- .fb_vm_group(term$var)
+  levels <- term$var_levels
+  list(
+    parameters = stats::setNames(paste0("sd_", group), sprintf("sd_%d", i)),
+    effects = stats::setNames(
+      sprintf("r_%s[%s]", group, levels),
+      sprintf("u_%d[%d]", i, seq_along(levels))
+    )
+  )
+}
+
+
 #' The parameters of vm term i, for the dense reference
 #'
 #' @noRd
@@ -313,6 +339,7 @@
     selects = .fb_stan_vm_selects,
     factors = .fb_stan_vm_factors,
     lower = .fb_stan_vm_lower,
+    draw_names = .fb_stan_vm_draw_names,
     stan_data = .fb_stan_vm_data,
     reference_layout = .fb_stan_vm_reference_layout,
     reference_density = .fb_stan_vm_reference_density

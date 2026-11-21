@@ -21,7 +21,10 @@
 #' fixed-effect columns as [stats::model.matrix()] names them, `sigma` for
 #' the residual standard deviation, `sd_<group>` for each random term's
 #' standard deviation, and `r_<group>[<level>]` for each level's random
-#' effect. A term with one standard deviation per level of a factor `f`
+#' effect. A known relationship matrix `vm(g, K)` takes `sd_vm_<g>` and
+#' `r_vm_<g>[<level>]`, the names every engine gives it, so
+#' `vm(g, K) + ide(g)` reports the two terms apart. A term with one
+#' standard deviation per level of a factor `f`
 #' over a grouping factor `g` (`diag()`, `idh()`, `at()`, `us()`,
 #' `corh()`) names them `sd_<g>__<f><level>`, and its correlations
 #' `cor_<g>__<f><level>__<f><level>` (`us()`) or `cor_<g>__<f>` (`cor()`,

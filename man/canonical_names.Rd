@@ -52,7 +52,9 @@ fit, plus per-parameter value transforms where applicable (e.g.,
 the INLA precision-to-SD \code{sqrt(1/prec)} transform applied to
 hyperparameter draws before they are renamed). The canonical convention
 follows brms (\code{(Intercept)}, \verb{<term>}, \verb{sd_<group>}, \code{sigma},
-\verb{r_<group>[<level>]}).
+\verb{r_<group>[<level>]}). A known relationship matrix \code{vm(g, K)} is named
+apart from any other term on \code{g}, as \verb{sd_vm_<g>} and \verb{r_vm_<g>[<level>]},
+on every engine.
 }
 \details{
 On \code{flexybayes_inla} and \code{flexybayes_brms} fits, the per-backend

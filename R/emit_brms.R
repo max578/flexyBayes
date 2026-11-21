@@ -416,7 +416,7 @@ emit_brms <- function(
   # Variance components: extract sd_<group>__Intercept rows from the
   # brms posterior + the residual sigma. Same shape as the existing
   # variance_comps table that print.flexybayes / summary expect.
-  vc_table <- .brms_variance_comps(brmsfit, draws_mat)
+  vc_table <- .brms_variance_comps(brmsfit, draws_mat, fb)
 
   extras <- structure(
     list(
@@ -1828,7 +1828,13 @@ emit_brms <- function(
 # as well. They used to be dropped here, so a brms fit of either structure
 # reported its standard deviations and not the correlation the structure
 # exists to estimate, on the one engine that fits those structures.
-.brms_variance_comps <- function(brmsfit, draws_mat) {
+#
+# `fb`, the fit's IR, names a vm() term's standard deviation sd_vm_<g>.
+.brms_variance_comps <- function(brmsfit, draws_mat, fb = NULL) {
+  vm_sd <- .fb_brms_vm_sd_names(fb)
+  canonical <- function(nm) {
+    if (nm %in% names(vm_sd)) vm_sd[[nm]] else .brms_vc_canonical_name(nm)
+  }
   cn <- colnames(draws_mat)
   vc_cols <- cn[grepl("^sd_", cn) | grepl("^cor_", cn) | cn == "sigma"]
   if (length(vc_cols) == 0L) {
@@ -1846,7 +1852,7 @@ emit_brms <- function(
     x <- draws_mat[, nm]
     qs <- stats::quantile(x, c(0.025, 0.975), names = FALSE, na.rm = TRUE)
     list(
-      component = .brms_vc_canonical_name(nm),
+      component = canonical(nm),
       estimate = mean(x, na.rm = TRUE),
       sd = stats::sd(x, na.rm = TRUE),
       q2.5 = qs[1L],
@@ -1865,7 +1871,7 @@ emit_brms <- function(
       function(nm) stats::median(draws_mat[, nm], na.rm = TRUE),
       numeric(1L)
     ),
-    vapply(vc_cols, .brms_vc_canonical_name, character(1L))
+    vapply(vc_cols, canonical, character(1L))
   )
   out
 }

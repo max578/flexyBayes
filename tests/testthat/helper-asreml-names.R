@@ -14,6 +14,8 @@
 #   <f>:<g>!<f>!cor              cor_<g>__<f>      cor(), corh()
 #   <f>:<g>!<f>!<a>:!<f>!<b>.cor cor_<g>__<f><b>__<f><a>    corgh() correlation
 #   <f>_<a>!R                    sigma_<a>         dsum() section
+#   vm(<g>, <K>)                 sd_vm_<g>         vm() known matrix
+#   ide(<g>)                     sd_<g>            ide()
 #   anything else, <t>           sd_<t>            id(), A:B, cor()'s one variance
 #
 # A separable residual ar1(f):ar1(g) is a block <f>:<g>!R, and the names in
@@ -38,6 +40,12 @@
 .ap_component_name <- function(term) {
   out <- paste0("sd_", term)
   out[term == "units!R"] <- "sigma"
+  vm_term <- "^vm\\( *([^,() ]+) *,[^()]+\\)$"
+  hit <- grepl(vm_term, term)
+  out[hit] <- sub(vm_term, "sd_vm_\\1", term[hit])
+  ide_term <- "^ide\\( *([^,() ]+) *\\)$"
+  hit <- grepl(ide_term, term)
+  out[hit] <- sub(ide_term, "sd_\\1", term[hit])
   per_level <- "^([^:!]+):([^:!]+)!\\1_([^:!]+)$"
   hit <- grepl(per_level, term)
   out[hit] <- sub(per_level, "sd_\\2__\\1\\3", term[hit])

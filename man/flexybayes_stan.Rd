@@ -73,7 +73,10 @@ The draws carry canonical names: \code{(Intercept)} and the other
 fixed-effect columns as \code{\link[stats:model.matrix]{stats::model.matrix()}} names them, \code{sigma} for
 the residual standard deviation, \verb{sd_<group>} for each random term's
 standard deviation, and \verb{r_<group>[<level>]} for each level's random
-effect. A term with one standard deviation per level of a factor \code{f}
+effect. A known relationship matrix \code{vm(g, K)} takes \verb{sd_vm_<g>} and
+\verb{r_vm_<g>[<level>]}, the names every engine gives it, so
+\code{vm(g, K) + ide(g)} reports the two terms apart. A term with one
+standard deviation per level of a factor \code{f}
 over a grouping factor \code{g} (\code{diag()}, \code{idh()}, \code{at()}, \code{us()},
 \code{corh()}) names them \verb{sd_<g>__<f><level>}, and its correlations
 \verb{cor_<g>__<f><level>__<f><level>} (\code{us()}) or \verb{cor_<g>__<f>} (\code{cor()},
