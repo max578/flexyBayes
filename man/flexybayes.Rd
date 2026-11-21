@@ -380,11 +380,13 @@ threads}). The thread setting an INLA fit ran with is recorded beside
 the engine versions, in the same record.}
 
 \item{control}{A named list of sampler control settings or \code{NULL},
-forwarded to \code{brms::brm(control = )}. This is the route to
-\code{adapt_delta} and \code{max_treedepth}: \code{control = list(adapt_delta = 0.95)}
-is the standard first response to divergent transitions. \code{NULL} (the
-default) uses brms's own settings. A no-op on the INLA path, as
-\code{seed} is.}
+forwarded to \code{brms::brm(control = )} on brms and to CmdStan's sampler on
+\code{backend = "stan"}, where it takes \code{adapt_delta} and \code{max_treedepth}
+only. This is the route to \code{adapt_delta} and \code{max_treedepth}:
+\code{control = list(adapt_delta = 0.95)} is the standard first response to
+divergent transitions. \code{NULL} (the default) uses brms's own settings on
+brms and CmdStan's (\code{adapt_delta} 0.8) on the native route. A no-op on
+the INLA path, as \code{seed} is.}
 
 \item{prior}{An optional \code{fb_prior()} object specifying priors via the
 PC-canonical hybrid DSL (preferred). When supplied it overrides

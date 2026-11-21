@@ -311,11 +311,13 @@
 #'   threads*). The thread setting an INLA fit ran with is recorded beside
 #'   the engine versions, in the same record.
 #' @param control A named list of sampler control settings or `NULL`,
-#'   forwarded to `brms::brm(control = )`. This is the route to
-#'   `adapt_delta` and `max_treedepth`: `control = list(adapt_delta = 0.95)`
-#'   is the standard first response to divergent transitions. `NULL` (the
-#'   default) uses brms's own settings. A no-op on the INLA path, as
-#'   `seed` is.
+#'   forwarded to `brms::brm(control = )` on brms and to CmdStan's sampler on
+#'   `backend = "stan"`, where it takes `adapt_delta` and `max_treedepth`
+#'   only. This is the route to `adapt_delta` and `max_treedepth`:
+#'   `control = list(adapt_delta = 0.95)` is the standard first response to
+#'   divergent transitions. `NULL` (the default) uses brms's own settings on
+#'   brms and CmdStan's (`adapt_delta` 0.8) on the native route. A no-op on
+#'   the INLA path, as `seed` is.
 #' @param prior An optional `fb_prior()` object specifying priors via the
 #'   PC-canonical hybrid DSL (preferred). When supplied it overrides
 #'   `prior_vc_sd` for the variance components it covers. See
