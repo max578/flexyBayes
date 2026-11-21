@@ -849,7 +849,7 @@ test_that("a multi-trait covariance refuses on both", {
     .cap_emit(
       "inla",
       y ~ env,
-      random = ~ us(trait):vm(gen),
+      random = ~ us(trait):vm(gen, K),
       data = d,
       known_matrices = list(K = k)
     ),
@@ -861,13 +861,23 @@ test_that("a multi-trait covariance refuses on both", {
     .cap_emit(
       "brms",
       y ~ env,
-      random = ~ us(trait):vm(gen),
+      random = ~ us(trait):vm(gen, K),
       data = d,
       known_matrices = list(K = k)
     ),
     r$brms,
     "brms",
     condition_class = "flexybayes_refusal_interaction_not_representable"
+  )
+})
+
+test_that("the multi-trait row names the matrix and the native route fits that spelling", {
+  r <- .cap_row("Multi-trait covariance")
+  expect_match(r$spelling, "vm(gen, K)", fixed = TRUE)
+  native <- .cap_native()
+  expect_identical(
+    native$verdict[native$key == "Multi-trait covariance"],
+    "fits"
   )
 })
 

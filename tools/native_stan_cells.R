@@ -501,10 +501,10 @@
     ),
     "Multi-trait covariance" = list(
       p(
-        "~ us(trait):vm(gen)",
+        "~ us(trait):vm(gen, K)",
         flexybayes(
           y ~ env,
-          random = ~ us(trait):vm(gen),
+          random = ~ us(trait):vm(gen, K),
           data = met,
           known_matrices = list(K = K)
         )

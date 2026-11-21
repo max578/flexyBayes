@@ -256,7 +256,7 @@
     ),
     list(
       model_class = "Multi-trait covariance",
-      spelling = "`~ us(trait):vm(gen)`",
+      spelling = "`~ us(trait):vm(gen, K)`",
       inla = "refuses",
       brms = "refuses",
       note = "flexyBayes has no lowering for this structure on INLA or
