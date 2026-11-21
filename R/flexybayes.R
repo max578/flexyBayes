@@ -470,7 +470,7 @@
 #'   effective sample size). Treat such a posterior with caution:
 #'   increase `warmup` / `n_samples`, simplify the model, or supply a more
 #'   informative prior, and inspect the full diagnostics with
-#'   [summary()]. Silence the warning (for intentionally short fits) via
+#'   [summary.flexybayes()]. Silence the warning (for intentionally short fits) via
 #'   `options(flexyBayes.silence_convergence_warning = TRUE)`. An INLA fit
 #'   does not sample and carries no such warning.
 #'

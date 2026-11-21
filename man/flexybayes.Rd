@@ -536,7 +536,7 @@ not have converged (a parameter with Rhat at or above 1.1, or a low
 effective sample size). Treat such a posterior with caution:
 increase \code{warmup} / \code{n_samples}, simplify the model, or supply a more
 informative prior, and inspect the full diagnostics with
-\code{\link[=summary]{summary()}}. Silence the warning (for intentionally short fits) via
+\code{\link[=summary.flexybayes]{summary.flexybayes()}}. Silence the warning (for intentionally short fits) via
 \code{options(flexyBayes.silence_convergence_warning = TRUE)}. An INLA fit
 does not sample and carries no such warning.
 
