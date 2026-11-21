@@ -1169,14 +1169,17 @@
     reason_code = "stan_cannot_represent_ar1_residual",
     description = paste0(
       "flexyBayes has no brms lowering for an AR1 or separable AR1xAR1 ",
-      "residual covariance."
+      "residual covariance. The native Stan route fits the separable ",
+      "residual exactly for a Gaussian response, and INLA approximates it."
     ),
     message_template = paste0(
       "flexyBayes cannot fit this model on brms: it has no brms lowering ",
       "for an AR1 or separable AR1xAR1 residual, and fitting without it ",
       "would return an independent-residual model. Fit it with ",
-      "backend = \"inla\", on a complete grid with one observation per ",
-      "node."
+      "backend = \"stan\" for a Gaussian response, which fits the ",
+      "separable residual exactly, or with backend = \"inla\", which ",
+      "approximates it with a very small fixed nugget, on a complete grid ",
+      "with one observation per node."
     ),
     registered_in_adr = "ADR 0031",
     plan_field = "rejected_routes",
@@ -1627,16 +1630,19 @@
     reason_code = "stan_cannot_represent_ar1_field",
     description = paste0(
       "A random-side AR1 or separable AR1xAR1 latent field on brms. ",
-      "flexyBayes builds the field on INLA only and has no brms lowering ",
-      "for it."
+      "flexyBayes builds the field on INLA, and on the native Stan route ",
+      "for a Gaussian response, and has no brms lowering for it."
     ),
     message_template = paste0(
       "flexyBayes fits a random-side AR1 field (ar1(t), or the separable ",
-      "ar1(row):ar1(col)) on INLA only, as a latent autoregressive field ",
-      "plus the Gaussian observation nugget. It has no brms lowering for ",
-      "the field, and fitting without it would return an ",
-      "independent-effect model under the same name. Fit it with ",
-      "backend = \"inla\" on a complete grid with one observation per node."
+      "ar1(row):ar1(col)) on INLA, as a latent autoregressive field plus ",
+      "the Gaussian observation nugget. The native Stan route fits ar1(t), ",
+      "ar1(row):ar1(col) and ar1(t):g for a Gaussian response. flexyBayes ",
+      "has no brms lowering for the field, and fitting without it would ",
+      "return an independent-effect model under the same name. Fit it with ",
+      "backend = \"inla\" on a complete grid with one observation per node, ",
+      "or with backend = \"stan\" for one of those three fields and a ",
+      "Gaussian response."
     ),
     registered_in_adr = "Design specification",
     plan_field = "rejected_routes",

@@ -338,8 +338,29 @@ test_that("an AR1 field on brms is flexyBayes's gap", {
   )
   expect_s3_class(err, "flexybayes_refusal_stan_cannot_represent_ar1_field")
   msg <- conditionMessage(err)
-  expect_match(msg, "It has no brms lowering for the field", fixed = TRUE)
+  expect_match(
+    msg,
+    "flexyBayes has no brms lowering for the field",
+    fixed = TRUE
+  )
   expect_false(grepl("brms has no", msg, fixed = TRUE))
+  # The native route fits this field for a Gaussian response.
+  expect_false(grepl("INLA only", msg, fixed = TRUE))
+  expect_match(msg, "backend = \"stan\"", fixed = TRUE)
+  # It also fits the nugget-free residual exactly, which INLA approximates.
+  err <- .rw_refusal(
+    y ~ 1,
+    residual = ~ ar1(row):ar1(col),
+    data = g,
+    backend = "brms"
+  )
+  expect_s3_class(
+    err,
+    "flexybayes_refusal_stan_cannot_represent_ar1_residual"
+  )
+  msg <- conditionMessage(err)
+  expect_match(msg, "backend = \"stan\" for a Gaussian response", fixed = TRUE)
+  expect_match(msg, "approximates", fixed = TRUE)
 })
 
 test_that("a blocks carrier is refused on each route in flexyBayes's words", {
