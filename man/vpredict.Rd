@@ -32,7 +32,7 @@ The exact posterior of any function of the fitted variance components:
 a heritability, a genetic correlation, a variance ratio, a repeatability.
 Each functional is written as a two-sided formula whose left side names
 the result and whose right side is an expression over the component
-names that \code{\link[=summary]{summary()}} reports.
+names that \code{\link[=summary.flexybayes]{summary.flexybayes()}} reports.
 }
 \details{
 Components are on the \strong{standard-deviation} scale, as everywhere else
