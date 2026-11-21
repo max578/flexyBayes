@@ -203,6 +203,129 @@ test_that("a program whose prior differs from the IR fails the readback", {
 })
 
 
+# A small program whose model block is `model`; the parameters are `b` and
+# `sigma`, so a prior on either one is read back and the likelihood is not.
+rb_program <- function(model) {
+  c(
+    "data {",
+    "  int<lower=1> N;",
+    "  vector[N] y;",
+    "}",
+    "parameters {",
+    "  real b;",
+    "  real<lower=0> sigma;",
+    "}",
+    "model {",
+    model,
+    "}"
+  )
+}
+
+rb_priors <- c(
+  "  target += normal_lpdf(b | 0, 10);",
+  "  target += lognormal_lpdf(sigma | 0, 1);",
+  "  target += normal_lpdf(y | eta, sigma);"
+)
+
+test_that("a braced loop before the priors does not cut the model block short", {
+  program <- rb_program(c(
+    "  vector[N] eta = rep_vector(b, N);",
+    "  for (i in 1:N) {",
+    "    eta[i] += 0;",
+    "  }",
+    rb_priors
+  ))
+  rb <- .fb_stan_prior_readback(program)
+  expect_identical(rb$parameter, c("b", "sigma"))
+  expect_identical(rb$distribution, c("normal", "lognormal"))
+  expect_identical(rb$arguments, c("0, 10", "0, 1"))
+  # The block holds every line between its braces, the loop's included.
+  expect_identical(
+    .fb_stan_block(trimws(program), "model"),
+    trimws(c(
+      "  vector[N] eta = rep_vector(b, N);",
+      "  for (i in 1:N) {",
+      "    eta[i] += 0;",
+      "  }",
+      rb_priors
+    ))
+  )
+})
+
+test_that("nested blocks, if and else are matched brace for brace", {
+  program <- rb_program(c(
+    "  vector[N] eta = rep_vector(b, N);",
+    "  target += normal_lpdf(b | 0, 10);",
+    "  for (i in 1:N) {",
+    "    if (i > 1) {",
+    "      eta[i] += 0;",
+    "    } else {",
+    "      {",
+    "        eta[i] += 1;",
+    "      }",
+    "    }",
+    "  }",
+    "  target += lognormal_lpdf(sigma | 0, 1);",
+    "  target += normal_lpdf(y | eta, sigma);"
+  ))
+  expect_identical(
+    .fb_stan_prior_readback(program)$parameter,
+    c("b", "sigma")
+  )
+})
+
+test_that("a brace in a comment or a string does not move the block's end", {
+  program <- rb_program(c(
+    "  vector[N] eta = rep_vector(b, N);",
+    "  for (i in 1:N) { // opens {",
+    "    eta[i] += 0;",
+    "    print(\"a closing brace }\");",
+    "  } /* closes */",
+    "  /* a block comment",
+    "  }",
+    "  with a closing brace on a line of its own",
+    "  */",
+    rb_priors
+  ))
+  expect_identical(
+    .fb_stan_prior_readback(program)$parameter,
+    c("b", "sigma")
+  )
+  # An opening brace in a comment or a string does not hide the block's end,
+  # and a comment marker inside a string does not start a comment.
+  program <- rb_program(c(
+    "  // a comment with an opening brace {",
+    "  print(\"an opening brace {\");",
+    "  print(\"/* not a comment, and a lone brace }\");",
+    "  print(\"// not a comment either {\");",
+    rb_priors
+  ))
+  expect_identical(
+    .fb_stan_prior_readback(program)$parameter,
+    c("b", "sigma")
+  )
+  expect_identical(
+    .fb_stan_block(trimws(program), "model"),
+    c(
+      "// a comment with an opening brace {",
+      "print(\"an opening brace {\");",
+      "print(\"/* not a comment, and a lone brace }\");",
+      "print(\"// not a comment either {\");",
+      trimws(rb_priors)
+    )
+  )
+})
+
+test_that("a missing block is empty and an unclosed one is an error", {
+  lines <- c("parameters {", "real b;", "}")
+  expect_identical(.fb_stan_block(lines, "model"), character(0))
+  expect_error(
+    .fb_stan_block(c("model {", "for (i in 1:N) {", "}"), "model"),
+    "no closing brace"
+  )
+})
+
+
 # Registry, vocabulary and refusals -----------------------------------------
 
 test_that("the native Stan engine is registered with its hooks", {

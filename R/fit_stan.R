@@ -96,19 +96,72 @@
 
 # --- prior readback ---------------------------------------------------- #
 
+#' Stan program lines with comments and string literals taken out
+#'
+#' A `//` comment runs to the end of its line, a `/* */` comment may span
+#' lines, and a string literal stays on one line. Each is replaced by a
+#' space, so what is left is the code Stan reads, one entry per input line.
+#'
+#' @param lines The program lines.
+#' @return A character vector the length of `lines`, trimmed.
+#' @noRd
+#' @keywords internal
+.fb_stan_code_only <- function(lines) {
+  token <- "\"(?:[^\"\\\\]|\\\\.)*\"|//.*$|/\\*.*?\\*/"
+  out <- character(length(lines))
+  in_comment <- FALSE
+  for (i in seq_along(lines)) {
+    line <- lines[[i]]
+    if (in_comment) {
+      if (!grepl("*/", line, fixed = TRUE)) {
+        next
+      }
+      line <- sub("^.*?\\*/", "", line, perl = TRUE)
+    }
+    line <- gsub(token, " ", line, perl = TRUE)
+    # What is left of a `/*` after the whole comments are gone opens a
+    # comment that carries on to a later line.
+    in_comment <- grepl("/*", line, fixed = TRUE)
+    out[[i]] <- trimws(sub("/\\*.*$", "", line))
+  }
+  out
+}
+
+
 #' The lines of one top-level block of a program
+#'
+#' The block ends at the closing brace that matches its opening brace, so a
+#' braced statement inside it (a `for` loop, an `if` and its `else`, a
+#' nested block) does not end it early. Braces in comments and in string
+#' literals are not counted. The closing brace is on a line of its own.
 #'
 #' @param lines The program lines, trimmed.
 #' @param name The block name, `"parameters"` or `"model"`.
-#' @return The lines between the block's opening and closing brace.
+#' @return The lines between the line that opens the block and the line that
+#'   holds its closing brace, empty when the program has no such block.
 #' @noRd
 #' @keywords internal
 .fb_stan_block <- function(lines, name) {
-  start <- match(paste(name, "{"), lines)
+  code <- .fb_stan_code_only(lines)
+  start <- match(paste(name, "{"), code)
   if (is.na(start)) {
     return(character(0))
   }
-  end <- start + match("}", lines[-seq_len(start)])
+  # Every brace from the block's opening one on, with the line it stands
+  # on. Depth is 1 inside the block and falls to 0 at its closing brace.
+  braces <- regmatches(code, gregexpr("[{}]", code))
+  at <- rep(seq_along(braces), lengths(braces))
+  step <- 2L * (unlist(braces) == "{") - 1L
+  depth <- cumsum(step[at >= start])
+  end <- at[at >= start][match(0L, depth)]
+  if (is.na(end)) {
+    stop(
+      "The Stan program's ",
+      name,
+      " block has no closing brace.",
+      call. = FALSE
+    )
+  }
   lines[seq_len(end - start - 1L) + start]
 }
 
