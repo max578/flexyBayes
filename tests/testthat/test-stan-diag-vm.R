@@ -280,7 +280,11 @@ test_that("a known matrix reaches the native fit only through a vm term", {
     verbose = FALSE
   ))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "known relationship matrix", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "which no term of this model reads",
+    fixed = TRUE
+  )
 })
 
 

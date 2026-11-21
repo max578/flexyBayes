@@ -385,6 +385,60 @@ test_that("flexybayes() takes backend = \"stan\" and names it on refusal", {
   expect_match(conditionMessage(err), "\"inla\", \"brms\" and \"stan\"")
 })
 
+test_that("a refusal names the bar term and the addition term it refuses", {
+  d <- stan_fit_data()
+  d$w <- seq(0.5, 1.5, length.out = nrow(d))
+  refusal <- function(...) {
+    tryCatch(
+      suppressMessages(flexybayes(
+        ...,
+        data = d,
+        backend = "stan",
+        return_code = TRUE,
+        verbose = FALSE
+      )),
+      error = function(e) e
+    )
+  }
+  bar <- refusal(y ~ x + (1 | g))
+  weights <- refusal(y ~ x, random = ~g, weights = d$w)
+  for (err in list(bar, weights)) {
+    expect_identical(err$reason_code, "native_stan_not_lowered")
+    expect_false(grepl(" , ", conditionMessage(err), fixed = TRUE))
+  }
+  expect_match(conditionMessage(bar), "brms grammar", fixed = TRUE)
+  expect_match(conditionMessage(bar), "random = ~ g", fixed = TRUE)
+  expect_match(
+    conditionMessage(weights),
+    "the response addition term weights",
+    fixed = TRUE
+  )
+})
+
+test_that("a known matrix no term reads is refused for that reason", {
+  d <- stan_fit_data()
+  K <- diag(nlevels(d$g))
+  dimnames(K) <- list(levels(d$g), levels(d$g))
+  err <- tryCatch(
+    suppressMessages(flexybayes(
+      y ~ x,
+      random = ~g,
+      data = d,
+      known_matrices = list(K = K),
+      backend = "stan",
+      return_code = TRUE,
+      verbose = FALSE
+    )),
+    error = function(e) e
+  )
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  msg <- conditionMessage(err)
+  expect_match(msg, "`known_matrices` names K", fixed = TRUE)
+  expect_match(msg, "vm(g, K)", fixed = TRUE)
+  expect_false(grepl("has no module", msg, fixed = TRUE))
+  expect_false(grepl("backend = \"inla\"", msg, fixed = TRUE))
+})
+
 test_that("a method the native route lacks is refused by name", {
   fit <- structure(
     list(extras = list()),
@@ -394,6 +448,13 @@ test_that("a method the native route lacks is refused by name", {
   expect_identical(err$reason_code, "native_stan_method_unavailable")
   err <- tryCatch(fb_log_posterior(fit), error = function(e) e)
   expect_identical(err$reason_code, "log_density_producer_unavailable")
+  # A native fit carries its response, and logLik() is refused for the
+  # route, not for a missing family.
+  fit$glm <- list(y = c(1, 2, 3))
+  err <- tryCatch(stats::logLik(fit), error = function(e) e)
+  expect_identical(err$reason_code, "native_stan_method_unavailable")
+  expect_match(conditionMessage(err), "^logLik\\(\\) is not available")
+  expect_false(grepl("response family", conditionMessage(err), fixed = TRUE))
 })
 
 test_that("the native verdict votes as the brms verdict does", {

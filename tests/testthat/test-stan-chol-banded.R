@@ -170,8 +170,8 @@ test_that("the term has w (k + 1) - k (k + 1) / 2 parameters", {
 
 test_that("the components are ASReml's estimated chol(env, 1) positions, by name", {
   # ASReml's components of chol(env, 1):gen + env:rep on the das4 data
-  # (rownames(summary(fit)$varcomp) of chol1_dasilva4, retry run
-  # 20261119_142658). Its start-values table lists every position of the
+  # (rownames(summary(fit)$varcomp) of chol1_dasilva4, from the bank's
+  # second retry run). Its start-values table lists every position of the
   # lower triangle and marks E3:E1, E4:E1 and E4:E2 <NotEstimated>: the
   # estimated off-diagonal positions are the first sub-diagonal.
   asreml_terms <- c(

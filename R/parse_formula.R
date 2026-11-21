@@ -748,12 +748,12 @@
           written = written
         ))
       } else {
-        # Fidelity guard: dsum() is represented ONLY as a per-region
-        # heteroscedastic variance (the inner term is `units`). A
-        # structured inner (ar1(), ar1():ar1(), us(), ...) would otherwise
-        # be silently reduced to at_units, fitting a heteroscedastic
-        # model where a per-region spatial one was requested. Refuse loudly
-        # instead of silently reducing the model.
+        # Fidelity guard: dsum() fits `units`, a per-region heteroscedastic
+        # variance, or the separable ar1(r):ar1(c) field, one per region.
+        # Any other inner term (ar1(), us(), ar1v(), ...) would otherwise be
+        # silently reduced to at_units, fitting a heteroscedastic model
+        # where a per-region structured one was requested, so it is refused
+        # instead.
         if (.dsum_inner_is_separable_ar1(parsed$inner)) {
           inner <- parsed$inner
           return(list(list(
@@ -773,13 +773,14 @@
             message = sprintf(
               paste0(
                 "dsum(~ %1$s | %2$s) requests a per-region structured ",
-                "residual, but flexyBayes represents dsum() only as a ",
-                "per-region heteroscedastic variance (inner = units). The ",
-                "structure `%1$s` would be silently dropped. Use ",
-                "dsum(~ units | %2$s) for per-region variances, or fit the ",
-                "structured residual on a single region with ~ %1$s (no ",
-                "dsum). Per-region structured residuals are planned for a ",
-                "future release."
+                "residual flexyBayes does not fit. Inside dsum() it fits ",
+                "`units`, one residual variance per level of %2$s, or the ",
+                "separable field ar1(r):ar1(c), one field per level, and ",
+                "`%1$s` is neither. Fitting it as a per-region variance would ",
+                "drop the structure written, so it is refused. Use ",
+                "dsum(~ units | %2$s) for ",
+                "per-region variances, or fit the structured residual on a ",
+                "single region with ~ %1$s (no dsum)."
               ),
               inner_txt,
               parsed$grp
@@ -931,11 +932,11 @@
     is_ar1(expr[[3L]])
 }
 
-# A dsum() inner term is "plain units", the only residual structure
-# flexyBayes represents through dsum() (a per-region heteroscedastic
-# variance). Anything else (ar1(), ar1():ar1(), us(), ...) is structured.
-# Instead of being silently reduced to at_units it is refused with
-# dsum_structured_inner_unsupported.
+# A dsum() inner term is "plain units", a per-region heteroscedastic
+# variance. The separable ar1(r):ar1(c) field is read before this check.
+# Anything else (ar1(), us(), ar1v(r):ar1(c), ...) is refused with
+# dsum_structured_inner_unsupported instead of being silently reduced to
+# at_units.
 .dsum_inner_is_plain_units <- function(expr) {
   if (is.null(expr)) {
     return(FALSE)

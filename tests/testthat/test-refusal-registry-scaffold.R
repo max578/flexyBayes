@@ -685,7 +685,7 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # fa_rank_not_validated, a rank no validation has admitted, and
   # fa_kernel_cannot_carry, what the kernel does not carry beside the term
   # (= 203). Their fit surface adds fa_method_not_available, a row-by-row
-  # method on a fit whose fa effects are integrated out (= 204). The P2
+  # method on a fit whose fa effects are integrated out (= 204). The native-only
   # spellings add chol_rank_invalid, an order k of chol(f, k) outside
   # 1 <= k <= levels, and structure_native_stan_only, an idv(), corgh(),
   # chol(), ar1v() or ar1h() term sent to INLA or brms (= 206). The vm

@@ -112,7 +112,9 @@ prior_summary.flexybayes_stan <- function(object, ...) {
   )
   # With the scalar pair the program states normal(0, prior_fixed_sd) on
   # every coefficient whether or not the call wrote the argument; with an
-  # fb_prior() it states no prior on them, so each is flat.
+  # fb_prior() and no `prior_fixed_sd` in the call it states no prior on
+  # them, so each is flat. This text is printed only when the call left
+  # `prior_fixed_sd` unsupplied.
   fixed_sd <- .fb_fit_ir(object)$priors$fixed_sd
   out$fixed_sd_engine_default <- if (is.numeric(fixed_sd)) {
     paste0(
@@ -123,17 +125,11 @@ prior_summary.flexybayes_stan <- function(object, ...) {
   } else {
     "flat on each coefficient, intercept included; the program states no prior on them"
   }
-  # A native module states the prior on each correlation it fits, and the
-  # read-back lists it, so a correlation the shared walker records as the
-  # engine's own default carries this package's prior here.
-  if (length(out$engine_default) > 0L && !is.null(out$slots)) {
-    stated <- out$slots$source == "package" &
-      grepl("lkj|uniform", out$slots$emitted)
-    keys <- paste0("cor_", out$slots$target_key[stated])
-    out$engine_default <- out$engine_default[
-      !names(out$engine_default) %in% keys
-    ]
-  }
+  # The native program states the prior on every parameter it samples, an
+  # LKJ, a uniform or a normal on each correlation or band entry among them,
+  # and the read-back lists each one. No prior comes from another engine, so
+  # nothing the shared walker records as an engine's own default applies.
+  out$engine_default <- out$engine_default[0L]
   out
 }
 

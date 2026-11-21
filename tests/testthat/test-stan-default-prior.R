@@ -111,6 +111,51 @@ test_that("the manifest reads back every slot of an fb_prior() program", {
   expect_false(.fb_manifest_stan(ir, stated_b)$readback_complete)
 })
 
+test_that("a supplied prior_fixed_sd is stated on the fixed effects under the default prior", {
+  d <- dp_data()
+  code_of <- function(...) {
+    strsplit(
+      suppressMessages(flexybayes(
+        y ~ x,
+        random = ~g,
+        data = d,
+        backend = "stan",
+        return_code = TRUE,
+        verbose = FALSE,
+        ...
+      )),
+      "\n",
+      fixed = TRUE
+    )[[1L]]
+  }
+  expect_true(
+    "  target += normal_lpdf(b | 0, 10);" %in% code_of(prior_fixed_sd = 10)
+  )
+  expect_false(any(grepl("_lpdf(b |", code_of(), fixed = TRUE)))
+
+  # The manifest reads the stated prior back and ties it to the argument.
+  ir <- fb_from_asreml(fixed = y ~ x, random = ~g, data = d)
+  ir$priors <- fb_prior(
+    sigma ~ half_normal(2.5),
+    sd(group = "g") ~ half_normal(4)
+  )
+  ir$prior_scalars <- list(
+    fixed_sd = 10,
+    vc_sd = 1,
+    supplied = c(fixed_sd = TRUE, vc_sd = FALSE)
+  )
+  program <- .fb_emit_stan(ir)
+  manifest <- .fb_manifest_stan(ir, program)
+  slots <- manifest$slots
+  expect_true(manifest$readback_complete)
+  expect_identical(slots$emitted[[1L]], "normal(0, 10)")
+  expect_identical(slots$readback[[1L]], "normal(0, 10)")
+  expect_identical(slots$input_id[[1L]], "scalar:prior_fixed_sd")
+  expect_true("scalar:prior_fixed_sd" %in% manifest$inputs$input_id)
+  flat_b <- program[!grepl("_lpdf(b |", program, fixed = TRUE)]
+  expect_false(.fb_manifest_stan(ir, flat_b)$readback_complete)
+})
+
 test_that("flexybayes(backend = \"stan\") fits with no prior argument", {
   skip_on_cran()
   skip_if_no_native_stan()

@@ -745,7 +745,7 @@ test_that("the SBC residual node draws the field and owns the log likelihood", {
 
 test_that("the field's components are ASReml's, by name", {
   # ASReml's terms for the bank's id_serp, ar1v_serp and ar1h_serp fits
-  # (ASReml-R 4.2.0.482, run 20261119_131843), with colf and rowf spelled
+  # (ASReml-R 4.2.0.482), with colf and rowf spelled
   # col and row and ar1h()'s levels those of this grid. Under ar1v() and
   # ar1h() ASReml fixes col:row!R at 1, a scale flexyBayes does not have.
   d <- sp_data()

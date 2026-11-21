@@ -49,8 +49,8 @@
 #'   Write `diag(f):g`, which fits on both engines, or `us(f):g` on brms.
 #'   The bare spelling `fa(v, k)`, with no grouping factor for the covariance
 #'   to apply to, keeps its own refusal (`fa_not_representable`).
-#'   `corh(f):g` is likewise ASReml syntax that flexyBayes parses and
-#'   refuses by name. It is described just below.
+#'   `corh(f):g` is likewise ASReml syntax that INLA and brms refuse by
+#'   name and the native Stan route fits. It is described just below.
 #'
 #'   **Heterogeneous variances.** `diag(f):g`, `idh(f):g` and `at(f):g` all fit
 #'   one variance per level of `f` with no covariance between levels: the
@@ -61,8 +61,9 @@
 #'   against `diag()`'s `k`.
 #'
 #'   `corh(f):g`, heterogeneous variances with a single shared correlation,
-#'   is refused on both engines: flexyBayes has no lowering for it, and
-#'   approximating it with either neighbour would change the parameter count.
+#'   is refused on INLA and brms: flexyBayes has no INLA or brms lowering for
+#'   it, and approximating it with either neighbour would change the
+#'   parameter count. `backend = "stan"` fits it.
 #'   With one variance for every level and a correlation of zero or more,
 #'   `random = ~ g + f:g` is the same covariance and fits on both engines.
 #'

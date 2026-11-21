@@ -1181,9 +1181,11 @@ emit_brms <- function(
     ),
     "ar1" = ,
     "ar1_spatial" = paste0(
-      "An autoregressive latent field is emitted by INLA only. Fit it ",
-      "with backend = \"inla\" on a complete grid with one observation ",
-      "per node."
+      "An autoregressive latent field is emitted by INLA, and for a ",
+      "Gaussian response ar1(t), ar1(row):ar1(col) and ar1(t):g are ",
+      "emitted by the native Stan route. Fit it with backend = \"inla\" on ",
+      "a complete grid with one observation per node, or with ",
+      "backend = \"stan\" for one of those fields."
     ),
     "vm_gxe" = paste0(
       "A known-covariance term crossed with a second factor has no brms ",

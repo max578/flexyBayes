@@ -50,6 +50,18 @@ test_that("prior_summary() names the flat fixed-effect prior of a default native
   expect_identical(slots$emitted[slots$slot_id == "stan:b"], "flat")
 })
 
+test_that("prior_summary() reads back a supplied prior_fixed_sd on a default native fit", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  fit <- .ps_fit(y ~ env, ~gen, .ps_gxe(), prior_fixed_sd = 10)
+  slots <- prior_summary(fit)$slots
+  b <- slots[slots$slot_id == "stan:b", , drop = FALSE]
+  expect_identical(b$emitted, "normal(0, 10)")
+  expect_identical(b$readback, "normal(0, 10)")
+  expect_true(b$readback_agrees)
+  expect_identical(b$input_id, "scalar:prior_fixed_sd")
+})
+
 test_that("a native us() fit reports the LKJ prior its program states on each correlation", {
   skip_on_cran()
   skip_if_no_native_stan()
@@ -68,6 +80,19 @@ test_that("a native us() fit reports the LKJ prior its program states on each co
   expect_true(all(cells[cor_rows] == "lkj_corr_cholesky(1)"))
   expect_true(all(cells[grep("^sd_", names(cells))] == "lognormal(0, 1)"))
   expect_false(any(cells == "legacy scalar bridge"))
+})
+
+test_that("a native banded chol() fit names no engine default for its correlations", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  ps <- prior_summary(.ps_fit(y ~ env, ~ chol(env, 1):gen, .ps_gxe()))
+  expect_length(ps$engine_default, 0L)
+  band <- ps$slots[ps$slots$engine_slot == "lband_1", , drop = FALSE]
+  expect_identical(band$emitted, "normal(0, 1)")
+  expect_true(band$readback_agrees)
+  printed <- paste(utils::capture.output(print(ps)), collapse = "\n")
+  expect_false(grepl("LKJ", printed, fixed = TRUE))
+  expect_false(grepl("brms", printed, fixed = TRUE))
 })
 
 test_that("native cor() and ar1() fits report the priors on their variance and correlations", {

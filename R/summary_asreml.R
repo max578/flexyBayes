@@ -136,6 +136,27 @@
 # @keywords internal
 .fb_term_human_string <- function(term) {
   ttype <- term$type %||% "unknown"
+  # An AR1 field's spelling, with ar1v() or ar1h() where it was written so.
+  field <- function() {
+    if (.fb_term_native_only(term)) {
+      .fb_native_only_spelling(term)
+    } else {
+      .ar1_term_spelling(term)
+    }
+  }
+  # An AR1 field's parameters: its standard deviations (one per level of
+  # the factor written with ar1h(), otherwise one) and one correlation per
+  # AR1 margin.
+  field_n <- function() {
+    n_sd <- if (identical(term$row_variance, "per_level")) {
+      term$n_row
+    } else if (identical(term$col_variance, "per_level")) {
+      term$n_col
+    } else {
+      1L
+    }
+    n_sd + 1L + isTRUE(term$col_ar1)
+  }
   switch(
     ttype,
     simple = paste0(term$var, " iid"),
@@ -148,13 +169,10 @@
     # ar1() on the group with a fourth parameter it does not have.
     ar1_spatial_at = if (isTRUE(term$residual)) {
       paste0(
-        "dsum(~ ar1(",
-        term$row_var,
-        "):ar1(",
-        term$col_var,
-        ") | ",
-        term$by_var,
-        ") residual, no nugget (3 parameters per level)"
+        .fb_stan_sep_spelling(term),
+        " residual, no nugget (",
+        field_n(),
+        " parameters per level)"
       )
     } else {
       paste0(
@@ -165,19 +183,26 @@
       )
     },
     ar1_spatial = if (isTRUE(term$residual)) {
-      paste0(.ar1_term_spelling(term), " residual, no nugget (3 parameters)")
+      paste0(
+        field(),
+        " residual, no nugget (",
+        field_n(),
+        " parameters)"
+      )
     } else {
       paste0(
-        .ar1_term_spelling(term),
+        field(),
         if (isTRUE(term$col_ar1)) {
-          " field + nugget (4 parameters)"
+          paste0(" field + nugget (", field_n() + 1L, " parameters)")
         } else {
           paste0(
             " field, AR1 along ",
             term$row_var,
             " and independent across ",
             term$col_var,
-            ", + nugget (3 parameters)"
+            ", + nugget (",
+            field_n() + 1L,
+            " parameters)"
           )
         }
       )
@@ -188,9 +213,35 @@
     ped = paste0("ped(", term$var, ") pedigree"),
     nested = paste0(term$inner, " within ", term$outer),
     diag_gxe = paste0("diag(", term$outer, "):", term$inner),
-    us_gxe = paste0("us(", term$outer, "):", term$inner),
+    # corgh(), chol() and the banded chol(f, k) carry `param` and `rank`. A
+    # rank of w - 1 or w is the full-order chol(f), and is spelled so.
+    us_gxe = if (.fb_term_native_only(term)) {
+      full <- !is.null(term$rank) &&
+        !is.null(term$n_outer) &&
+        term$rank >= term$n_outer - 1L
+      if (full) {
+        term$rank <- NULL
+      }
+      .fb_native_only_spelling(term)
+    } else {
+      paste0("us(", term$outer, "):", term$inner)
+    },
     corh_gxe = paste0("corh(", term$outer, "):", term$inner),
-    fa_gxe = paste0("fa(", term$outer, ", k):", term$inner),
+    at_simple = paste0(
+      if (is.null(term$level)) {
+        paste0("diag(", term$outer, ")")
+      } else {
+        paste0("at(", term$outer, ", ", term$level, ")")
+      },
+      ":",
+      term$inner
+    ),
+    fa_gxe = .fb_fa_spelling(term),
+    # A composition of an outer and an inner structure, str() among them.
+    interaction_generic = ,
+    vm_gxe = ,
+    at_ar1_partial = ,
+    str = .fb_stan_kron_spelling(term),
     term$label %||% ttype
   )
 }

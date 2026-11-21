@@ -1,16 +1,16 @@
-# The bank-evaluation gate of the native Stan route, no sampling (unit 2.3,
-# design D6): each P2 row's program, evaluated at ASReml's banked variance
+# The bank-evaluation gate of the native Stan route, no sampling: each row's
+# program, evaluated at ASReml's banked variance
 # parameters with its latent block integrated out and the REML term
 # computed in R, gives ASReml's restricted log-likelihood within 1e-4, on
 # two banked data sets per row. The machinery and the rows (spelling, data
 # set, banked fit, parameter map, dense V) are in helper-stan-bank.R, with
-# the referees and the verdict of ruling R2 for the rows whose ASReml report
+# the referees and the verdict of the referee rule for the rows whose ASReml report
 # lies off its own banked parameters. The live gate takes about ten minutes
 # (one compile per row) and runs in the long tier.
 #
 # The banked values are transcribed here at 17 significant digits from
 # `fit$varcomp$component` and `fit$loglik` of the ASReml-R 4.2.0.482 fits of
-# the unit 2.3 bank (run 20261119_131843), the 18 Nov structures bank
+# the ASReml bank built for the native route, an earlier structures bank
 # (33_d07_us, 35_metsim_us) and the stored oracle scenarios 03, 04 and 05
 # (inst/validation/asreml-4.2, ASReml-R 4.2.0.392). Each frame the helper
 # builds was checked against the digest its bank stored.
@@ -300,7 +300,7 @@
 # below the REML value of its own banked parameters, by the program and by
 # the dense formula alike (us: ASReml modified the update to keep G
 # positive definite at every iteration; ar1h: the rep variance at its
-# bound). Ruling R2 (2026-11-21) reads each of them against a referee once
+# bound). The referee rule reads each of them against a referee once
 # the pre-stated test has failed: .sb_referees() and .sb_verdict() in the
 # helper hold the referees and the verdict.
 .be_ruled <- names(.sb_referees())
@@ -441,7 +441,7 @@ test_that("each row's program at ASReml's banked values gives its REML log-likel
   }
 })
 
-test_that("us fits that fail the pre-stated test meet the referee amendment (R1 and R2)", {
+test_that("us fits that fail the pre-stated test meet referee conditions R1 and R2", {
   skip_on_cran()
   skip_if_not_long_tier()
   skip_if_no_native_stan()
@@ -463,7 +463,7 @@ test_that("us fits that fail the pre-stated test meet the referee amendment (R1 
       v$evidence,
       v$referee
     )
-    expect_identical(v$evidence, "referee amendment R1/R2", label = label)
+    expect_identical(v$evidence, "referee conditions R1 and R2", label = label)
     # R1: the program at the referee's solution gives the referee's value.
     expect_lte(abs(v$r1_gap), 1e-4, label = paste(label, "R1"))
     # R2: ASReml's parameters are no better than the referee's solution.
@@ -499,7 +499,7 @@ test_that("ar1h is accepted as a dense-oracle deviation, weaker evidence than a 
   }
 })
 
-test_that("each condition of ruling R2 fails on its planted defect", {
+test_that("each condition of the referee rule fails on its planted defect", {
   skip_on_cran()
   skip_if_not_long_tier()
   skip_if_no_native_stan()

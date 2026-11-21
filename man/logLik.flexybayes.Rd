@@ -35,5 +35,6 @@ and not reported as \code{NA}, because a silent \code{NA} propagates into
 brms fits reach \code{\link[=logLik.flexybayes_brms]{logLik.flexybayes_brms()}} instead (brms's own
 \code{log_lik()}), and INLA fits reach \code{\link[=logLik.flexybayes_inla]{logLik.flexybayes_inla()}}, which
 states that INLA reports a marginal log-likelihood and returns \code{NA}
-with that message.
+with that message. A fit from the native Stan route is refused by name
+(\code{native_stan_method_unavailable}).
 }

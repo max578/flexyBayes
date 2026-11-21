@@ -498,8 +498,8 @@ test_that("the composed draws take the outer module's names", {
 })
 
 # ASReml's components of str(~ Subject + Subject:t, ~ us(2):id(Subject)) on
-# sleepstudy and Orthodont, from the unit 2.3 ASReml bank (ASReml-R
-# 4.2.0.482, run 20261119_131843, fits str_sleep and str_ort): the
+# sleepstudy and Orthodont, from the ASReml bank built for the native route
+# (ASReml-R 4.2.0.482, fits str_sleep and str_ort): the
 # column-1 variance, the covariance and the column-2 variance.
 kr_str_bank <- list(
   sleep = list(

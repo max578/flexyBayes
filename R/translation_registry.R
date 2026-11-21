@@ -639,8 +639,9 @@
       engine = "inla, brms",
       class = "refused",
       condition = paste(
-        "flexyBayes has no lowering for it on either engine; it is not the",
-        "diagonal or the unstructured form. INLA has an exchangeable group",
+        "flexyBayes has no INLA or brms lowering for it, and",
+        "backend = \"stan\" fits it. It is not the diagonal or the",
+        "unstructured form. INLA has an exchangeable group",
         "model, with one variance and one shared correlation, which",
         "flexyBayes does not use."
       ),
