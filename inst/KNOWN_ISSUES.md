@@ -7,8 +7,8 @@ welcome.
 
 Before relying on flexyBayes for a multi-environment trial, note that **the
 baseline heteroscedastic MET model (iid genotype, iid
-genotype-by-environment and a per-environment residual) fits on both
-engines, but the evidence for that row is small-scale.** On brms the emitted
+genotype-by-environment and a per-environment residual) fits on INLA, brms
+and the native Stan route, but the evidence for that row is small-scale.** On brms the emitted
 Stan program contains both blocks and samples cleanly on simulated data (the
 live test), and the separate parts are corroborated on `agridat::besag.met`.
 On INLA it recovers the simulated components (see the table). `us(env):gen`
