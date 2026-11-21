@@ -1096,18 +1096,48 @@
       left <- term$left$type %||% "?"
       right <- term$right$type %||% "?"
       multi_trait <- identical(left, "us") && right %in% c("vm", "ped")
+      # The same two structures in the other order, which the native route
+      # may read where it cannot read the order written.
+      reversed <- list(
+        type = "interaction_generic",
+        left = term$right,
+        right = term$left
+      )
+      flips <- native &&
+        (!is.null(.fb_stan_kron_sides(reversed)) ||
+          identical(.fb_stan_cc_kind(reversed), "cor"))
       stop(.fb_refusal_condition(
         reason_code = "interaction_not_representable",
         message = paste0(
-          "flexyBayes cannot fit the interaction of a \"",
-          left,
-          "\" term with a \"",
-          right,
-          "\" term. It matches none of the ",
-          "structured interactions flexyBayes recognises: fa(f, k):g, ",
-          "us(f):g, corh(f):g, diag(f):g, at(f):units, ar1(r):ar1(c), ",
-          "vm(g, K):f and the crossings a:b and a:b:c. ",
-          if (multi_trait) {
+          "flexyBayes cannot fit the interaction ",
+          .fb_stan_kron_spelling(term),
+          ". ",
+          if (native) {
+            paste0(
+              "It matches none of the structured interactions the native ",
+              "Stan route fits: us(f):g, corgh(f):g, chol(f):g, ",
+              "chol(f, k):g, cor(f):g, corh(f):g, diag(f):g, at(f):units, ",
+              "ar1(r):ar1(c), the crossing a:b, vm(g, K):id(f), and an ",
+              "outer diag(), idh(), at(), us(), corgh(), chol(), cor(), ",
+              "corh() or ar1() structure written before an inner id(), ",
+              "vm(g, K) or ar1() structure. "
+            )
+          } else {
+            paste0(
+              "It matches none of the structured interactions flexyBayes ",
+              "recognises: fa(f, k):g, us(f):g, corh(f):g, diag(f):g, ",
+              "at(f):units, ar1(r):ar1(c), vm(g, K):f and the crossings a:b ",
+              "and a:b:c. "
+            )
+          },
+          if (flips) {
+            paste0(
+              "Written the other way round, as ",
+              .fb_stan_kron_spelling(reversed),
+              ", it is the same covariance, and the native Stan route fits ",
+              "it."
+            )
+          } else if (multi_trait) {
             paste0(
               "flexyBayes has no lowering for a multi-trait covariance, ",
               "us(trait):vm(gen), on INLA or brms. Fit it with brms directly, as ",

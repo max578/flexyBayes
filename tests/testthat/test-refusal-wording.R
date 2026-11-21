@@ -327,6 +327,26 @@ test_that("an mgcv smooth on brms says brms itself fits s()", {
   .rw_expect_plain(msg, "s(x) on brms")
 })
 
+test_that("an interaction refusal quotes the spelling and the native route's set", {
+  d <- .rw_data()
+  err <- .rw_refusal(
+    y ~ env,
+    random = ~ vm(gen, K):diag(env),
+    data = d,
+    known_matrices = list(K = .rw_kinship()),
+    backend = "stan"
+  )
+  expect_s3_class(err, "flexybayes_refusal_interaction_not_representable")
+  msg <- conditionMessage(err)
+  expect_match(msg, "the interaction vm(gen, K):diag(env)", fixed = TRUE)
+  expect_false(grepl("\"at\"", msg, fixed = TRUE))
+  expect_false(grepl("a:b:c", msg, fixed = TRUE))
+  expect_match(msg, "as diag(env):vm(gen, K)", fixed = TRUE)
+  entry <- .lookup_refusal("interaction_not_representable")
+  expect_false(grepl("us(trait):vm(gen)", entry$description, fixed = TRUE))
+  expect_false(grepl("either engine", entry$description, fixed = TRUE))
+})
+
 test_that("an AR1 field on brms is flexyBayes's gap", {
   skip_if_not_installed("brms")
   g <- .rw_grid()

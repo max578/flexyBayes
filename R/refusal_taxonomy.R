@@ -1699,9 +1699,9 @@
     reason_code = "interaction_not_representable",
     description = paste0(
       "An interaction of two structured terms that matches none of the ",
-      "recognised interaction patterns, us(trait):vm(gen), say. It parsed ",
-      "into the catalogue's generic-interaction node, which flexyBayes has ",
-      "no lowering for on either engine."
+      "interaction patterns the chosen engine fits, vm(g, K):ar1(t), say. ",
+      "It parsed into the catalogue's generic-interaction node, and the ",
+      "engine has no lowering for it."
     ),
     message_template = "%s",
     registered_in_adr = "Design specification",
