@@ -4,7 +4,7 @@
 #'
 #' Reports the call the fit came from, the model the representation
 #' describes, the engine that ran it, the design and observation counts,
-#' and the main posterior quantities. Use [summary()] for the full
+#' and the main posterior quantities. Use [summary.flexybayes()] for the full
 #' coefficient and variance-component tables.
 #'
 #' The header is shared with [print.flexybayes_inla()] and the brms
@@ -17,7 +17,7 @@
 #' `fit$extras$reproducibility`: the R, flexyBayes and engine versions. The
 #' thread settings (INLA's `num.threads`, or the chains, cores and threads
 #' per chain on brms, with `OMP_NUM_THREADS`). And the seed supplied, with
-#' the seed Stan ran with on brms. [summary()] opens with the same header.
+#' the seed Stan ran with on brms. [summary.flexybayes()] opens with the same header.
 #'
 #' @param x A fitted `flexybayes` object of any backend.
 #' @param ... Ignored, present for compatibility with the generic.

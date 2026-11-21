@@ -114,6 +114,7 @@ the models neither engine fits, are in
 | Heterogeneous variances with one shared correlation | `~ corh(f):g` | refuses | refuses | fits |
 | Heterogeneous residual by factor level | `residual = ~ dsum(~ units \| f)` / `~ at(f):units` | fits | fits | fits |
 | Baseline heteroscedastic MET: iid genotype, iid genotype-by-environment and a sectioned residual | `random = ~ gen + gen:env` with the `dsum` residual | fits | fits | fits |
+| Multi-trait covariance | `~ us(trait):vm(gen, K)` | refuses | refuses | fits |
 | Known-covariance genomic / pedigree random effect | `~ vm(g, K)`, `~ ped(a, A)` | fits | fits | `~ vm(g, K)` fits. `~ ped(a, A)` refuses. |
 | Separable AR1 spatial field | `random = ~ ar1(row):ar1(col)`, `random = ~ ar1(t)` | fits | refuses | fits |
 | Per-trial separable AR1 field | `random = ~ id(trial):ar1(row):ar1(col)` | fits | refuses | refuses |

@@ -33,7 +33,7 @@ No active engine fits an \code{fa(env, k):gen} term: both refuse it with
 \code{factor_analytic_not_repeatable}. This function therefore always abstains
 (\code{met_summary_not_available}).
 What an active engine does report for a multi-environment trial is the
-variance components, through \code{\link[=summary]{summary()}}, and on brms the
+variance components, through \code{\link[=summary.flexybayes]{summary.flexybayes()}}, and on brms the
 genotype-by-environment covariance of a \code{diag()} or \code{us()} term through
 \code{brms::VarCorr()}.
 }

@@ -1008,7 +1008,7 @@
           "):",
           term$inner,
           " asks for a factor-analytic genotype-by-environment covariance, ",
-          "which flexyBayes does not fit on either engine. In a test fixed ",
+          "which flexyBayes does not fit on any engine. In a test fixed ",
           "before it ran, INLA fits of simulated trials with a known ",
           "covariance missed the coverage required: ",
           "genetic-correlation intervals covered the true value 134 of 150 ",

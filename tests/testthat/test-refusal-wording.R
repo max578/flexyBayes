@@ -216,6 +216,10 @@ test_that("a factor-analytic refusal says the brms gap is flexyBayes's", {
     )
     expect_false(grepl("brms has no", msg, fixed = TRUE))
     expect_false(grepl("0.10.0.9000", msg, fixed = TRUE))
+    # Three engines exist and the native route refuses fa() too, so the
+    # message says "any engine", not "either engine".
+    expect_match(msg, "does not fit on any engine", fixed = TRUE)
+    expect_false(grepl("either engine", msg, fixed = TRUE))
     expect_match(msg, "diag(env):gen", fixed = TRUE)
     .rw_expect_plain(msg, engine)
   }

@@ -246,14 +246,32 @@
 
   # Backend-readiness note: only when no inference engine is available, so the
   # message is actionable, not noisy on a normally-configured machine.
-  have_engine <- requireNamespace("INLA", quietly = TRUE) ||
-    requireNamespace("brms", quietly = TRUE)
-  if (!have_engine) {
-    packageStartupMessage(
-      "  Note: no inference backend is installed. Install at least one of:\n",
-      "    install.packages('INLA', repos = c(getOption('repos'),\n",
-      "      INLA = 'https://inla.r-inla-download.org/R/stable'))\n",
-      "    install.packages('brms')"
-    )
+  note <- .fb_startup_engine_note()
+  if (!is.null(note)) {
+    packageStartupMessage(note)
   }
+}
+
+# The startup note for a machine with no inference engine, or NULL when one
+# is present. The three engines are INLA, brms and the native Stan route,
+# which needs cmdstanr. Only installation is checked: no CmdStan is called
+# and nothing is compiled at load. `installed` takes a package name and
+# returns whether it is installed.
+.fb_startup_engine_note <- function(
+  installed = function(pkg) requireNamespace(pkg, quietly = TRUE)
+) {
+  have_engine <- installed("INLA") ||
+    installed("brms") ||
+    installed("cmdstanr")
+  if (have_engine) {
+    return(NULL)
+  }
+  paste0(
+    "  Note: no inference backend is installed. Install at least one of:\n",
+    "    install.packages('INLA', repos = c(getOption('repos'),\n",
+    "      INLA = 'https://inla.r-inla-download.org/R/stable'))\n",
+    "    install.packages('brms')\n",
+    "    install.packages('cmdstanr', repos = c('https://stan-dev.r-universe.dev',\n",
+    "      getOption('repos'))), then cmdstanr::install_cmdstan()"
+  )
 }
