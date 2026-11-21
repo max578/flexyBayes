@@ -9,8 +9,9 @@
 # (standard deviations and correlations) and the full-order chol() as
 # ASReml's Cholesky parameters, G = U D U' with U unit lower triangular and
 # D diagonal. A banded chol(f, k):g, k below w - 1 for w levels, has its
-# own module (R/stan_chol_banded.R), and chol(f, w - 1):g is not taken by
-# any module and is refused by name.
+# own module (R/stan_chol_banded.R). chol(f, w - 1):g keeps every
+# sub-diagonal band, so it is the full order and this module lowers it as
+# chol(f):g.
 #
 # Every term here states its outer Cholesky factor and has the composer
 # (R/stan_compose.R) form its effects, vec(U) = (I (x) L_outer) vec(Z), with
@@ -740,9 +741,10 @@
 
 #' Whether the us module takes a term
 #'
-#' It takes us(f):g, corgh(f):g and the full-order chol(f):g, whose order
-#' is the number of levels of f. chol(f, k):g with k below that is left
-#' to the banded module (R/stan_chol_banded.R), or refused by name.
+#' It takes us(f):g, corgh(f):g and the full-order chol(f):g. With w
+#' levels of f, chol(f, k):g is the full order for k = w - 1, where the
+#' band holds every entry below the diagonal, and for k = w. chol(f, k):g
+#' with k below w - 1 is left to the banded module (R/stan_chol_banded.R).
 #'
 #' @param term One IR term.
 #' @return `TRUE` or `FALSE`.
@@ -755,8 +757,8 @@
   if (!.fb_stan_cc_is_chol(term)) {
     return(TRUE)
   }
-  w <- term$n_outer %||% length(term$outer_levels)
-  isTRUE(as.integer(term$rank) == as.integer(w))
+  w <- as.integer(term$n_outer %||% length(term$outer_levels))
+  isTRUE(as.integer(term$rank) %in% c(w - 1L, w))
 }
 
 

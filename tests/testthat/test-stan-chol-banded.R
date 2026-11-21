@@ -130,12 +130,9 @@ test_that("chol(f, k):g lowers to the banded module for k below w - 1", {
   # The full order stays with the us module.
   expect_identical(module(~ chol(env):gen), "us")
   expect_identical(module(~ chol(env, 4):gen), "us")
-  # k = w - 1: the band covers every entry below the diagonal, and no module
-  # takes it.
-  err <- tryCatch(module(~ chol(env, 3):gen), error = function(e) e)
-  expect_s3_class(err, "flexybayes_refusal")
-  expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "chol(env, 3):gen", fixed = TRUE)
+  # k = w - 1: the band covers every entry below the diagonal, so the term
+  # is the full order and the us module takes it.
+  expect_identical(module(~ chol(env, 3):gen), "us")
   # Three levels: k = 1 is banded.
   d3 <- d[d$env != "E4", ]
   d3$env <- droplevels(d3$env)

@@ -116,22 +116,20 @@ cc_forms <- list(
 
 # Engine-free -----------------------------------------------------------------
 
-test_that("each form lowers to its module, and chol(f, w - 1) does not", {
+test_that("each form lowers to its module, chol(f, w - 1) to the us module", {
   d <- cc_data()
   for (form in cc_forms) {
     ir <- cc_ir(form$random, d)
     expect_identical(.fb_stan_lowering_plan(ir)$terms, form$module)
   }
   # k below w - 1 is the banded module's (test-stan-chol-banded.R), and
-  # k = w - 1 no module's.
+  # k = w - 1 is the full order.
   ir <- cc_ir(~ us(env):gen, d)
   ir$random_terms[[1L]]$param <- "chol"
   ir$random_terms[[1L]]$rank <- 2L
   expect_identical(.fb_stan_lowering_plan(ir)$terms, "chol_banded")
   ir$random_terms[[1L]]$rank <- 3L
-  err <- tryCatch(.fb_emit_stan(ir), error = function(e) e)
-  expect_s3_class(err, "flexybayes_refusal")
-  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_identical(.fb_stan_lowering_plan(ir)$terms, "us")
   # The nugget-free residual field is not this module's.
   ir <- cc_ir(~ ar1(row):ar1(col), d)
   ir$random_terms[[1L]]$residual <- TRUE
@@ -247,13 +245,56 @@ test_that("corgh() and the full-order chol() are us() with its prior", {
   )))
 })
 
-test_that("chol(f, w - 1):g is refused by name", {
+test_that("chol(f, w - 1):g is the full-order chol(f):g", {
+  # With four levels, three sub-diagonal bands hold every entry below the
+  # diagonal: the same program, data, prior slots and reported names as
+  # chol(env):gen, the anchor of ASReml's us(env):gen.
   d <- cc_data()
-  ir <- cc_ir(~ chol(env, 3):gen, d)
-  err <- tryCatch(.fb_emit_stan(ir), error = function(e) e)
-  expect_s3_class(err, "flexybayes_refusal")
-  expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "chol(env, 3):gen", fixed = TRUE)
+  full <- cc_ir(~ chol(env):gen, d)
+  band <- cc_ir(~ chol(env, 3):gen, d)
+  expect_identical(band$random_terms[[1L]]$rank, 3L)
+  expect_identical(.fb_stan_lowering_plan(band)$terms, "us")
+  expect_identical(
+    as.vector(.fb_emit_stan(band)),
+    as.vector(.fb_emit_stan(full))
+  )
+  expect_identical(
+    .fb_stan_data(band, d, .fb_to_fixed_only_formula(band)),
+    .fb_stan_data(full, d, .fb_to_fixed_only_formula(full))
+  )
+  expect_identical(
+    .fb_stan_ir_prior_slots(band),
+    .fb_stan_ir_prior_slots(full)
+  )
+  expect_identical(
+    .fb_stan_cc_draw_names(band, 1L),
+    .fb_stan_cc_draw_names(full, 1L)
+  )
+  # The full-order priors: LKJ(1) on the correlation factor and the
+  # half-normal variance prior on each standard deviation.
+  prior <- fb_prior(
+    sigma ~ half_normal(0.9),
+    sd(group = "gen") ~ half_normal(1.7)
+  )
+  rb <- .fb_stan_prior_readback(.fb_emit_stan(
+    cc_ir(~ chol(env, 3):gen, d, prior = prior)
+  ))
+  for (slot in list(
+    c("sd_1", "fb_half_normal", "1.7"),
+    c("Lcorr_1", "fb_lkj_corr_cholesky", "1")
+  )) {
+    hit <- rb[rb$parameter == slot[[1L]], ]
+    expect_identical(nrow(hit), 1L, label = slot[[1L]])
+    expect_identical(hit$distribution, slot[[2L]])
+    expect_identical(hit$arguments, slot[[3L]])
+  }
+  # Three levels: chol(f, 2) is the full order too.
+  d3 <- d[d$env != "E4", ]
+  d3$env <- droplevels(d3$env)
+  expect_identical(
+    as.vector(.fb_emit_stan(cc_ir(~ chol(env, 2):gen, d3))),
+    as.vector(.fb_emit_stan(cc_ir(~ chol(env):gen, d3)))
+  )
 })
 
 test_that("us(), corgh() and chol() with no inner factor are refused by name", {

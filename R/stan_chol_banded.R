@@ -18,9 +18,9 @@
 # gives them, `U_<g>__<f><a>__<f><b>` and `D_<g>__<f><a>`, for the entries
 # the band holds.
 #
-# With k = w - 1 the band covers every entry below the diagonal, and with
-# k = w the parser reads the full order. The us module lowers the full order
-# (R/stan_correlated.R), and no module takes k = w - 1.
+# With k = w - 1 the band covers every entry below the diagonal, so the
+# term is the full order, as it is with k = w. The us module lowers both
+# (R/stan_correlated.R) under the full-order names and priors.
 
 #' Whether a term is chol(f, k):g with k below w - 1
 #'
