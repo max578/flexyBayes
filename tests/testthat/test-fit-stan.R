@@ -448,6 +448,13 @@ test_that("a method the native route lacks is refused by name", {
   expect_identical(err$reason_code, "native_stan_method_unavailable")
   err <- tryCatch(fb_log_posterior(fit), error = function(e) e)
   expect_identical(err$reason_code, "log_density_producer_unavailable")
+  # A native fit carries its response, and logLik() is refused for the
+  # route, not for a missing family.
+  fit$glm <- list(y = c(1, 2, 3))
+  err <- tryCatch(stats::logLik(fit), error = function(e) e)
+  expect_identical(err$reason_code, "native_stan_method_unavailable")
+  expect_match(conditionMessage(err), "^logLik\\(\\) is not available")
+  expect_false(grepl("response family", conditionMessage(err), fixed = TRUE))
 })
 
 test_that("the native verdict votes as the brms verdict does", {
