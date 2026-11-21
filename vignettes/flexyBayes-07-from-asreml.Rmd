@@ -489,7 +489,7 @@ The posterior median and the REML estimate agree to the second decimal.
 
 `us(env):gen` estimates every genotype variance and every covariance
 between environments. flexyBayes fits estimated correlation matrices on
-brms only, and INLA refuses the term by name:
+brms and on the native Stan route, and INLA refuses the term by name:
 
 
 ``` r
@@ -734,7 +734,7 @@ c(
 | ASReml construct | Why flexyBayes refuses it | What to write instead |
 |---|---|---|
 | `fa(env, k):gen` | On simulated trials with a known covariance, the genetic-correlation intervals of INLA fits covered the true value less often than required, and there is no factor-analytic lowering for brms (`inst/TRANSLATION.md` has the measurements) | `diag(env):gen`, or `us(env):gen` on brms for a few environments |
-| `corh(env):gen` | No lowering on either engine | `diag(env):gen`, or `us(env):gen` on brms |
+| `corh(env):gen` | No lowering on INLA or brms | `backend = "stan"`, or `diag(env):gen`, or `us(env):gen` on brms |
 | `dsum(~ ar1(x) \| env)` | Reducing it to one variance per section would drop the structure written | `dsum(~ units \| env)` |
 | `us(env):gen` with `backend = "inla"` | On INLA the fitted covariance did not match REML and changed when the response was rescaled (`inst/TRANSLATION.md`) | `backend = "auto"` or `"brms"` |
 | `random = ~ ar1(row):ar1(col)` with `residual = ~ ar1(row):ar1(col)` | The same field written twice | one of the two |

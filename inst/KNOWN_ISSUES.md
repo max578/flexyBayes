@@ -37,15 +37,15 @@ least one engine fits, without the notes.
 | Ordinal regression (cumulative, continuation ratio) | `family = "cumulative"` / `family = "cratio"` | fits | fits | refuses | An ordered response with thresholds in brms's convention on both engines. INLA fits the cumulative family as its proportional odds likelihood, with at most 11 categories, and the continuation ratio as binomial steps; both take the AR1 field there. brms fits the families without the field. |
 | Uncorrelated random slope | `(x \|\| g)` | fits | fits | refuses | Two independent iid fields on INLA, one for the intercept and one for the slope, checked against lme4's REML fit of the same model. Reported as `sd_<g>` and `sd_<x>_<g>` on INLA and as `sd_<g>` and `sd_<g>__<x>` on brms; `canonical_names()` maps both to the INLA names. |
 | Factor-by-numeric fixed interaction | `y ~ f * x` with numeric `x` | fits | fits | fits | An ordinary treatment-coded design matrix on both engines. Under a weak prior the INLA posterior means sit on the least-squares estimates of the same model. |
-| Correlated random slope | `(x \| g)` | refuses | fits | refuses | One intercept SD, one slope SD and the correlation between them. brms takes `(x \| g)` as written and reports `sd_<g>`, `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes fits estimated correlation matrices on brms only, and `backend = "auto"` sends them there. On INLA the structure was one iid2d field under a joint Wishart prior. Paired against ASReml 4.2 and lme4 on `lme4::sleepstudy` it gave a slope variance of 46.4 at the posterior mode, against 35.08 and 35.07, and rescaling the response by ten moved the intercept-slope correlation from 0.02 to 0.969, where REML stays at 0.066. |
+| Correlated random slope | `(x \| g)` | refuses | fits | refuses | One intercept SD, one slope SD and the correlation between them. brms takes `(x \| g)` as written and reports `sd_<g>`, `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes does not fit estimated correlation matrices on INLA, and `backend = "auto"` sends this one to brms. On INLA the structure was one iid2d field under a joint Wishart prior. Paired against ASReml 4.2 and lme4 on `lme4::sleepstudy` it gave a slope variance of 46.4 at the posterior mode, against 35.08 and 35.07, and rescaling the response by ten moved the intercept-slope correlation from 0.02 to 0.969, where REML stays at 0.066. |
 | Nested / interaction random effects, multi-stratum | `~ gen:env`, `~ env:rep:block` | fits | fits | `~ gen:env` fits. `~ env:rep:block` refuses. | An iid field over the interaction index on INLA and `(1 \| a:b)` on brms. They are the same model, and both agree with lme4's REML fit of it on `agridat::john.alpha`. Only observed cells get a level, as in lme4 and brms. |
 | Heterogeneous variance by factor level | `~ diag(f):g`, `~ idh(f):g`, `~ at(f):g` | fits | fits | fits | One variance per level of `f`, no covariance between levels. The three spellings give identical code: k independent iid fields on INLA, `(0 + f \|\| g)` on brms. Both report `sd_<g>__<f><level>` and agree with lme4's REML fit of the same model. `at(f, level):g` keeps the named levels of `f` only, each with its own variance, and agrees with ASReml on both engines. |
-| Unstructured genotype-by-environment covariance | `~ us(f):g` | refuses | fits | fits | Written `(0 + f \| g)` on brms. flexyBayes fits estimated correlation matrices on brms only, and `backend = "auto"` sends them there. On INLA the structure was one iidKd field under a joint Wishart prior. On `agridat::besag.met` it gave a genetic correlation of 0.142 where ASReml gives 0.930, and eight identical calls on the response rescaled by ten did not converge and returned correlations from -0.894 to +0.686. The structure has k(k+1)/2 parameters against the k of `diag()`. With one observation per cell the residual variance is confounded with the diagonal of the covariance, and a longer chain does not separate them: replicate within cells, or put an informative prior on the residual. |
-| Heterogeneous variances with one shared correlation | `~ corh(f):g` | refuses | refuses | fits | flexyBayes has no lowering for this structure on either engine. With one variance for every level and a correlation of zero or more, the same covariance is `random = ~ g + f:g`, which fits on both engines. INLA has an exchangeable group model with one variance and one shared correlation, which flexyBayes does not use. Use `diag(f):g` for separate variances without correlation, or `us(f):g` on brms for every correlation. |
+| Unstructured genotype-by-environment covariance | `~ us(f):g` | refuses | fits | fits | Written `(0 + f \| g)` on brms. flexyBayes does not fit estimated correlation matrices on INLA. `backend = "auto"` sends `us(f):g` to brms, and the native Stan route fits it with `backend = "stan"`. On INLA the structure was one iidKd field under a joint Wishart prior. On `agridat::besag.met` it gave a genetic correlation of 0.142 where ASReml gives 0.930, and eight identical calls on the response rescaled by ten did not converge and returned correlations from -0.894 to +0.686. The structure has k(k+1)/2 parameters against the k of `diag()`. With one observation per cell the residual variance is confounded with the diagonal of the covariance, and a longer chain does not separate them: replicate within cells, or put an informative prior on the residual. |
+| Heterogeneous variances with one shared correlation | `~ corh(f):g` | refuses | refuses | fits | flexyBayes has no lowering for this structure on INLA or brms. The native Stan route fits it, and `backend = "auto"` sends it there. With one variance for every level and a correlation of zero or more, the same covariance is `random = ~ g + f:g`, which fits on both engines. INLA has an exchangeable group model with one variance and one shared correlation, which flexyBayes does not use. Use `diag(f):g` for separate variances without correlation, or `us(f):g` on brms for every correlation. |
 | Heterogeneous residual by factor level | `residual = ~ dsum(~ units \| f)` / `~ at(f):units` | fits | fits | fits | One residual variance per section. INLA fits one Gaussian likelihood per level; brms fits `sigma ~ 0 + f`. Both report `sigma_<level>` on the standard-deviation scale. With `diag(f):g` beside it past 15 variance parameters, INLA fits by empirical Bayes; on 12 simulated trials every per-trial variance ASReml identifies is within 0.17 of its ASReml standard error. Refused for a family with no residual scale, and for `at(f, level):units`, which conditions on selected levels. |
 | Baseline heteroscedastic MET: iid genotype, iid genotype-by-environment and a sectioned residual | `random = ~ gen + gen:env` with the `dsum` residual | fits | fits | fits | The baseline multi-environment-trial model. On small simulated data both engines recover the genotype, genotype-by-environment and per-section residual standard deviations. `us(env):gen` with the sectioned residual is written out on brms but has not been checked against a reference fit, and `fa()` is refused on both engines. |
 | Factor-analytic genotype-by-environment covariance | `~ fa(env, k):gen` | refuses | refuses | refuses | flexyBayes does not fit this structure on either engine. INLA can represent it, one latent field per common factor entered at each level as a scaled copy, but on simulated trials with a known covariance the genetic-correlation intervals of INLA fits covered the true value 134 of 150 times for k = 1 and 125 of 150 for k = 2, against 136 required. Each factor's loading is fixed at one at an anchor environment, chosen from the data as the environment with the largest common genetic variance. flexyBayes has no factor-analytic lowering for brms. `diag(env):gen` fits on both engines, and `us(env):gen` on brms. |
-| Multi-trait covariance | `~ us(trait):vm(gen)` | refuses | refuses | refuses | flexyBayes has no lowering for this structure on either engine. brms writes it directly, as `(0 + trait \| gr(gen, cov = K))` on data with one row per trait or with `mvbind()` on data with one column per trait. INLA can build it from a known-covariance field for each trait joined by a scaled `copy`. flexyBayes emits neither. Fit it with brms directly, or fit each trait separately. |
+| Multi-trait covariance | `~ us(trait):vm(gen)` | refuses | refuses | refuses | flexyBayes has no lowering for this structure on INLA or brms. The native Stan route fits `us(trait):vm(g, K)`, with the matrix named, and `backend = "auto"` sends it there. brms writes it directly, as `(0 + trait \| gr(gen, cov = K))` on data with one row per trait or with `mvbind()` on data with one column per trait. INLA can build it from a known-covariance field for each trait joined by a scaled `copy`. flexyBayes emits neither. Fit it with brms directly, or fit each trait separately. |
 | Known-covariance genomic / pedigree random effect | `~ vm(g, K)`, `~ ped(a, A)` | fits | fits | `~ vm(g, K)` fits. `~ ped(a, A)` refuses. | On INLA flexyBayes takes the sparse-precision and pedigree-precision carriers and refuses a dense, Cholesky or blocks carrier by name; on brms it takes dense, Cholesky and precision carriers and refuses a blocks carrier. |
 | Separable AR1 spatial field | `random = ~ ar1(row):ar1(col)`, `random = ~ ar1(t)` | fits | refuses | fits | A latent AR1 field plus the Gaussian observation nugget: four hyperparameters, one observation per grid node. ASReml's three-parameter residual without a nugget is written `residual = ~ ar1(row):ar1(col)` and fits on INLA for a Gaussian response; the 1-D residual `~ ar1(t)` refuses. With an ordinal family the field fits on INLA as a random term, several observations per node allowed. flexyBayes has no brms lowering for either. |
 | Per-trial separable AR1 field | `random = ~ id(trial):ar1(row):ar1(col)` | fits | refuses | refuses | One field realisation per level of `trial`, through INLA's `replicate =` mechanism. The row correlation, column correlation and field SD are shared by every level, not estimated per trial. `at(trial):ar1(row):ar1(col)` fits a field with its own SD and correlations on each trial, as ASReml does, and `at(trial, level):ar1(row):ar1(col)` on the named trials only; both agree with ASReml. flexyBayes has no brms lowering for the field. |
@@ -122,10 +122,11 @@ pooling, and a different model from ASReml's.
 Each is reproducible on this release. The multi-environment trial use case
 has priority.
 
-1. **Estimated correlation matrices are fitted on brms only.** `us(f):g`
+1. **Estimated correlation matrices are not fitted on INLA.** `us(f):g`
    and the correlated random slope `(x | g)` are refused on INLA by name
    (`correlated_covariance_requires_brms`), and `backend = "auto"` sends
-   both to brms. On INLA each was one `iidKd` or `iid2d` field under a joint
+   both to brms. The native Stan route also fits `us(f):g`, with
+   `backend = "stan"`. On INLA each was one `iidKd` or `iid2d` field under a joint
    Wishart prior, and neither reproduced REML's covariance. `us(env):gen` on
    `agridat::besag.met` gave a genetic correlation of 0.142 where ASReml
    gives 0.930, and `(Days | Subject)` on `sleepstudy` gave a slope variance
@@ -389,25 +390,28 @@ has priority.
     The Stan fits used as the reference did not converge on 36 of 60
     simulated data sets at k = 2. The rebuilt fit is not in this release.
 22. **Separate variances with one shared correlation, `corh(f):g`, are refused
-    on both engines.** The structure sits between `diag(f):g`, with k
+    on INLA and brms.** The structure sits between `diag(f):g`, with k
     variances, and `us(f):g`, with k(k+1)/2 parameters: k variances and one
-    correlation. flexyBayes has no lowering for it. INLA has an exchangeable
-    group model with one variance and one shared correlation, which
+    correlation. flexyBayes has no lowering for it on either engine. The
+    native Stan route fits it, and `backend = "auto"` sends it there. INLA
+    has an exchangeable group model with one variance and one shared correlation, which
     flexyBayes does not use. *Workaround*: with one variance for every level
     and a correlation of zero or more, `random = ~ g + f:g` is the same
     covariance and fits on both engines. Otherwise use `diag(f):g`, or
-    `us(f):g` on brms. *What is open*: a lowering, checked against a
-    reference fit. `cor(f)`, one correlation with no variances of its own, is
+    `us(f):g` on brms. *What is open*: a lowering on INLA or brms, checked
+    against a reference fit. `cor(f)`, one correlation with no variances of its own, is
     refused for the same reason.
-23. **A multi-trait covariance, `us(trait):vm(gen)`, is refused on both
-    engines.** flexyBayes has no lowering for a covariance between traits
-    crossed with a known relationship matrix. Both engines can represent it.
+23. **A multi-trait covariance, `us(trait):vm(gen)`, is refused on INLA and
+    brms.** flexyBayes has no lowering there for a covariance between traits
+    crossed with a known relationship matrix. The native Stan route fits
+    `us(trait):vm(g, K)`, and `backend = "auto"` sends it there. INLA and
+    brms can both represent it.
     brms writes it as `(0 + trait | gr(gen, cov = K))` on data with one row
     per trait, or with `mvbind()` on data with one column per trait, and INLA
     can build it from a known-covariance field for each trait joined by a
-    scaled `copy` (`tests/testthat/test-engine-claims.R`). *Workaround*: fit
-    the model with brms directly, or fit each trait separately. *What is
-    open*: a lowering on either engine, which is a new model structure and
+    scaled `copy` (`tests/testthat/test-engine-claims.R`). *Workaround*: the
+    native Stan route, brms directly, or each trait fitted separately. *What
+    is open*: a lowering on INLA or brms, which is a new model structure and
     waits for a release that admits one.
 24. **The weak-identification flag can stay silent on a variance REML cannot
     identify.** On `agridat::besag.met` with `random = ~ diag(env):gen`,
