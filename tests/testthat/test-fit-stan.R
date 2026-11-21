@@ -385,6 +385,36 @@ test_that("flexybayes() takes backend = \"stan\" and names it on refusal", {
   expect_match(conditionMessage(err), "\"inla\", \"brms\" and \"stan\"")
 })
 
+test_that("a refusal names the bar term and the addition term it refuses", {
+  d <- stan_fit_data()
+  d$w <- seq(0.5, 1.5, length.out = nrow(d))
+  refusal <- function(...) {
+    tryCatch(
+      suppressMessages(flexybayes(
+        ...,
+        data = d,
+        backend = "stan",
+        return_code = TRUE,
+        verbose = FALSE
+      )),
+      error = function(e) e
+    )
+  }
+  bar <- refusal(y ~ x + (1 | g))
+  weights <- refusal(y ~ x, random = ~g, weights = d$w)
+  for (err in list(bar, weights)) {
+    expect_identical(err$reason_code, "native_stan_not_lowered")
+    expect_false(grepl(" , ", conditionMessage(err), fixed = TRUE))
+  }
+  expect_match(conditionMessage(bar), "brms grammar", fixed = TRUE)
+  expect_match(conditionMessage(bar), "random = ~ g", fixed = TRUE)
+  expect_match(
+    conditionMessage(weights),
+    "the response addition term weights",
+    fixed = TRUE
+  )
+})
+
 test_that("a known matrix no term reads is refused for that reason", {
   d <- stan_fit_data()
   K <- diag(nlevels(d$g))

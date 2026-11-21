@@ -484,10 +484,16 @@
   }
   n_addition <- length(ir$addition_terms)
   if (n_addition > 0L) {
+    # An addition term is named by its type, `weights` for example.
+    added <- vapply(
+      ir$addition_terms,
+      function(a) a$type %||% "of unknown type",
+      character(1)
+    )
     .fb_stan_not_lowered(paste0(
       "the response addition ",
       if (n_addition == 1L) "term " else "terms ",
-      paste(names(ir$addition_terms), collapse = ", ")
+      paste(added, collapse = ", ")
     ))
   }
   for (term in ir$fixed_terms) {
@@ -532,6 +538,20 @@
 
   residual_types <- vapply(ir$residual_terms, `[[`, character(1), "type")
   by <- .fb_stan_residual_by(ir)
+  # A model written in brms grammar, with bar terms, reaches here with no
+  # residual term: the native route reads ASReml syntax only.
+  if (length(residual_types) == 0L && identical(ir$source, "brms")) {
+    .fb_stan_not_lowered(
+      "a model written in brms grammar, with bar terms such as (1 | g)",
+      instead = paste0(
+        "Write it in ASReml syntax, random = ~ g for (1 | g), which the ",
+        "native route reads, or fit it with backend = \"brms\"."
+      )
+    )
+  }
+  if (length(residual_types) == 0L) {
+    .fb_stan_not_lowered("a model with no residual term")
+  }
   if (!identical(residual_types, "units") && is.null(by)) {
     .fb_stan_not_lowered(paste0(
       "the residual ",
