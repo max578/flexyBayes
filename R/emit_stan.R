@@ -101,25 +101,7 @@
       parameterisations = c("", "spelled=idv"),
       factors = .fb_stan_id_factors,
       draw_names = .fb_stan_id_draw_names,
-      lower = function(ir, i) {
-        factors <- .fb_stan_id_factors(ir, i)
-        list(
-          data = c(
-            sprintf("  int<lower=1> J_%d;", i),
-            sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i)
-          ),
-          parameters = c(
-            sprintf("  real<lower=0> sd_%d;", i),
-            sprintf("  vector[J_%d] z_%d;", i, i)
-          ),
-          transformed = .fb_stan_compose(i, factors$outer, factors$inner),
-          eta = sprintf("  eta += u_%d[idx_%d];", i, i),
-          priors = c(
-            .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
-            sprintf("  target += fb_id_lpdf(z_%d);", i)
-          )
-        )
-      },
+      lower = .fb_stan_id_lower,
       reference_layout = function(ir, i, data) {
         n_levels <- length(ir$random_terms[[i]]$var_levels)
         list(
@@ -149,6 +131,7 @@
         )
       }
     ),
+    id_interaction = .fb_stan_interaction_module(),
     fa_core = list(
       id = "fa_core",
       kind = "helper",
@@ -218,6 +201,38 @@
   list(
     outer = .fb_stan_factor("scalar", "1", sprintf("sd_%d", i)),
     inner = .fb_stan_factor("identity", sprintf("J_%d", i))
+  )
+}
+
+
+#' The program fragments of an id() term
+#'
+#' One standard deviation `sd_i`, standardised effects `z_i` over the `J_i`
+#' levels, and each row's level in `idx_i`. The interaction module
+#' (R/stan_interaction.R) lowers A:B with the same fragments.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A list of fragments, as a module's `lower()` returns.
+#' @noRd
+#' @keywords internal
+.fb_stan_id_lower <- function(ir, i) {
+  factors <- .fb_stan_id_factors(ir, i)
+  list(
+    data = c(
+      sprintf("  int<lower=1> J_%d;", i),
+      sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i)
+    ),
+    parameters = c(
+      sprintf("  real<lower=0> sd_%d;", i),
+      sprintf("  vector[J_%d] z_%d;", i, i)
+    ),
+    transformed = .fb_stan_compose(i, factors$outer, factors$inner),
+    eta = sprintf("  eta += u_%d[idx_%d];", i, i),
+    priors = c(
+      .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
+      sprintf("  target += fb_id_lpdf(z_%d);", i)
+    )
   )
 }
 
@@ -381,6 +396,16 @@
             ),
             "flexyBayes has no INLA or brms lowering for it either."
           )
+        }
+        if (identical(term$type, "combo")) {
+          vars <- .fb_nested_vars(term)
+          .fb_stan_not_lowered(paste0(
+            "the random term ",
+            paste(vars, collapse = ":"),
+            ", an interaction of ",
+            length(vars),
+            " factors"
+          ))
         }
         .fb_stan_not_lowered(paste0(
           "the random term ",
