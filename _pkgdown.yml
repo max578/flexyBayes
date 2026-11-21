@@ -8,7 +8,7 @@ development:
   mode: auto
 
 home:
-  title: "flexyBayes: Bayesian mixed models with ASReml syntax via INLA and brms"
+  title: "flexyBayes: Bayesian mixed models with ASReml syntax via INLA and Stan"
   description: >
     Specify mixed models using ASReml-style or brms-style formula syntax
     and estimate them via INLA or brms (Stan). The ASReml grammar reaches

@@ -1,6 +1,6 @@
 bibentry(
   bibtype  = "Manual",
-  title    = "flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and brms",
+  title    = "flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and Stan",
   author   = person("Max", "Moldovan",
                     comment = c(ORCID = "0000-0001-9680-8474")),
   year     = "2026",

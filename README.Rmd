@@ -132,7 +132,7 @@ for the development setup and the test tiers. The project follows the
 ```
 @software{flexyBayes,
   title  = {flexyBayes: Bayesian Mixed Models with ASReml Syntax
-            via INLA and brms},
+            via INLA and Stan},
   author = {Moldovan, Max},
   year   = {2026},
   url    = {https://github.com/AAGI-AUS/flexyBayes}
