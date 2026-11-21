@@ -356,12 +356,19 @@ test_that("the native Stan route refuses every new spelling as not lowered", {
     })
     expect_identical(err_ir$reason_code, "native_stan_not_lowered", label = nm)
   }
+  # With the us and banded modules set aside, a chol(f, k) refusal names
+  # the spelling with its order.
+  modules <- .fb_stan_modules()
+  modules$us <- NULL
+  modules$chol_banded <- NULL
+  local_mocked_bindings(.fb_stan_modules = function() modules)
   err <- .ns_refusal(
     y ~ env,
     random = ~ chol(env, 3):gen,
     data = .ns_data(),
     backend = "stan"
   )
+  expect_identical(err$reason_code, "native_stan_not_lowered")
   expect_match(conditionMessage(err), "chol(env, 3):gen", fixed = TRUE)
 })
 
