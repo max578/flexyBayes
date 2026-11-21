@@ -12,9 +12,11 @@
 # parameter is one readback row. The manifest compares each row with the
 # prior the IR records. Under an `fb_prior()`, the half-normal default
 # included, each standard deviation carries a half-normal and the fixed
-# effects are flat. Under the scalar pair, used when `prior_vc_sd` is passed
-# without an `fb_prior()`, the fixed effects carry normal(0, prior_fixed_sd)
-# and each standard deviation lognormal(0, prior_vc_sd).
+# effects are flat unless the call supplies `prior_fixed_sd`, which puts
+# normal(0, prior_fixed_sd) on each of them. Under the scalar pair, used when
+# `prior_vc_sd` is passed without an `fb_prior()`, the fixed effects carry
+# normal(0, prior_fixed_sd) and each standard deviation lognormal(0,
+# prior_vc_sd).
 #
 # Draws carry canonical names: "(Intercept)" and the other fixed-effect
 # columns as model.matrix() names them, "sigma", "sd_<group>", and each
@@ -211,8 +213,10 @@
 #' standard deviation. An `fb_prior()` (the half-normal default among
 #' them): a half-normal on the residual and on each random-term standard
 #' deviation, one specification per slot, and no prior on the fixed
-#' effects, which are flat as under REML. Any other prior is refused by
-#' name, so no slot falls to an engine default.
+#' effects, which are flat as under REML, unless the call supplies
+#' `prior_fixed_sd`, which is then normal(0, prior_fixed_sd) on every fixed
+#' effect. Any other prior is refused by name, so no slot falls to an
+#' engine default.
 #'
 #' A module that states its own slots may leave a standard deviation's
 #' distribution `NA`: the model's variance prior fills it as it fills a
@@ -372,6 +376,15 @@
     NA_real_,
     vapply(spec_of, function(s) as.numeric(s$spec$args$scale), numeric(1))
   )
+  # A `prior_fixed_sd` the call supplies is normal(0, prior_fixed_sd) on
+  # every fixed effect, as on the other engines. Left unsupplied, the fixed
+  # effects stay flat.
+  if (.fb_prior_scalar_supplied(ir, "fixed_sd")) {
+    slots$input_id[[1L]] <- "scalar:prior_fixed_sd"
+    slots$distribution[[1L]] <- "normal"
+    slots$location[[1L]] <- 0
+    slots$scale[[1L]] <- .fb_prior_scalar_value(ir, "fixed_sd")
+  }
   own_of <- prior$specs[match(own_slots$target_key[fill], keys)]
   own_slots$input_id[fill] <- vapply(
     own_of,
@@ -477,13 +490,20 @@
 .fb_manifest_stan <- function(ir, program) {
   wanted <- .fb_stan_ir_prior_slots(ir)
   readback <- .fb_stan_prior_readback(program)
-  scalars <- if (inherits(ir$priors, "fb_prior")) {
-    list()
-  } else {
+  scalars <- if (!inherits(ir$priors, "fb_prior")) {
     list(
       prior_fixed_sd = sprintf("normal(0, %.12g)", ir$priors$fixed_sd),
       prior_vc_sd = sprintf("lognormal(0, %.12g)", ir$priors$vc_sd)
     )
+  } else if (.fb_prior_scalar_supplied(ir, "fixed_sd")) {
+    list(
+      prior_fixed_sd = sprintf(
+        "normal(0, %.12g)",
+        .fb_prior_scalar_value(ir, "fixed_sd")
+      )
+    )
+  } else {
+    list()
   }
   inputs <- .fb_manifest_inputs(ir, scalars = scalars)
   read_text <- paste0(readback$distribution, "(", readback$arguments, ")")

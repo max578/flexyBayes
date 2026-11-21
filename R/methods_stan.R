@@ -112,7 +112,9 @@ prior_summary.flexybayes_stan <- function(object, ...) {
   )
   # With the scalar pair the program states normal(0, prior_fixed_sd) on
   # every coefficient whether or not the call wrote the argument; with an
-  # fb_prior() it states no prior on them, so each is flat.
+  # fb_prior() and no `prior_fixed_sd` in the call it states no prior on
+  # them, so each is flat. This text is printed only when the call left
+  # `prior_fixed_sd` unsupplied.
   fixed_sd <- .fb_fit_ir(object)$priors$fixed_sd
   out$fixed_sd_engine_default <- if (is.numeric(fixed_sd)) {
     paste0(
