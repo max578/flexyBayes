@@ -728,8 +728,7 @@
       )
     )
   }
-  # One line, with no braces: the prior readback reads the model block up
-  # to its first closing brace.
+  # The loop over the columns is one statement, so it needs no braces.
   eta <- if (str) {
     sprintf(
       "  for (k in 1:%s) eta += col(Xs_%d, k) .* u_%d[pos_%d[:, k]];",
