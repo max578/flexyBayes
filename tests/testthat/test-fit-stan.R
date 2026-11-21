@@ -385,6 +385,30 @@ test_that("flexybayes() takes backend = \"stan\" and names it on refusal", {
   expect_match(conditionMessage(err), "\"inla\", \"brms\" and \"stan\"")
 })
 
+test_that("a known matrix no term reads is refused for that reason", {
+  d <- stan_fit_data()
+  K <- diag(nlevels(d$g))
+  dimnames(K) <- list(levels(d$g), levels(d$g))
+  err <- tryCatch(
+    suppressMessages(flexybayes(
+      y ~ x,
+      random = ~g,
+      data = d,
+      known_matrices = list(K = K),
+      backend = "stan",
+      return_code = TRUE,
+      verbose = FALSE
+    )),
+    error = function(e) e
+  )
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  msg <- conditionMessage(err)
+  expect_match(msg, "`known_matrices` names K", fixed = TRUE)
+  expect_match(msg, "vm(g, K)", fixed = TRUE)
+  expect_false(grepl("has no module", msg, fixed = TRUE))
+  expect_false(grepl("backend = \"inla\"", msg, fixed = TRUE))
+})
+
 test_that("a method the native route lacks is refused by name", {
   fit <- structure(
     list(extras = list()),

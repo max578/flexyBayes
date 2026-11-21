@@ -726,11 +726,52 @@ register_canonical_mapper("stan", .mapper_stan)
     logical(1)
   )
   if (length(known_matrices) > 0L && !any(reads_known)) {
+    # A matrix that no term names is a call to correct, not a structure the
+    # route lacks.
+    if (length(.fb_stan_matrix_names(fb$random_terms)) == 0L) {
+      stop(.fb_refusal_condition(
+        reason_code = "native_stan_not_lowered",
+        message = paste0(
+          "`known_matrices` names ",
+          paste(names(known_matrices), collapse = ", "),
+          ", which no term of this model reads. Drop it, or reference it ",
+          "with vm(g, ",
+          names(known_matrices)[[1L]],
+          ")."
+        )
+      ))
+    }
     .fb_stan_not_lowered("a known relationship matrix")
   }
   fb <- .fb_stan_fa_fill(fb, data, known_matrices)
   fb <- .fb_stan_vm_fill(fb, known_matrices)
   .fb_stan_cov_fill(fb, data)
+}
+
+
+#' The known-matrix names the terms of a model refer to
+#'
+#' @param terms A list of IR terms.
+#' @return A character vector: every `mat` field found in the terms and in
+#'   the structures nested inside them.
+#' @noRd
+#' @keywords internal
+.fb_stan_matrix_names <- function(terms) {
+  found <- character(0)
+  walk <- function(x) {
+    if (!is.list(x)) {
+      return(invisible(NULL))
+    }
+    if (is.character(x[["mat"]])) {
+      found <<- c(found, x[["mat"]])
+    }
+    for (part in x) {
+      walk(part)
+    }
+    invisible(NULL)
+  }
+  walk(terms)
+  unique(found)
 }
 
 
