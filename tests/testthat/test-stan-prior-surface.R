@@ -82,6 +82,19 @@ test_that("a native us() fit reports the LKJ prior its program states on each co
   expect_false(any(cells == "legacy scalar bridge"))
 })
 
+test_that("a native banded chol() fit names no engine default for its correlations", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  ps <- prior_summary(.ps_fit(y ~ env, ~ chol(env, 1):gen, .ps_gxe()))
+  expect_length(ps$engine_default, 0L)
+  band <- ps$slots[ps$slots$engine_slot == "lband_1", , drop = FALSE]
+  expect_identical(band$emitted, "normal(0, 1)")
+  expect_true(band$readback_agrees)
+  printed <- paste(utils::capture.output(print(ps)), collapse = "\n")
+  expect_false(grepl("LKJ", printed, fixed = TRUE))
+  expect_false(grepl("brms", printed, fixed = TRUE))
+})
+
 test_that("native cor() and ar1() fits report the priors on their variance and correlations", {
   skip_on_cran()
   skip_if_no_native_stan()
