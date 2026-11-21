@@ -171,7 +171,7 @@ cannot report a comparison that was never made.
 
 ## Backends
 
-Two engines are active. A third native engine was withdrawn entirely in
+Three engines are active. An earlier engine was withdrawn entirely in
 0.9.3 (see `NEWS.md`). No code path, export, registry row or `Suggests`
 entry for it remains, and naming it, like any other unrecognised backend,
 raises an `unknown_backend` refusal. Bringing it back would mean a new
@@ -181,17 +181,18 @@ implementation.
 |---|---|---|---|
 | `INLA` | active | from its own repository (`Additional_repositories`) | Integrated nested Laplace approximation (**approximate**) |
 | `brms` | active | CRAN, needs a Stan toolchain | Hamiltonian Monte Carlo via Stan |
+| `stan` | active | cmdstanr from <https://stan-dev.r-universe.dev> (`Additional_repositories`), and CmdStan 2.40 or later | Hamiltonian Monte Carlo on the program flexyBayes writes |
 
 ## Inference semantics
 
 flexyBayes preserves the formula: the model sent to a backend represents the
 formula you wrote. That is a different claim from exact inference. The brms
-backend draws from the posterior by MCMC, which is exact up to Monte Carlo
-error and subject to convergence diagnostics. The **INLA backend is
-approximate inference** (integrated nested Laplace approximation), even when
-the model it receives is a faithful translation of the formula. flexyBayes
-preserves the formula on every backend and gives exact inference only on the
-MCMC backend.
+backend and the native Stan route draw from the posterior by MCMC, which is
+exact up to Monte Carlo error and subject to convergence diagnostics. The
+**INLA backend is approximate inference** (integrated nested Laplace
+approximation), even when the model it receives is a faithful translation of
+the formula. flexyBayes preserves the formula on every backend and gives
+exact inference only on the MCMC backends.
 
 ## Default priors
 
