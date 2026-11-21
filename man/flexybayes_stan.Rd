@@ -69,6 +69,24 @@ shared \code{flexybayes} methods. These are the ones the native route
 answers itself.
 }
 \details{
+The route fits a Gaussian response with the identity link, written in
+ASReml syntax. On the random side it fits \code{id()} (also written as a bare
+factor, \code{ide()} or \code{idv()}), \code{diag()}, \code{idh()}, \code{at()}, \code{us()},
+\code{corgh()}, the full-order \code{chol(f)} and the banded \code{chol(f, k)}, \code{cor()}
+and \code{corh()} over a grouping factor, \code{ar1()} and the AR1 x AR1 field, a
+known relationship matrix \code{vm(g, K)} (with \code{ide(g)} beside it if
+wanted), \code{str()}, a plain interaction \code{A:B} of two factors, and the
+Kronecker product of an outer \code{diag()}, \code{idh()}, \code{at()}, \code{us()},
+\code{corgh()}, \code{chol()}, \code{cor()}, \code{corh()} or \code{ar1()} structure with an inner
+\code{id()}, \code{vm(g, K)} or \code{ar1()} structure. On the residual side it fits
+\code{units}, \code{dsum(~ units | f)}, the AR1 x AR1 field with no nugget,
+\code{dsum(~ ar1(f):ar1(g) | s)}, \code{ar1v()} and \code{ar1h()}. Any other part of a
+model is refused by name, the bar term \code{(1 | g)} and an interaction of
+three factors included. \code{backend = "auto"} sends a model here
+when it has a structure only this route fits (see the \code{backend} argument
+of \code{\link[=flexybayes]{flexybayes()}}). Every prior the program states is listed by
+\code{prior_summary()}.
+
 The draws carry canonical names: \code{(Intercept)} and the other
 fixed-effect columns as \code{\link[stats:model.matrix]{stats::model.matrix()}} names them, \code{sigma} for
 the residual standard deviation, \verb{sd_<group>} for each random term's

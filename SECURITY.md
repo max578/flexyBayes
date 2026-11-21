@@ -2,14 +2,14 @@
 
 ## Supported versions
 
-Security fixes are made on the 0.19.x line (0.19.1 and later 0.19.x
+Security fixes are made on the 0.20.x line (0.20.0 and later 0.20.x
 releases) and on the latest CRAN release once there is one. Older versions
 are not patched.
 
 | Version | Supported |
 |---------|-----------|
-| 0.19.x  | yes |
-| 0.10.x to 0.18.x | best effort |
+| 0.20.x  | yes |
+| 0.10.x to 0.19.x | best effort |
 | 0.3.x to 0.9.x | best effort (never released publicly) |
 | < 0.3   | no |
 

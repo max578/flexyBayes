@@ -78,6 +78,11 @@ both engines. `hurdle_gamma` on brms only.
 
 # Not supported
 
+The spellings below are not fitted on INLA or brms. The native Stan route,
+`backend = "stan"`, fits `corh(env):gen`, `cor(env):gen`, `str(...)` and
+`us(trait):vm(gen, K)`, and `backend = "auto"` sends a model with one of them
+there (`?flexybayes_stan`).
+
 | Spelling | Alternative |
 |---|---|
 | `~ fa(env, k):gen` | `diag(env):gen` on either engine, or `us(env):gen` on brms (repeated INLA fits gave different covariances when the genetic signal was weak) |
@@ -89,8 +94,8 @@ both engines. `hurdle_gamma` on brms only.
 | `~ te(x, y)`, `~ ti(x, y)`, `~ t2(x, y)` | `spl(x)` for one covariate |
 | `residual = ~ ar1(t)` | The same field on the random side, which adds an independent plot error |
 
-ASReml's `ante`, `chol`, `corb`, `corg`, `corgh`, `sfa`, `rr`, `own`, `exp`,
-`gau` and `mtrn` are not recognised. The error message suggests the nearest
+ASReml's `ante`, `corb`, `corg`, `sfa`, `own`, `exp`, `gau` and `mtrn` are
+not recognised. The error message suggests the nearest
 spelling that is.
 
 Every message flexyBayes can stop with is listed by `fb_refusals()`:

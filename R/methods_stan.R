@@ -17,6 +17,24 @@
 #' shared `flexybayes` methods. These are the ones the native route
 #' answers itself.
 #'
+#' The route fits a Gaussian response with the identity link, written in
+#' ASReml syntax. On the random side it fits `id()` (also written as a bare
+#' factor, `ide()` or `idv()`), `diag()`, `idh()`, `at()`, `us()`,
+#' `corgh()`, the full-order `chol(f)` and the banded `chol(f, k)`, `cor()`
+#' and `corh()` over a grouping factor, `ar1()` and the AR1 x AR1 field, a
+#' known relationship matrix `vm(g, K)` (with `ide(g)` beside it if
+#' wanted), `str()`, a plain interaction `A:B` of two factors, and the
+#' Kronecker product of an outer `diag()`, `idh()`, `at()`, `us()`,
+#' `corgh()`, `chol()`, `cor()`, `corh()` or `ar1()` structure with an inner
+#' `id()`, `vm(g, K)` or `ar1()` structure. On the residual side it fits
+#' `units`, `dsum(~ units | f)`, the AR1 x AR1 field with no nugget,
+#' `dsum(~ ar1(f):ar1(g) | s)`, `ar1v()` and `ar1h()`. Any other part of a
+#' model is refused by name, the bar term `(1 | g)` and an interaction of
+#' three factors included. `backend = "auto"` sends a model here
+#' when it has a structure only this route fits (see the `backend` argument
+#' of [flexybayes()]). Every prior the program states is listed by
+#' `prior_summary()`.
+#'
 #' The draws carry canonical names: `(Intercept)` and the other
 #' fixed-effect columns as [stats::model.matrix()] names them, `sigma` for
 #' the residual standard deviation, `sd_<group>` for each random term's

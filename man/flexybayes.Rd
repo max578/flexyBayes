@@ -456,9 +456,9 @@ The two engines therefore carry the same variance-component prior.}
 effect on INLA, which does not sample.}
 
 \item{return_code}{Logical: if TRUE, return the generated backend code
-without fitting the model: the Stan program on \code{backend = "brms"},
-the INLA formula, family and hyperparameter list on
-\code{backend = "inla"}.}
+without fitting the model: the Stan program on \code{backend = "brms"} and
+on \code{backend = "stan"}, the INLA formula, family and hyperparameter list
+on \code{backend = "inla"}.}
 
 \item{review_code}{Logical: if TRUE, do not fit the model immediately;
 instead return a \verb{<flexybayes_review>} deferred-execution object
@@ -484,15 +484,20 @@ need an INLA-side code slot, which is queued for a later release.}
 \code{"brms"} or \code{"stan"}. INLA fits the latent-Gaussian model class by
 nested Laplace approximation, without sampling. brms is the Stan
 passthrough. \code{"stan"} writes the model as a Stan program of the
-package's own and samples it through cmdstanr. It fits a Gaussian model
-with \code{id()} random intercepts under \code{prior_fixed_sd} and \code{prior_vc_sd},
-and refuses any other part of a model by name, see \link{flexybayes_stan}.
-\code{"auto"} never chooses it. Any other value, including a
+package's own and samples it through cmdstanr, which needs CmdStan 2.40
+or later. It fits a Gaussian response with the random and residual
+structures listed in \link{flexybayes_stan}, and refuses by name any part of
+a model it has no module for. Any other value, including a
 formerly-registered engine name this package withdrew entirely (see
 \code{NEWS.md}), refuses with \code{unknown_backend} naming the engines the call
 accepts.
 
-\strong{What \code{"auto"} does.} The call runs \code{lgm_gate()} and routes to INLA
+\strong{What \code{"auto"} does.} A model with a structure only the native Stan
+route fits (\code{cor()}, \code{corh()}, \code{str()}, \code{idv()}, \code{corgh()}, \code{chol()},
+\code{ar1v()}, \code{ar1h()}, \code{us(trait):vm(g, K)} and the other Kronecker
+compositions INLA and brms refuse by name) goes to that route, and is
+refused by name when cmdstanr or CmdStan is missing.
+For any other model the call runs \code{lgm_gate()} and routes to INLA
 when the model is latent-Gaussian feasible and INLA is installed.
 Otherwise it routes to brms when brms is installed \emph{and} its
 capability predicate accepts the model. When neither can represent
@@ -535,11 +540,14 @@ informative prior, and inspect the full diagnostics with
 \code{options(flexyBayes.silence_convergence_warning = TRUE)}. An INLA fit
 does not sample and carries no such warning.
 
-\strong{Code inspection.} brms is the only engine with a code slot, so
-\code{return_code = TRUE} / \code{review_code = TRUE} under \code{"auto"} resolve to
-brms, but only when brms can represent the model. Where it cannot,
-the call refuses with \code{auto_no_active_route} instead of returning
-the code for a different model. \code{backend = "inla"} with
+\strong{Code inspection.} \code{return_code = TRUE} under \code{"auto"} returns the
+native Stan program for a model with a structure only that route fits,
+and needs no CmdStan to do so. Otherwise \code{return_code = TRUE} and
+\code{review_code = TRUE} under \code{"auto"} resolve to brms, but only when brms
+can represent the model. Where it cannot, the call refuses with
+\code{auto_no_active_route} instead of returning the code for a different
+model. \code{backend = "stan"} with \code{return_code = TRUE} returns the
+package's own Stan program as one string. \code{backend = "inla"} with
 \code{return_code = TRUE} returns the INLA formula, family and
 hyperparameter list. With \code{review_code = TRUE} it refuses until the
 INLA-side code slot lands.}
@@ -627,8 +635,9 @@ components.
 \item{\verb{$glm}}{A GLM-compatible object (class \code{c("flexybayes_glm", "glm", "lm")}) with posterior mean coefficients, vcov, residuals, fitted values,
 etc. Works with \code{summary()}, \code{emmeans()} and
 \code{marginaleffects()}.}
-\item{\verb{$brms} or \verb{$inla}}{The native backend object: a live \code{brmsfit}
-on the brms path, or INLA's own fitted object on the INLA path. Use
+\item{\verb{$brms}, \verb{$inla} or \verb{$stan}}{The native backend object: a live
+\code{brmsfit} on the brms path, INLA's own fitted object on the INLA path,
+or cmdstanr's \code{CmdStanMCMC} on the native Stan route. Use
 with \code{bayesplot}, \code{posterior::as_draws()}, and each engine's own
 accessors.}
 \item{\verb{$extras}}{Additional outputs: posterior \code{summary}, \code{convergence}
@@ -639,8 +648,9 @@ thread settings and the seed the fit ran with, which \code{print()} shows.}
 }
 
 If \code{return_code = TRUE}, returns the generated backend code instead: a
-character string holding the Stan program on the brms path, or a list of
-the formula, family and hyperparameter specification on the INLA path.
+character string holding the Stan program on the brms path and on the
+native Stan route, or a list of the formula, family and hyperparameter
+specification on the INLA path.
 }
 \description{
 Specify mixed models using ASReml formula syntax and estimate them on one

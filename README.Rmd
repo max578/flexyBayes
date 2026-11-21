@@ -8,10 +8,11 @@ options(flexyBayes.silence_default_prior_note = TRUE, width = 80, digits = 3)
 # flexyBayes
 
 flexyBayes fits linear and generalised linear mixed models written in ASReml
-or brms syntax. It fits them with INLA, or with Stan through brms. If the
-chosen engine cannot fit a model, flexyBayes stops and says why.
+or brms syntax. It fits them with INLA, with Stan through brms, or with a
+Stan program of its own (`backend = "stan"`). If the chosen engine cannot fit
+a model, flexyBayes stops and says why.
 
-Version 0.19.1. Not on CRAN, and the functions may still change.
+Version 0.20.0. Not on CRAN, and the functions may still change.
 
 ## Installation
 
@@ -33,13 +34,24 @@ install.packages("INLA",
             INLA = "https://inla.r-inla-download.org/R/stable"))
 ```
 
+The native Stan route, `backend = "stan"`, needs cmdstanr, which is not on
+CRAN, and CmdStan 2.40 or later:
+
+``` r
+install.packages("cmdstanr",
+  repos = c("https://stan-dev.r-universe.dev", getOption("repos")))
+cmdstanr::install_cmdstan()
+```
+
 ## Dependencies
 
 flexyBayes needs R 4.1.0 or later. Its required packages install from CRAN
 with it. The two engines, INLA and brms, are optional, but at least one is
 needed. With `backend = "auto"`, a model INLA can fit goes to INLA when it is
-installed, and to brms otherwise. Packages used only by particular functions or
-vignettes are listed under Suggests in `DESCRIPTION`.
+installed, and to brms otherwise. A model with a structure only the native Stan
+route fits, such as `corh(f):g` or `chol(f):g`, goes to that route, which needs
+cmdstanr and CmdStan 2.40 or later. Packages used only by particular functions
+or vignettes are listed under Suggests in `DESCRIPTION`.
 
 ## Example
 

@@ -133,9 +133,9 @@
       brms = "fits",
       note = "One intercept SD, one slope SD and the correlation between
         them. brms takes `(x | g)` as written and reports `sd_<g>`,
-        `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes fits
-        estimated correlation matrices on brms only, and `backend = \"auto\"`
-        sends them there. On INLA the structure was one iid2d field under a
+        `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes does not fit
+        estimated correlation matrices on INLA, and `backend = \"auto\"`
+        sends this one to brms. On INLA the structure was one iid2d field under a
         joint Wishart prior. Paired against ASReml 4.2 and lme4 on
         `lme4::sleepstudy` it gave a slope variance of 46.4 at the posterior
         mode, against 35.08 and 35.07, and rescaling the response by ten
@@ -173,9 +173,10 @@
       spelling = "`~ us(f):g`",
       inla = "refuses",
       brms = "fits",
-      note = "Written `(0 + f | g)` on brms. flexyBayes fits estimated
-        correlation matrices on brms only, and `backend = \"auto\"` sends
-        them there. On INLA the structure was one iidKd field under a joint
+      note = "Written `(0 + f | g)` on brms. flexyBayes does not fit
+        estimated correlation matrices on INLA. `backend = \"auto\"` sends
+        `us(f):g` to brms, and the native Stan route fits it with
+        `backend = \"stan\"`. On INLA the structure was one iidKd field under a joint
         Wishart prior. On `agridat::besag.met` it gave a genetic correlation
         of 0.142 where ASReml gives 0.930, and eight identical calls on the
         response rescaled by ten did not converge and returned correlations
@@ -192,8 +193,9 @@
       spelling = "`~ corh(f):g`",
       inla = "refuses",
       brms = "refuses",
-      note = "flexyBayes has no lowering for this structure on either
-        engine. With one variance for every level and a correlation of zero
+      note = "flexyBayes has no lowering for this structure on INLA or
+        brms. The native Stan route fits it, and `backend = \"auto\"` sends
+        it there. With one variance for every level and a correlation of zero
         or more, the same covariance is `random = ~ g + f:g`, which fits on
         both engines. INLA has an exchangeable group model with one variance
         and one shared correlation, which flexyBayes does not use. Use
@@ -257,8 +259,10 @@
       spelling = "`~ us(trait):vm(gen)`",
       inla = "refuses",
       brms = "refuses",
-      note = "flexyBayes has no lowering for this structure on either
-        engine. brms writes it directly, as
+      note = "flexyBayes has no lowering for this structure on INLA or
+        brms. The native Stan route fits `us(trait):vm(g, K)`, with the
+        matrix named, and `backend = \"auto\"` sends it there. brms writes
+        it directly, as
         `(0 + trait | gr(gen, cov = K))` on data with one row per trait
         or with `mvbind()` on data with one column per trait. INLA can build
         it from a known-covariance field for each trait joined by a scaled
