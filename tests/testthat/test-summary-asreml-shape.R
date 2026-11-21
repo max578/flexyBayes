@@ -1114,3 +1114,84 @@ test_that("a route that recorded only means says so instead of inventing", {
   expect_true(all(is.na(vc$conf.high)))
   expect_identical(vc$note, rep("no interval recorded", 2L))
 })
+
+# ---- the model line of each native structure ---------------------------------
+
+test_that("the model line spells each native structure as it was fitted", {
+  set.seed(20261121L)
+  d <- expand.grid(
+    gen = factor(paste0("g", 1:6)),
+    env = factor(paste0("E", 1:4)),
+    rep = factor(1:2)
+  )
+  d$x <- stats::rnorm(nrow(d))
+  d$y <- stats::rnorm(nrow(d))
+  K <- diag(6)
+  dimnames(K) <- list(levels(d$gen), levels(d$gen))
+  random <- list(
+    "~chol(env, 1):gen" = "G: chol(env, 1):gen; R: units",
+    "~chol(env):gen" = "G: chol(env):gen; R: units",
+    "~chol(env, 3):gen" = "G: chol(env):gen; R: units",
+    "~corgh(env):gen" = "G: corgh(env):gen; R: units",
+    "~us(env):gen" = "G: us(env):gen; R: units",
+    "~cor(env):gen" = "G: cor(env):gen; R: units",
+    "~corh(env):gen" = "G: corh(env):gen; R: units",
+    "~diag(env):vm(gen, K)" = "G: diag(env):vm(gen, K); R: units",
+    "~id(env):vm(gen, K)" = "G: id(env):vm(gen, K); R: units",
+    "~vm(gen, K):id(env)" = "G: vm(gen, K):id(env); R: units",
+    "~us(env):ar1(rep)" = "G: us(env):ar1(rep); R: units",
+    "~str(~gen + gen:x, ~us(2):id(gen))" = paste0(
+      "G: str(~gen + gen:x, ~us(2):id(gen)); R: units"
+    ),
+    "~fa(env, 1):gen" = "G: fa(env, 1):gen; R: units",
+    "~diag(env):gen" = "G: diag(env):gen; R: units",
+    "~at(env, \"E1\"):gen" = "G: at(env, \"E1\"):gen; R: units"
+  )
+  for (spelling in names(random)) {
+    ir <- fb_from_asreml(
+      fixed = y ~ env,
+      random = stats::as.formula(spelling),
+      data = d,
+      known_matrices = list(K = K)
+    )
+    expect_identical(.fb_model_line(ir), random[[spelling]], label = spelling)
+  }
+
+  grid <- expand.grid(row = factor(1:8), col = factor(1:6))
+  grid$sec <- factor(ifelse(as.integer(grid$col) <= 3L, "a", "b"))
+  grid$y <- stats::rnorm(nrow(grid))
+  residual <- list(
+    "~ar1(row):ar1(col)" = paste0(
+      "G: none; R: ar1(row):ar1(col) residual, no nugget (3 parameters)"
+    ),
+    "~ar1v(row):ar1(col)" = paste0(
+      "G: none; R: ar1v(row):ar1(col) residual, no nugget (3 parameters)"
+    ),
+    "~ar1h(row):ar1(col)" = paste0(
+      "G: none; R: ar1h(row):ar1(col) residual, no nugget (10 parameters)"
+    ),
+    "~ar1(row):ar1h(col)" = paste0(
+      "G: none; R: ar1(row):ar1h(col) residual, no nugget (8 parameters)"
+    ),
+    "~dsum(ar1(row):ar1(col) | sec)" = paste0(
+      "G: none; R: dsum(~ ar1(row):ar1(col) | sec) residual, no nugget ",
+      "(3 parameters per level)"
+    ),
+    "~at(sec):ar1v(col):ar1(row)" = paste0(
+      "G: none; R: dsum(~ ar1v(col):ar1(row) | sec) residual, no nugget ",
+      "(3 parameters per level)"
+    )
+  )
+  for (spelling in names(residual)) {
+    ir <- fb_from_asreml(
+      fixed = y ~ 1,
+      residual = stats::as.formula(spelling),
+      data = grid
+    )
+    expect_identical(
+      .fb_model_line(ir),
+      residual[[spelling]],
+      label = spelling
+    )
+  }
+})

@@ -136,6 +136,27 @@
 # @keywords internal
 .fb_term_human_string <- function(term) {
   ttype <- term$type %||% "unknown"
+  # An AR1 field's spelling, with ar1v() or ar1h() where it was written so.
+  field <- function() {
+    if (.fb_term_native_only(term)) {
+      .fb_native_only_spelling(term)
+    } else {
+      .ar1_term_spelling(term)
+    }
+  }
+  # An AR1 field's parameters: its standard deviations (one per level of
+  # the factor written with ar1h(), otherwise one) and one correlation per
+  # AR1 margin.
+  field_n <- function() {
+    n_sd <- if (identical(term$row_variance, "per_level")) {
+      term$n_row
+    } else if (identical(term$col_variance, "per_level")) {
+      term$n_col
+    } else {
+      1L
+    }
+    n_sd + 1L + isTRUE(term$col_ar1)
+  }
   switch(
     ttype,
     simple = paste0(term$var, " iid"),
@@ -148,13 +169,10 @@
     # ar1() on the group with a fourth parameter it does not have.
     ar1_spatial_at = if (isTRUE(term$residual)) {
       paste0(
-        "dsum(~ ar1(",
-        term$row_var,
-        "):ar1(",
-        term$col_var,
-        ") | ",
-        term$by_var,
-        ") residual, no nugget (3 parameters per level)"
+        .fb_stan_sep_spelling(term),
+        " residual, no nugget (",
+        field_n(),
+        " parameters per level)"
       )
     } else {
       paste0(
@@ -165,19 +183,26 @@
       )
     },
     ar1_spatial = if (isTRUE(term$residual)) {
-      paste0(.ar1_term_spelling(term), " residual, no nugget (3 parameters)")
+      paste0(
+        field(),
+        " residual, no nugget (",
+        field_n(),
+        " parameters)"
+      )
     } else {
       paste0(
-        .ar1_term_spelling(term),
+        field(),
         if (isTRUE(term$col_ar1)) {
-          " field + nugget (4 parameters)"
+          paste0(" field + nugget (", field_n() + 1L, " parameters)")
         } else {
           paste0(
             " field, AR1 along ",
             term$row_var,
             " and independent across ",
             term$col_var,
-            ", + nugget (3 parameters)"
+            ", + nugget (",
+            field_n() + 1L,
+            " parameters)"
           )
         }
       )
@@ -188,9 +213,35 @@
     ped = paste0("ped(", term$var, ") pedigree"),
     nested = paste0(term$inner, " within ", term$outer),
     diag_gxe = paste0("diag(", term$outer, "):", term$inner),
-    us_gxe = paste0("us(", term$outer, "):", term$inner),
+    # corgh(), chol() and the banded chol(f, k) carry `param` and `rank`. A
+    # rank of w - 1 or w is the full-order chol(f), and is spelled so.
+    us_gxe = if (.fb_term_native_only(term)) {
+      full <- !is.null(term$rank) &&
+        !is.null(term$n_outer) &&
+        term$rank >= term$n_outer - 1L
+      if (full) {
+        term$rank <- NULL
+      }
+      .fb_native_only_spelling(term)
+    } else {
+      paste0("us(", term$outer, "):", term$inner)
+    },
     corh_gxe = paste0("corh(", term$outer, "):", term$inner),
-    fa_gxe = paste0("fa(", term$outer, ", k):", term$inner),
+    at_simple = paste0(
+      if (is.null(term$level)) {
+        paste0("diag(", term$outer, ")")
+      } else {
+        paste0("at(", term$outer, ", ", term$level, ")")
+      },
+      ":",
+      term$inner
+    ),
+    fa_gxe = .fb_fa_spelling(term),
+    # A composition of an outer and an inner structure, str() among them.
+    interaction_generic = ,
+    vm_gxe = ,
+    at_ar1_partial = ,
+    str = .fb_stan_kron_spelling(term),
     term$label %||% ttype
   )
 }
@@ -408,9 +459,19 @@
   # declaration says, and the cell has to report the fit instead of the
   # intention, see .fb_inla_wishart_sd_not_applied().
   not_applied <- names(ps$not_applied %||% character(0))
+  # A vm(g, K) or ped(g, A) term's standard deviation, sd_vm_<g>, runs
+  # under the prior keyed by its group, sd_<g>, as every engine applies it.
+  vm_vars <- .fb_vm_vars(.fb_fit_ir(object))
+  vm_key <- stats::setNames(
+    sprintf("sd_%s", vm_vars),
+    sprintf("sd_%s", .fb_vm_group(vm_vars))
+  )
+  keys <- components
+  hit <- keys %in% names(vm_key)
+  keys[hit] <- vm_key[keys[hit]]
 
-  vapply(
-    components,
+  cells <- vapply(
+    keys,
     function(cmp) {
       if (cmp %in% not_applied) {
         return("engine default")
@@ -487,6 +548,10 @@
     character(1L),
     USE.NAMES = FALSE
   )
+  if (inherits(object, "flexybayes_stan")) {
+    cells <- .fb_stan_varcomp_slot_priors(object, ps, components, cells)
+  }
+  cells
 }
 
 # .fb_legacy_bridge_priors() --- what the legacy scalar bridge actually
@@ -1201,7 +1266,9 @@
 # grouping factor, with the statistics named Estimate / Est.Error /
 # Q2.5 / Q97.5 (verified against brms 2.23.0 on a live fit). The array
 # is stacked effect by effect so the result is one data frame per
-# grouping factor whatever the effect count.
+# grouping factor whatever the effect count. A vm(g, K) or ped(g, A)
+# term's block is reported as `vm_<g>` (.fb_vm_group()), as on every
+# engine.
 #
 # @noRd
 # @keywords internal
@@ -1213,6 +1280,8 @@
   if (!is.list(re) || length(re) == 0L) {
     return(list())
   }
+  vm_vars <- .fb_vm_vars(.fb_fit_ir(object))
+  label <- function(nm) if (nm %in% vm_vars) .fb_vm_group(nm) else nm
 
   out <- lapply(names(re), function(nm) {
     arr <- re[[nm]]
@@ -1231,7 +1300,7 @@
     blocks <- lapply(effects, function(k) {
       lab <- if (length(effects) > 1L) paste0(levs, ":", k) else levs
       .fb_random_rows(
-        group = nm,
+        group = label(nm),
         level = lab,
         estimate = stat("Estimate", k),
         std_error = stat("Est.Error", k),
@@ -1241,7 +1310,7 @@
     })
     do.call(rbind, blocks)
   })
-  names(out) <- names(re)
+  names(out) <- vapply(names(re), label, character(1L), USE.NAMES = FALSE)
   out[!vapply(out, is.null, logical(1L))]
 }
 
@@ -2093,7 +2162,7 @@
 #' which is what [prior_summary()] reports and what the two are compared
 #' on.
 #'
-#' @param x A `summary.flexybayes` object, as returned by [summary()] on
+#' @param x A `summary.flexybayes` object, as returned by [summary.flexybayes()] on
 #'   a fitted model.
 #' @param digits Number of significant digits for the printed tables,
 #'   including the scales inside the `prior` cell.

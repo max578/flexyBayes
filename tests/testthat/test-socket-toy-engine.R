@@ -1,9 +1,9 @@
-# Engine socket, scenario S9 (unit 2.1j): a third engine, here a pure-R
+# Engine socket: a third engine, here a pure-R
 # Gibbs sampler defined under tests/, registers through .register_backend()
 # and fits y ~ x + (1 | g) from the parser to summary() with no edit to a
 # core file. The test fails if the socket needs a core edit.
 
-test_that("S9: a toy engine fits through flexybayes() with no core edit", {
+test_that("a toy engine fits through flexybayes() with no core edit", {
   skip_if_not_installed("posterior")
   withr::defer(flexyBayes:::.unregister_backend("toy_gibbs"))
   flexyBayes:::.register_backend(

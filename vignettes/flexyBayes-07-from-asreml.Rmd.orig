@@ -58,22 +58,23 @@ Most arguments and terms carry over unchanged.
 
 | ASReml-R | flexyBayes | Engine |
 |---|---|---|
-| `asreml(fixed = yield ~ gen, random = ~ rep, data = d)` | `flexybayes(fixed = yield ~ gen, random = ~ rep, data = d)` | INLA or brms |
-| `random = ~ rep + rep:block` | the same | INLA or brms |
-| `random = ~ diag(env):gen`, `~ at(env):gen` | the same | INLA or brms |
-| `random = ~ at(design, "split"):mainplot` | the same | INLA or brms |
-| `random = ~ us(env):gen` | the same | brms |
-| `residual = ~ dsum(~ units \| env)` | the same | INLA or brms |
-| `random = ~ diag(trial):gen`, `residual = ~ dsum(~ units \| trial)` on many trials | the same, but INLA uses empirical Bayes past 15 variance parameters | INLA or brms |
+| `asreml(fixed = yield ~ gen, random = ~ rep, data = d)` | `flexybayes(fixed = yield ~ gen, random = ~ rep, data = d)` | INLA, brms or native Stan |
+| `random = ~ rep + rep:block` | the same | INLA, brms or native Stan |
+| `random = ~ diag(env):gen`, `~ at(env):gen` | the same | INLA, brms or native Stan |
+| `random = ~ at(design, "split"):mainplot` | the same | INLA, brms or native Stan |
+| `random = ~ us(env):gen` | the same | brms or native Stan |
+| `random = ~ corh(env):gen` | the same | native Stan |
+| `residual = ~ dsum(~ units \| env)` | the same | INLA, brms or native Stan |
+| `random = ~ diag(trial):gen`, `residual = ~ dsum(~ units \| trial)` on many trials | the same, but INLA uses empirical Bayes past 15 variance parameters | INLA, brms or native Stan |
 | none: ASReml estimates each trial's variances on their own | `prior = fb_prior(sd(group = "trial:gen", by = "trial") ~ pooled(...))` | brms |
-| `random = ~ units`, `residual = ~ ar1(row):ar1(col)` | `random = ~ ar1(row):ar1(col)` | INLA |
-| `residual = ~ ar1(row):ar1(col)`, with no `units` | the same | INLA |
+| `random = ~ units`, `residual = ~ ar1(row):ar1(col)` | `random = ~ ar1(row):ar1(col)` | INLA or native Stan |
+| `residual = ~ ar1(row):ar1(col)`, with no `units` | the same | INLA or native Stan |
 | `random = ~ at(trial):ar1(row):ar1(col)` | the same | INLA |
 | `weights = wt` (a column name) | `weights = d$wt` (a vector) | INLA or brms |
 | `predict(m, classify = "gen")`, `gen` fixed or random | `predict(fit, classify = "gen")` | INLA or brms |
 | a trial the fit has not seen | `predict(fit, newdata = d_new, allow_new_levels = TRUE, mean_by = ~ trial)` | INLA or brms |
-| `vpredict(m, h2 ~ V1 / (V1 + V2))` | `vpredict(fit, h2 ~ sd_gen^2 / (sd_gen^2 + sigma^2))` | INLA or brms |
-| `summary(m)$varcomp` | `summary(fit)$varcomp` | INLA or brms |
+| `vpredict(m, h2 ~ V1 / (V1 + V2))` | `vpredict(fit, h2 ~ sd_gen^2 / (sd_gen^2 + sigma^2))` | INLA, brms or native Stan |
+| `summary(m)$varcomp` | `summary(fit)$varcomp` | INLA, brms or native Stan |
 
 Three differences run through the rest of the page.
 
@@ -395,7 +396,7 @@ The posterior median and the REML estimate agree to the second decimal.
 
 `us(env):gen` estimates every genotype variance and every covariance
 between environments. flexyBayes fits estimated correlation matrices on
-brms only, and INLA refuses the term by name:
+brms and on the native Stan route, and INLA refuses the term by name:
 
 ```{r us-inla}
 two <- droplevels(besag[besag$env %in% c("C1", "C2"), ])
@@ -557,7 +558,6 @@ refused <- function(...) {
 d <- besag
 c(
   fa = refused(yield ~ env, random = ~ fa(env, 1):gen, data = d),
-  corh = refused(yield ~ env, random = ~ corh(env):gen, data = d),
   dsum_ar1 = refused(yield ~ env, random = ~ gen,
                      residual = ~ dsum(~ ar1(rep) | env), data = d),
   us_on_inla = refused(yield ~ env, random = ~ us(env):gen, data = two,
@@ -574,10 +574,9 @@ c(
 
 | ASReml construct | Why flexyBayes refuses it | What to write instead |
 |---|---|---|
-| `fa(env, k):gen` | On simulated trials with a known covariance, the genetic-correlation intervals of INLA fits covered the true value less often than required, and there is no factor-analytic lowering for brms (`inst/TRANSLATION.md` has the measurements) | `diag(env):gen`, or `us(env):gen` on brms for a few environments |
-| `corh(env):gen` | No lowering on either engine | `diag(env):gen`, or `us(env):gen` on brms |
+| `fa(env, k):gen`, `rr(env, k):gen` | On simulated trials with a known covariance, the genetic-correlation intervals of INLA fits covered the true value less often than required, there is no factor-analytic lowering for brms (`inst/TRANSLATION.md` has the measurements), and the native Stan route refuses every rank because none has passed its validation. `rr()` is read as `fa()` | `diag(env):gen`, or `us(env):gen` on brms or native Stan for a few environments |
 | `dsum(~ ar1(x) \| env)` | Reducing it to one variance per section would drop the structure written | `dsum(~ units \| env)` |
-| `us(env):gen` with `backend = "inla"` | On INLA the fitted covariance did not match REML and changed when the response was rescaled (`inst/TRANSLATION.md`) | `backend = "auto"` or `"brms"` |
+| `us(env):gen` with `backend = "inla"` | On INLA the fitted covariance did not match REML and changed when the response was rescaled (`inst/TRANSLATION.md`) | `backend = "auto"`, `"brms"` or `"stan"` |
 | `random = ~ ar1(row):ar1(col)` with `residual = ~ ar1(row):ar1(col)` | The same field written twice | one of the two |
 | `residual = ~ ar1(t)` | A one-dimensional residual with no nugget, which flexyBayes does not fit | `random = ~ ar1(t)`, which adds an independent plot error |
 | `at(trial):ar1(row):ar1(col)` with `backend = "brms"` | brms has no AR1 x AR1 field | `backend = "inla"` |

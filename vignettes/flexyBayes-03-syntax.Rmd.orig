@@ -18,7 +18,8 @@ library(flexyBayes)
 ```
 
 This vignette lists the ASReml
-spellings flexyBayes reads, what each is for, and which engine fits it. A
+spellings flexyBayes reads, what each is for, and which engine fits it. In
+the Engine columns, native Stan is `backend = "stan"`. A
 spelling the chosen engine cannot fit stops with a message that names it and
 says what to write instead. Under the default `backend = "auto"`, flexyBayes
 chooses the engine and reports its choice.
@@ -44,43 +45,50 @@ Each term has one variance unless stated otherwise.
 
 | Spelling | Use | Engine |
 |---|---|---|
-| `~ gen`, `~ id(gen)`, `~ ide(gen)` | Levels treated as a sample, each shrunk toward the mean | both |
-| `~ rep:block` | Blocks nested within replicates, as in an alpha design | both |
-| `~ gen:env` | Genotype-by-environment effects with one variance | both |
-| `~ diag(env):gen` | A separate genotype variance in each environment, with no covariance. `idh()` and `at()` are synonyms | both |
-| `~ at(design, "split"):mainplot` | An effect only where `design` takes the named levels, with a variance for each | both |
-| `~ us(env):gen` | All genotype variances and covariances between environments | brms |
-| `~ vm(gen, K)` | A known relationship matrix, as in genomic prediction | both |
-| `~ ped(animal, A)` | The same with a pedigree matrix, in the ASReml 3 spelling (ASReml 4 uses `vm()`) | both |
-| `~ ar1(row):ar1(col)` | A separable autoregressive field over a plot grid, plus independent plot error | INLA |
-| `~ ar1(t)` | An autoregressive field in one dimension | INLA |
-| `~ ar1(t):g` | An autoregressive field within each level of `g`, independent between levels | INLA |
+| `~ gen`, `~ id(gen)`, `~ ide(gen)` | Levels treated as a sample, each shrunk toward the mean | INLA, brms, native Stan |
+| `~ rep:block` | Blocks nested within replicates, as in an alpha design | INLA, brms, native Stan |
+| `~ gen:env` | Genotype-by-environment effects with one variance | INLA, brms, native Stan |
+| `~ diag(env):gen` | A separate genotype variance in each environment, with no covariance. `idh()` and `at()` are synonyms | INLA, brms, native Stan |
+| `~ at(design, "split"):mainplot` | An effect only where `design` takes the named levels, with a variance for each | INLA, brms, native Stan |
+| `~ us(env):gen` | All genotype variances and covariances between environments | brms, native Stan |
+| `~ vm(gen, K)` | A known relationship matrix, as in genomic prediction | INLA, brms, native Stan |
+| `~ ped(animal, A)` | The same with a pedigree matrix, in the ASReml 3 spelling (ASReml 4 uses `vm()`) | INLA, brms |
+| `~ ar1(row):ar1(col)` | A separable autoregressive field over a plot grid, plus independent plot error | INLA, native Stan |
+| `~ ar1(t)` | An autoregressive field in one dimension | INLA, native Stan |
+| `~ ar1(t):g` | An autoregressive field within each level of `g`, independent between levels | INLA, native Stan |
 | `~ id(trial):ar1(row):ar1(col)` | One field per trial, with the correlations shared across trials | INLA |
 | `~ at(trial):ar1(row):ar1(col)` | One field per trial, each with its own variance and correlations. `at(trial, "T1")` keeps the named trials | INLA |
 | `~ spl(x)` | A penalised spline, fitted as a second-order random walk. It is similar to, but not the same as, ASReml's spline | INLA |
 | `(x \| g)` | Correlated random intercept and slope | brms |
-| `(x \|\| g)` | Uncorrelated random intercept and slope | both |
+| `(x \|\| g)` | Uncorrelated random intercept and slope | INLA, brms |
 
 # Residual
 
 | Spelling | Use | Engine |
 |---|---|---|
-| `~ units` | Independent residuals with one variance (the default) | both |
-| `~ dsum(~ units \| env)` | One residual variance per environment | both |
-| `~ at(env):units` | The same, in ASReml 3's spelling | both |
-| `~ ar1(row):ar1(col)` | A separable autoregressive residual with no independent plot error, for a Gaussian response | INLA |
-| `~ dsum(~ ar1(row):ar1(col) \| trial)` | The same residual in each trial, with its own variance and correlations | INLA |
+| `~ units` | Independent residuals with one variance (the default) | INLA, brms, native Stan |
+| `~ dsum(~ units \| env)` | One residual variance per environment | INLA, brms, native Stan |
+| `~ at(env):units` | The same, in ASReml 3's spelling | INLA, brms, native Stan |
+| `~ ar1(row):ar1(col)` | A separable autoregressive residual with no independent plot error, for a Gaussian response | INLA, native Stan |
+| `~ dsum(~ ar1(row):ar1(col) \| trial)` | The same residual in each trial, with its own variance and correlations | INLA, native Stan |
 
 # Families
 
 `gaussian`, `binomial`, `poisson`, `negative_binomial`, `gamma` and `beta` on
-both engines. `hurdle_gamma` on brms only.
+INLA and brms. `hurdle_gamma` on brms only. The native Stan route fits
+`gaussian` with the identity link only.
 
 # Not supported
 
+The spellings below are not fitted on INLA or brms. The native Stan route,
+`backend = "stan"`, fits `corh(env):gen`, `cor(env):gen`, `str(...)` and
+`us(trait):vm(gen, K)`, and `backend = "auto"` sends a model with one of them
+there (`?flexybayes_stan`). It refuses the other spellings below, `fa()`
+included.
+
 | Spelling | Alternative |
 |---|---|
-| `~ fa(env, k):gen` | `diag(env):gen` on either engine, or `us(env):gen` on brms (repeated INLA fits gave different covariances when the genetic signal was weak) |
+| `~ fa(env, k):gen`, `~ rr(env, k):gen` | `diag(env):gen` on any engine, or `us(env):gen` on brms or native Stan. No rank of `fa()` is fitted on any engine (repeated INLA fits gave different covariances when the genetic signal was weak), and `rr()` is read as `fa()` |
 | `~ corh(env):gen` | `~ gen + env:gen`, if one genetic variance for all environments and a correlation of zero or more are acceptable |
 | `~ us(trait):vm(gen)` | Fit it in brms directly as `(0 + trait \| gr(gen, cov = K))`, or fit each trait separately |
 | `~ cor(env):gen` | `us(env):gen` on brms, or `diag(env):gen` without correlations |
@@ -89,8 +97,8 @@ both engines. `hurdle_gamma` on brms only.
 | `~ te(x, y)`, `~ ti(x, y)`, `~ t2(x, y)` | `spl(x)` for one covariate |
 | `residual = ~ ar1(t)` | The same field on the random side, which adds an independent plot error |
 
-ASReml's `ante`, `chol`, `corb`, `corg`, `corgh`, `sfa`, `rr`, `own`, `exp`,
-`gau` and `mtrn` are not recognised. The error message suggests the nearest
+ASReml's `ante`, `corb`, `corg`, `sfa`, `own`, `exp`, `gau` and `mtrn` are
+not recognised. The error message suggests the nearest
 spelling that is.
 
 Every message flexyBayes can stop with is listed by `fb_refusals()`:

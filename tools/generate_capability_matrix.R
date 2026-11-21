@@ -15,6 +15,12 @@
 #
 #   Rscript tools/generate_capability_matrix.R
 #
+# The Markdown blocks also carry the native Stan column, read from the code:
+# every spelling a row lists is run on `backend = "stan"` up to compilation by
+# tools/native_stan_cells.R, which holds one probe per spelling. A row with no
+# probe there stops the script before anything is written. The CSV keeps the
+# INLA and brms cells the execution grid runs.
+#
 # tests/testthat/test-capability-matrix.R fails when a committed Markdown
 # block differs from a fresh render, and
 # tests/testthat/test-installed-evidence-parity.R fails when the installed
@@ -31,12 +37,16 @@ if (!file.exists("DESCRIPTION")) {
 
 # load_all() instead of library(): the generator reads internal
 # functions, and the source tree is the version being documented.
-if (!requireNamespace("pkgload", quietly = TRUE)) {
-  stop(
-    "tools/generate_capability_matrix.R needs pkgload (a devtools ",
-    "dependency) to load the source tree.",
-    call. = FALSE
-  )
+for (pkg in c("pkgload", "testthat")) {
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    stop(
+      "tools/generate_capability_matrix.R needs ",
+      pkg,
+      " (a devtools dependency) to load the source tree and run the native ",
+      "Stan probes.",
+      call. = FALSE
+    )
+  }
 }
 pkgload::load_all(".", quiet = TRUE, export_all = TRUE)
 
@@ -61,9 +71,22 @@ m_elsewhere <- .fb_capability_grid_m_executed_elsewhere()
 .fb_capability_grid_check_drift(cap, m_calls, m_elsewhere)
 cells <- .fb_capability_grid_cells(cap, m_calls)
 
+source("tools/native_stan_cells.R")
+native <- .fb_native_capability_cells()
+for (i in which(nzchar(native$warnings))) {
+  message(
+    "warning from the native probe ",
+    native$key[[i]],
+    " / ",
+    native$spelling[[i]],
+    ": ",
+    native$warnings[[i]]
+  )
+}
+
 for (target in names(md_targets)) {
   before <- readLines(target, warn = FALSE)
-  splice(target, write = TRUE, layout = md_targets[[target]])
+  splice(target, write = TRUE, layout = md_targets[[target]], native = native)
   after <- readLines(target, warn = FALSE)
   status <- if (identical(before, after)) "unchanged" else "updated"
   cat(sprintf("[capability-matrix] %s: %s\n", target, status))

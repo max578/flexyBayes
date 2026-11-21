@@ -183,6 +183,15 @@ test_that("parse_formula keeps a structured dsum() inner (no silent drop)", {
     flexyBayes:::.parse_formula(~ dsum(~ ar1(xf) | env), dat),
     "structured residual"
   )
+  # The refusal names both inner terms dsum() fits, and promises nothing.
+  err <- tryCatch(
+    flexyBayes:::.parse_formula(~ dsum(~ ar1v(xf):ar1(yf) | env), dat),
+    error = function(e) e
+  )
+  expect_identical(err$reason_code, "dsum_structured_inner_unsupported")
+  expect_match(conditionMessage(err), "ar1(r):ar1(c)", fixed = TRUE)
+  expect_false(grepl("only as a", conditionMessage(err), fixed = TRUE))
+  expect_false(grepl("planned", conditionMessage(err), fixed = TRUE))
 })
 
 test_that(".dsum_inner_is_plain_units allows only units / id(units)", {

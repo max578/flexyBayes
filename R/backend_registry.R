@@ -394,6 +394,12 @@
 .BRMS_RESIDUAL_TYPE_ALLOWLIST <- c("units", "at_units")
 
 .capability_brms <- function(fb) {
+  # idv(), corgh(), chol(), ar1v() and ar1h() read into the plain nodes with
+  # a field naming the parameterisation, which the brms lowering would not
+  # read. They are refused by name before any term is looked at.
+  if (!is.null(.fb_native_only_message(fb))) {
+    return("structure_native_stan_only")
+  }
   rt <- fb$random_terms %||% list()
   for (t in rt) {
     ty <- t$type %||% ""
@@ -526,9 +532,10 @@
     default_in_auto = FALSE,
     capability_predicate = .capability_brms
   )
-  # The native Stan route (R/emit_stan.R, R/fit_stan.R). Opt-in like brms,
-  # and `auto` never tries it. The emitter refuses by name any part of the
-  # model no module lowers.
+  # The native Stan route (R/emit_stan.R, R/fit_stan.R). It is not an auto
+  # candidate: `auto` sends a model there only when no other engine fits it,
+  # by the auto_native_only_to_stan row of .routing_policy_table(). The
+  # emitter refuses by name any part of the model no module lowers.
   .register_backend(
     name = "stan",
     status = "active",

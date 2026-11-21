@@ -203,6 +203,129 @@ test_that("a program whose prior differs from the IR fails the readback", {
 })
 
 
+# A small program whose model block is `model`; the parameters are `b` and
+# `sigma`, so a prior on either one is read back and the likelihood is not.
+rb_program <- function(model) {
+  c(
+    "data {",
+    "  int<lower=1> N;",
+    "  vector[N] y;",
+    "}",
+    "parameters {",
+    "  real b;",
+    "  real<lower=0> sigma;",
+    "}",
+    "model {",
+    model,
+    "}"
+  )
+}
+
+rb_priors <- c(
+  "  target += normal_lpdf(b | 0, 10);",
+  "  target += lognormal_lpdf(sigma | 0, 1);",
+  "  target += normal_lpdf(y | eta, sigma);"
+)
+
+test_that("a braced loop before the priors does not cut the model block short", {
+  program <- rb_program(c(
+    "  vector[N] eta = rep_vector(b, N);",
+    "  for (i in 1:N) {",
+    "    eta[i] += 0;",
+    "  }",
+    rb_priors
+  ))
+  rb <- .fb_stan_prior_readback(program)
+  expect_identical(rb$parameter, c("b", "sigma"))
+  expect_identical(rb$distribution, c("normal", "lognormal"))
+  expect_identical(rb$arguments, c("0, 10", "0, 1"))
+  # The block holds every line between its braces, the loop's included.
+  expect_identical(
+    .fb_stan_block(trimws(program), "model"),
+    trimws(c(
+      "  vector[N] eta = rep_vector(b, N);",
+      "  for (i in 1:N) {",
+      "    eta[i] += 0;",
+      "  }",
+      rb_priors
+    ))
+  )
+})
+
+test_that("nested blocks, if and else are matched brace for brace", {
+  program <- rb_program(c(
+    "  vector[N] eta = rep_vector(b, N);",
+    "  target += normal_lpdf(b | 0, 10);",
+    "  for (i in 1:N) {",
+    "    if (i > 1) {",
+    "      eta[i] += 0;",
+    "    } else {",
+    "      {",
+    "        eta[i] += 1;",
+    "      }",
+    "    }",
+    "  }",
+    "  target += lognormal_lpdf(sigma | 0, 1);",
+    "  target += normal_lpdf(y | eta, sigma);"
+  ))
+  expect_identical(
+    .fb_stan_prior_readback(program)$parameter,
+    c("b", "sigma")
+  )
+})
+
+test_that("a brace in a comment or a string does not move the block's end", {
+  program <- rb_program(c(
+    "  vector[N] eta = rep_vector(b, N);",
+    "  for (i in 1:N) { // opens {",
+    "    eta[i] += 0;",
+    "    print(\"a closing brace }\");",
+    "  } /* closes */",
+    "  /* a block comment",
+    "  }",
+    "  with a closing brace on a line of its own",
+    "  */",
+    rb_priors
+  ))
+  expect_identical(
+    .fb_stan_prior_readback(program)$parameter,
+    c("b", "sigma")
+  )
+  # An opening brace in a comment or a string does not hide the block's end,
+  # and a comment marker inside a string does not start a comment.
+  program <- rb_program(c(
+    "  // a comment with an opening brace {",
+    "  print(\"an opening brace {\");",
+    "  print(\"/* not a comment, and a lone brace }\");",
+    "  print(\"// not a comment either {\");",
+    rb_priors
+  ))
+  expect_identical(
+    .fb_stan_prior_readback(program)$parameter,
+    c("b", "sigma")
+  )
+  expect_identical(
+    .fb_stan_block(trimws(program), "model"),
+    c(
+      "// a comment with an opening brace {",
+      "print(\"an opening brace {\");",
+      "print(\"/* not a comment, and a lone brace }\");",
+      "print(\"// not a comment either {\");",
+      trimws(rb_priors)
+    )
+  )
+})
+
+test_that("a missing block is empty and an unclosed one is an error", {
+  lines <- c("parameters {", "real b;", "}")
+  expect_identical(.fb_stan_block(lines, "model"), character(0))
+  expect_error(
+    .fb_stan_block(c("model {", "for (i in 1:N) {", "}"), "model"),
+    "no closing brace"
+  )
+})
+
+
 # Registry, vocabulary and refusals -----------------------------------------
 
 test_that("the native Stan engine is registered with its hooks", {
@@ -262,6 +385,60 @@ test_that("flexybayes() takes backend = \"stan\" and names it on refusal", {
   expect_match(conditionMessage(err), "\"inla\", \"brms\" and \"stan\"")
 })
 
+test_that("a refusal names the bar term and the addition term it refuses", {
+  d <- stan_fit_data()
+  d$w <- seq(0.5, 1.5, length.out = nrow(d))
+  refusal <- function(...) {
+    tryCatch(
+      suppressMessages(flexybayes(
+        ...,
+        data = d,
+        backend = "stan",
+        return_code = TRUE,
+        verbose = FALSE
+      )),
+      error = function(e) e
+    )
+  }
+  bar <- refusal(y ~ x + (1 | g))
+  weights <- refusal(y ~ x, random = ~g, weights = d$w)
+  for (err in list(bar, weights)) {
+    expect_identical(err$reason_code, "native_stan_not_lowered")
+    expect_false(grepl(" , ", conditionMessage(err), fixed = TRUE))
+  }
+  expect_match(conditionMessage(bar), "brms grammar", fixed = TRUE)
+  expect_match(conditionMessage(bar), "random = ~ g", fixed = TRUE)
+  expect_match(
+    conditionMessage(weights),
+    "the response addition term weights",
+    fixed = TRUE
+  )
+})
+
+test_that("a known matrix no term reads is refused for that reason", {
+  d <- stan_fit_data()
+  K <- diag(nlevels(d$g))
+  dimnames(K) <- list(levels(d$g), levels(d$g))
+  err <- tryCatch(
+    suppressMessages(flexybayes(
+      y ~ x,
+      random = ~g,
+      data = d,
+      known_matrices = list(K = K),
+      backend = "stan",
+      return_code = TRUE,
+      verbose = FALSE
+    )),
+    error = function(e) e
+  )
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  msg <- conditionMessage(err)
+  expect_match(msg, "`known_matrices` names K", fixed = TRUE)
+  expect_match(msg, "vm(g, K)", fixed = TRUE)
+  expect_false(grepl("has no module", msg, fixed = TRUE))
+  expect_false(grepl("backend = \"inla\"", msg, fixed = TRUE))
+})
+
 test_that("a method the native route lacks is refused by name", {
   fit <- structure(
     list(extras = list()),
@@ -271,6 +448,13 @@ test_that("a method the native route lacks is refused by name", {
   expect_identical(err$reason_code, "native_stan_method_unavailable")
   err <- tryCatch(fb_log_posterior(fit), error = function(e) e)
   expect_identical(err$reason_code, "log_density_producer_unavailable")
+  # A native fit carries its response, and logLik() is refused for the
+  # route, not for a missing family.
+  fit$glm <- list(y = c(1, 2, 3))
+  err <- tryCatch(stats::logLik(fit), error = function(e) e)
+  expect_identical(err$reason_code, "native_stan_method_unavailable")
+  expect_match(conditionMessage(err), "^logLik\\(\\) is not available")
+  expect_false(grepl("response family", conditionMessage(err), fixed = TRUE))
 })
 
 test_that("the native verdict votes as the brms verdict does", {

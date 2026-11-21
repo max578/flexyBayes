@@ -348,7 +348,8 @@ fb_plan <- function(
     gate_accepted &&
     !preflight_refused &&
     inla_installed &&
-    backend != "brms"
+    backend != "brms" &&
+    !identical(routing$chosen_backend, "stan")
   gaussian_contained <- identical(fb$family, "gaussian")
   if (
     (isTRUE(aggregate) || identical(aggregate, "auto")) &&
@@ -418,13 +419,25 @@ fb_plan <- function(
   } else {
     list(ok = TRUE)
   }
-  will_fit_final <- !preflight_refused && route_resolved && isTRUE(brms_cap$ok)
+  # The checks a native Stan fit makes before it compiles: the toolchain,
+  # then a module for every part of the model.
+  stan_cap <- if (identical(chosen_backend, "stan")) {
+    .fb_stan_route_check(fb, data, known_matrices)
+  } else {
+    list(ok = TRUE)
+  }
+  will_fit_final <- !preflight_refused &&
+    route_resolved &&
+    isTRUE(brms_cap$ok) &&
+    isTRUE(stan_cap$ok)
   will_fit_reason <- if (will_fit_final) {
     NA_character_
   } else if (preflight_refused) {
     "preflight refused"
   } else if (!isTRUE(brms_cap$ok)) {
     paste0("brms refuses: ", brms_cap$reason_code)
+  } else if (!isTRUE(stan_cap$ok)) {
+    paste0("native Stan refuses: ", stan_cap$reason_code)
   } else {
     paste0("no active route: ", chosen_reason)
   }
@@ -678,6 +691,9 @@ fb_plan <- function(
       return("INLA Laplace (aggregated)")
     }
     return("INLA Laplace")
+  }
+  if (identical(backend, "stan")) {
+    return("native Stan HMC")
   }
   backend
 }

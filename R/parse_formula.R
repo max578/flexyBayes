@@ -462,7 +462,15 @@
     right <- .walk(expr[[3]])
     l <- if (length(left)) left[[1]] else list(type = "unknown")
     r <- if (length(right)) right[[1]] else list(type = "unknown")
-    return(.classify_interaction(l, r))
+    out <- .classify_interaction(l, r)
+    # An idv() factor inside an interaction is recorded on the combined
+    # node, so the engines that do not fit the spelling can refuse it by
+    # name instead of reading it as id().
+    spelled <- c(l$spelled, l$part_spelled, r$spelled, r$part_spelled)
+    if (length(spelled) > 0L) {
+      out[[1L]]$part_spelled <- spelled[[1L]]
+    }
+    return(out)
   }
 
   # The argument contract is checked once, here, before any branch indexes
@@ -516,6 +524,12 @@
     },
     "ide" = ,
     "id" = list(list(type = "ide", var = .dep(expr, 2))),
+    # idv() is ASReml's identity with its own variance parameter. It is the
+    # same covariance as id() (ASReml returns the same log-likelihood for
+    # both), so it reads into the same node. `spelled` keeps the written
+    # name, because ASReml names the component after it (`rep!rep` for
+    # idv(rep)), and marks the node as one only the native Stan route fits.
+    "idv" = list(list(type = "ide", var = .dep(expr, 2), spelled = "idv")),
     # ped() gains optional use_sparse_precision
     # flag that routes through the sparse-precision format internally.
     "ped" = {
@@ -571,6 +585,30 @@
       zero = .fb_fa_zero_levels(expr, fn)
     )),
     "us" = list(list(type = "us", var = .dep(expr, 2))),
+    # corgh() and chol() are the unstructured covariance under two other
+    # parameterisations: correlations with heterogeneous variances, and the
+    # Cholesky factor. chol(f, k) keeps the first k sub-diagonal bands of
+    # the factor; without k, or with k equal to the number of levels, it is
+    # the full order. Each reads into the us node with `param` naming the
+    # parameterisation, so no engine can take it for the plain us().
+    "corgh" = list(list(type = "us", var = .dep(expr, 2), param = "corgh")),
+    "chol" = list(list(
+      type = "us",
+      var = .dep(expr, 2),
+      param = "chol",
+      rank = if (length(expr) > 2L) {
+        .fb_literal_count(
+          expr,
+          3L,
+          fn = "chol",
+          what = "order",
+          symbol = "k",
+          reason_code = "chol_rank_invalid"
+        )
+      } else {
+        NULL
+      }
+    )),
     "at" = list(list(
       type = "at",
       var = .dep(expr, 2),
@@ -599,6 +637,16 @@
     # form, both of which it is genuinely different from.
     "corh" = list(list(type = "corh", var = .dep(expr, 2))),
     "ar1" = list(list(type = "ar1", var = .dep(expr, 2))),
+    # ar1v() and ar1h() are the AR1 correlation with one variance, and with
+    # one variance per level. Each reads into the ar1 node with `variance`
+    # naming which, and .classify_interaction() carries it onto the
+    # separable and grouped fields.
+    "ar1v" = list(list(type = "ar1", var = .dep(expr, 2), variance = "single")),
+    "ar1h" = list(list(
+      type = "ar1",
+      var = .dep(expr, 2),
+      variance = "per_level"
+    )),
     "ar2" = list(list(type = "ar2", var = .dep(expr, 2))),
     "cor" = list(list(type = "cor", var = .dep(expr, 2))),
     "str" = list(list(
@@ -700,12 +748,12 @@
           written = written
         ))
       } else {
-        # Fidelity guard: dsum() is represented ONLY as a per-region
-        # heteroscedastic variance (the inner term is `units`). A
-        # structured inner (ar1(), ar1():ar1(), us(), ...) would otherwise
-        # be silently reduced to at_units, fitting a heteroscedastic
-        # model where a per-region spatial one was requested. Refuse loudly
-        # instead of silently reducing the model.
+        # Fidelity guard: dsum() fits `units`, a per-region heteroscedastic
+        # variance, or the separable ar1(r):ar1(c) field, one per region.
+        # Any other inner term (ar1(), us(), ar1v(), ...) would otherwise be
+        # silently reduced to at_units, fitting a heteroscedastic model
+        # where a per-region structured one was requested, so it is refused
+        # instead.
         if (.dsum_inner_is_separable_ar1(parsed$inner)) {
           inner <- parsed$inner
           return(list(list(
@@ -725,13 +773,14 @@
             message = sprintf(
               paste0(
                 "dsum(~ %1$s | %2$s) requests a per-region structured ",
-                "residual, but flexyBayes represents dsum() only as a ",
-                "per-region heteroscedastic variance (inner = units). The ",
-                "structure `%1$s` would be silently dropped. Use ",
-                "dsum(~ units | %2$s) for per-region variances, or fit the ",
-                "structured residual on a single region with ~ %1$s (no ",
-                "dsum). Per-region structured residuals are planned for a ",
-                "future release."
+                "residual flexyBayes does not fit. Inside dsum() it fits ",
+                "`units`, one residual variance per level of %2$s, or the ",
+                "separable field ar1(r):ar1(c), one field per level, and ",
+                "`%1$s` is neither. Fitting it as a per-region variance would ",
+                "drop the structure written, so it is refused. Use ",
+                "dsum(~ units | %2$s) for ",
+                "per-region variances, or fit the structured residual on a ",
+                "single region with ~ %1$s (no dsum)."
               ),
               inner_txt,
               parsed$grp
@@ -779,9 +828,13 @@
 .asreml_function_vocabulary <- function() {
   c(
     "ar1",
+    "ar1h",
+    "ar1v",
     "ar2",
     "at",
+    "chol",
     "cor",
+    "corgh",
     "corh",
     "diag",
     "dsum",
@@ -789,6 +842,7 @@
     "id",
     "ide",
     "idh",
+    "idv",
     "lin",
     "ped",
     "pol",
@@ -878,11 +932,11 @@
     is_ar1(expr[[3L]])
 }
 
-# A dsum() inner term is "plain units", the only residual structure
-# flexyBayes represents through dsum() (a per-region heteroscedastic
-# variance). Anything else (ar1(), ar1():ar1(), us(), ...) is structured.
-# Instead of being silently reduced to at_units it is refused with
-# dsum_structured_inner_unsupported.
+# A dsum() inner term is "plain units", a per-region heteroscedastic
+# variance. The separable ar1(r):ar1(c) field is read before this check.
+# Anything else (ar1(), us(), ar1v(r):ar1(c), ...) is refused with
+# dsum_structured_inner_unsupported instead of being silently reduced to
+# at_units.
 .dsum_inner_is_plain_units <- function(expr) {
   if (is.null(expr)) {
     return(FALSE)
@@ -900,6 +954,16 @@
     }
   }
   FALSE
+}
+
+# A node with the named fields added, leaving out those that are NULL. The
+# parameterisation fields of corgh(), chol(), ar1v() and ar1h() travel this
+# way from a factor's node onto the node of the interaction it sits in, and
+# the plain spellings' nodes stay exactly as they were.
+.fb_carry_fields <- function(node, ...) {
+  fields <- Filter(Negate(is.null), list(...))
+  node[names(fields)] <- fields
+  node
 }
 
 # The bare node type each becomes when `:` pairs it with a plain inner
@@ -947,11 +1011,17 @@
     return(.fb_fa_gxe_node(r, l, fa_left = FALSE))
   }
   # US GxE:     us(env) : id(geno)
+  # corgh(env):gen and chol(env, k):gen carry their parameterisation and
+  # order onto the node.
   if (lt == "us" && rt %in% c("id", "ide", "simple")) {
-    return(list(list(
-      type = .FB_GXE_PAIR_TYPE[["us"]],
-      outer = l$var,
-      inner = r$var
+    return(list(.fb_carry_fields(
+      list(
+        type = .FB_GXE_PAIR_TYPE[["us"]],
+        outer = l$var,
+        inner = r$var
+      ),
+      param = l$param,
+      rank = l$rank
     )))
   }
   # CORH GxE:   corh(env) : id(geno), heterogeneous variances, ONE shared
@@ -973,12 +1043,18 @@
     )))
   }
   # AR1 spatial
+  # ar1v() and ar1h() on either factor carry their variance onto the node,
+  # as row_variance for the first factor and col_variance for the second.
   if (lt == "ar1" && rt %in% c("ar1", "id", "ide", "simple", "units")) {
-    return(list(list(
-      type = "ar1_spatial",
-      row_var = l$var,
-      col_var = r$var,
-      col_ar1 = (rt == "ar1")
+    return(list(.fb_carry_fields(
+      list(
+        type = "ar1_spatial",
+        row_var = l$var,
+        col_var = r$var,
+        col_ar1 = (rt == "ar1")
+      ),
+      row_variance = l$variance,
+      col_variance = r$variance
     )))
   }
   # The grouped field with the factors in the other order: g:ar1(t),
@@ -988,21 +1064,27 @@
   # orders parse to the same node, AR1 along the ar1() factor and
   # independent across the plain one.
   if (lt %in% c("simple", "id", "ide") && rt == "ar1") {
-    return(list(list(
-      type = "ar1_spatial",
-      row_var = r$var,
-      col_var = l$var,
-      col_ar1 = FALSE
+    return(list(.fb_carry_fields(
+      list(
+        type = "ar1_spatial",
+        row_var = r$var,
+        col_var = l$var,
+        col_ar1 = FALSE
+      ),
+      row_variance = r$variance
     )))
   }
   # at(trial):ar1(row) is the first half of at(trial):ar1(row):ar1(col).
   # A:b:c parses as (a:b):c, so the next fold completes it.
   if (lt == "at" && rt == "ar1") {
-    return(list(list(
-      type = "at_ar1_partial",
-      at_var = l$var,
-      level = l$level,
-      row_var = r$var
+    return(list(.fb_carry_fields(
+      list(
+        type = "at_ar1_partial",
+        at_var = l$var,
+        level = l$level,
+        row_var = r$var
+      ),
+      row_variance = r$variance
     )))
   }
   # at(trial):ar1(row):ar1(col), ASReml's separate field per level of
@@ -1012,13 +1094,17 @@
     identical(lt, "at_ar1_partial") &&
       rt %in% c("ar1", "id", "ide", "simple")
   ) {
-    return(list(list(
-      type = "ar1_spatial_at",
-      row_var = l$row_var,
-      col_var = r$var,
-      col_ar1 = (rt == "ar1"),
-      by_var = l$at_var,
-      level = l$level
+    return(list(.fb_carry_fields(
+      list(
+        type = "ar1_spatial_at",
+        row_var = l$row_var,
+        col_var = r$var,
+        col_ar1 = (rt == "ar1"),
+        by_var = l$at_var,
+        level = l$level
+      ),
+      row_variance = l$row_variance,
+      col_variance = r$variance
     )))
   }
   # id(trial):ar1(row):ar1(col). The left node is trial:ar1(row) or
@@ -1030,12 +1116,16 @@
       !is.null(l$col_var) &&
       rt %in% c("ar1", "id", "ide", "simple")
   ) {
-    return(list(list(
-      type = "ar1_spatial",
-      row_var = l$row_var,
-      col_var = r$var,
-      col_ar1 = (rt == "ar1"),
-      at_var = l$col_var
+    return(list(.fb_carry_fields(
+      list(
+        type = "ar1_spatial",
+        row_var = l$row_var,
+        col_var = r$var,
+        col_ar1 = (rt == "ar1"),
+        at_var = l$col_var
+      ),
+      row_variance = l$row_variance,
+      col_variance = r$variance
     )))
   }
   # vm(geno,G) : id(env)  - structured GxE with known G
@@ -1123,6 +1213,46 @@
     as.character(value)
   }
   unique(out)
+}
+
+# The order of a chol() term, checked against the number of levels of its
+# factor. chol(f) is the full order, so `rank` becomes the number of
+# levels; chol(f, k) keeps k sub-diagonal bands of the factor, which
+# needs 1 <= k <= levels. Other terms come back unchanged.
+.fb_chol_order <- function(term, var, n_levels) {
+  if (!identical(term$param, "chol") || is.null(n_levels)) {
+    return(term)
+  }
+  if (is.null(term$rank)) {
+    term$rank <- as.integer(n_levels)
+    return(term)
+  }
+  if (term$rank > n_levels) {
+    stop(.fb_refusal_condition(
+      reason_code = "chol_rank_invalid",
+      message = paste0(
+        "chol(",
+        var,
+        ", ",
+        term$rank,
+        ") asks for a Cholesky factor of order ",
+        term$rank,
+        ", and `",
+        var,
+        "` has ",
+        n_levels,
+        if (n_levels == 1L) " level" else " levels",
+        ". The order k must satisfy 1 <= k <= ",
+        n_levels,
+        "; chol(",
+        var,
+        ") is the full order."
+      ),
+      form = "chol",
+      written = paste0("chol(", var, ", ", term$rank, ")")
+    ))
+  }
+  term
 }
 
 # Enrich a term descriptor with data-derived information
@@ -1215,6 +1345,13 @@
       }
       term
     },
+    "us" = {
+      if (is.null(term$param)) {
+        return(term)
+      }
+      term <- .add_var_info(term)
+      .fb_chol_order(term, term$var, term$var_n)
+    },
     "us_gxe" = {
       if (term$outer %in% names(data)) {
         of <- factor(data[[term$outer]])
@@ -1222,6 +1359,7 @@
         # The INLA emit sizes the iidKd field and names its components from
         # these, and builds the formula without seeing `data`.
         term$outer_levels <- levels(of)
+        term <- .fb_chol_order(term, term$outer, term$n_outer)
       }
       if (term$inner %in% names(data)) {
         term$n_inner <- nlevels(factor(data[[term$inner]]))

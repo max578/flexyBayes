@@ -116,9 +116,9 @@
     ),
     list(
       model_class = "Multi-trait covariance",
-      inla = paste0('flexybayes(y ~ env, random = ~ us(trait):vm(gen), ',
+      inla = paste0('flexybayes(y ~ env, random = ~ us(trait):vm(gen, K), ',
                     'data = d_cap, known_matrices = list(K = k_cap))'),
-      brms = paste0('flexybayes(y ~ env, random = ~ us(trait):vm(gen), ',
+      brms = paste0('flexybayes(y ~ env, random = ~ us(trait):vm(gen, K), ',
                     'data = d_cap, known_matrices = list(K = k_cap))')
     ),
     list(

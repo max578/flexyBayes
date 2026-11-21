@@ -69,10 +69,50 @@ shared \code{flexybayes} methods. These are the ones the native route
 answers itself.
 }
 \details{
+The route fits a Gaussian response with the identity link, written in
+ASReml syntax. On the random side it fits \code{id()} (also written as a bare
+factor, \code{ide()} or \code{idv()}), \code{diag()}, \code{idh()}, \code{at()}, \code{us()},
+\code{corgh()}, the full-order \code{chol(f)} and the banded \code{chol(f, k)}, \code{cor()}
+and \code{corh()} over a grouping factor, \code{ar1()} and the AR1 x AR1 field, a
+known relationship matrix \code{vm(g, K)} (with \code{ide(g)} beside it if
+wanted), \code{str()}, a plain interaction \code{A:B} of two factors, and the
+Kronecker product of an outer \code{diag()}, \code{idh()}, \code{at()}, \code{us()},
+\code{corgh()}, \code{chol()}, \code{cor()}, \code{corh()} or \code{ar1()} structure with an inner
+\code{id()}, \code{vm(g, K)} or \code{ar1()} structure. On the residual side it fits
+\code{units}, \code{dsum(~ units | f)}, the AR1 x AR1 field with no nugget,
+\code{dsum(~ ar1(f):ar1(g) | s)}, \code{ar1v()} and \code{ar1h()}. Any other part of a
+model is refused by name, the bar term \code{(1 | g)} and an interaction of
+three factors included. \code{backend = "auto"} sends a model here
+when it has a structure only this route fits (see the \code{backend} argument
+of \code{\link[=flexybayes]{flexybayes()}}). Every prior the program states is listed by
+\code{prior_summary()}.
+
 The draws carry canonical names: \code{(Intercept)} and the other
 fixed-effect columns as \code{\link[stats:model.matrix]{stats::model.matrix()}} names them, \code{sigma} for
 the residual standard deviation, \verb{sd_<group>} for each random term's
 standard deviation, and \verb{r_<group>[<level>]} for each level's random
-effect. \code{as_draws()} returns a \code{draws_array} and keeps the chains, so
-\code{posterior::as_draws_array()} does too.
+effect. A known relationship matrix \code{vm(g, K)} takes \verb{sd_vm_<g>} and
+\verb{r_vm_<g>[<level>]}, the names every engine gives it, so
+\code{vm(g, K) + ide(g)} reports the two terms apart. A term with one
+standard deviation per level of a factor \code{f}
+over a grouping factor \code{g} (\code{diag()}, \code{idh()}, \code{at()}, \code{us()},
+\code{corh()}) names them \verb{sd_<g>__<f><level>}, and its correlations
+\verb{cor_<g>__<f><level>__<f><level>} (\code{us()}) or \verb{cor_<g>__<f>} (\code{cor()},
+\code{corh()}). \code{cor(f):g} has one standard deviation, \verb{sd_<f>:<g>}, and so
+does a plain interaction \code{f:g}, which has one effect for each pair of
+levels of \code{f} and \code{g} that occurs in the data. An AR1
+term's standard deviation is \code{sd_spatial} and its correlations
+\verb{rho_<factor>}. The effects of a term over two factors are
+\verb{r_<f>:<g>[<level of f>:<level of g>]}.
+
+The residual takes the same names. \code{dsum(~ units | f)} has one standard
+deviation per level, \verb{sigma_<level>}. An AR1 x AR1 residual with no
+nugget is the field alone, \code{sd_spatial} and \verb{rho_<factor>}, with no
+\code{sigma}; inside \code{dsum(ar1(f):ar1(g) | s)} each name carries the
+suffix \verb{__<s><level>}. \code{ar1v()} has the one \code{sd_spatial}, and \code{ar1h(f)}
+beside \code{g} one standard deviation per level of \code{f},
+\verb{sd_<g>__<f><level>}. Missing plots in the field are sampled with the
+other parameters and carry no canonical name. \code{as_draws()} returns a
+\code{draws_array} and keeps the chains, so \code{posterior::as_draws_array()}
+does too.
 }

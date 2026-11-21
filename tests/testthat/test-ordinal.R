@@ -272,9 +272,14 @@ test_that("threshold draws agree with the threshold table", {
     expect_false(any(c("(Intercept)", "fb_ordinal_cut1") %in% names(dr)))
     m <- colMeans(as.data.frame(dr)[tab$term])
     # INLA's posterior sampler draws the hyperparameters from its
-    # integration design, the table from their marginals: the two agree to
-    # a tenth of a posterior standard deviation.
-    expect_lt(max(abs(m - tab$estimate) / tab$std.error), 0.25, label = fam)
+    # integration design, the table from their joint approximation. Under
+    # the uniform AR1 prior the field fit's cumulative thresholds differ by
+    # 0.19 to 0.27 posterior SDs over 20 seeds (0.02 to 0.07 under INLA's
+    # default prior; cratio, whose thresholds are latent, 0.01 to 0.09).
+    # inst/KNOWN_ISSUES.md lists it as a measured difference. A mapping
+    # defect lands far above the bound: 14.0 with to.theta skipped, 8.5
+    # with the thresholds off by one.
+    expect_lt(max(abs(m - tab$estimate) / tab$std.error), 0.35, label = fam)
   }
 })
 

@@ -77,6 +77,9 @@ lgm_gate <- function(
   )
 
   checks <- list(
+    # check 0: a spelling only the native Stan route fits, first so the
+    # refusal names it instead of the plain structure it reads into.
+    .lgm_check_native_only(fb),
     .lgm_check_family(fb), # check 1
     # check 1b: estimated correlation matrices go to brms. Ahead of the
     # structural checks so that the refusal a user reads first is the one
@@ -911,6 +914,24 @@ print.lgm_refusal <- function(x, ...) {
       "fb$random_terms type(s): ",
       paste(vapply(hits, function(t) t$type, character(1L)), collapse = ", ")
     ),
+    reason_code = rule_id
+  )
+}
+
+# Check 0: idv(), corgh(), chol(), ar1v() and ar1h() are fitted on the
+# native Stan route only. Each reads into the IR node of its plain
+# structure with a field naming the parameterisation, and the INLA emit
+# would write the plain structure in its place.
+.lgm_check_native_only <- function(fb) {
+  rule_id <- "structure_native_stan_only"
+  message <- .fb_native_only_message(fb, "INLA")
+  if (is.null(message)) {
+    return(.lgm_pass(rule_id))
+  }
+  .lgm_fail(
+    rule_id,
+    message,
+    diagnostic = "a term carries a native-only parameterisation field",
     reason_code = rule_id
   )
 }

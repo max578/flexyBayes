@@ -27,7 +27,7 @@
 # changes shape (rows added / chosen_backend semantics changed) so
 # every fit object produced under a given policy carries the
 # version that decided its dispatch.
-.ROUTING_POLICY_VERSION <- "stage5a_v1"
+.ROUTING_POLICY_VERSION <- "stage5a_v2"
 
 
 # .routing_policy_table: single source of truth for the routing
@@ -55,6 +55,10 @@
 #                                   or the verification rule).
 #   auto_gate_refuse_memory:     auto + gate refuse on the
 #                                   memory_feasibility_inla rule.
+#   auto_native_only_to_stan:    auto + a structure only the native
+#                                   Stan route fits (`native_only`);
+#                                   the gate and INLA's presence are
+#                                   not consulted.
 #
 # The table is consulted by `.resolve_routing()`. The actual
 # backend invocation lives in `.dispatch_backend()` below. A
@@ -103,12 +107,18 @@
       "auto",
       "auto",
       "auto",
+      "auto",
       "auto"
     ),
+    # TRUE on the row for a model only the native Stan route fits
+    # (.fb_model_native_only()). It precedes every other auto row, so the
+    # gate outcome and INLA's presence never decide such a model's route.
+    native_only = c(NA, NA, NA, TRUE, NA, NA, NA, NA, NA),
     gate_outcome = c(
       NA_character_,
       "accept",
       "refuse",
+      NA_character_,
       "accept",
       "accept",
       "refuse_structural",
@@ -119,17 +129,19 @@
       NA_character_,
       NA_character_,
       NA_character_,
+      NA_character_,
       "clear",
       "clear",
       NA_character_,
       NA_character_,
       NA_character_
     ),
-    inla_installed = c(NA, NA, NA, TRUE, FALSE, NA, NA, NA),
+    inla_installed = c(NA, NA, NA, NA, TRUE, FALSE, NA, NA, NA),
     chosen_backend = c(
       "brms",
       "inla",
       NA_character_, # explicit-inla refusal raises
+      "stan",
       "inla",
       "pending_fallback",
       "pending_fallback",
@@ -140,6 +152,7 @@
       "explicit_brms",
       "explicit_inla_accept",
       "explicit_inla_gate_refused",
+      "auto_native_only_to_stan",
       "auto_inla_accept",
       "auto_inla_unavailable",
       "auto_gate_refuse_structural",
@@ -155,7 +168,8 @@
 # environmental flag, returns the canonical chosen_backend +
 # rejected_routes per the `.routing_policy_table`. Used to populate the
 # trace at dispatch time. The actual backend invocation lives in
-# `.dispatch_backend()` below.
+# `.dispatch_backend()` below. The `native_only` key is read from `fb`:
+# without an IR no model is native-only.
 #
 # Returns list with:
 #   $chosen_backend   character(1)
@@ -171,10 +185,12 @@
 ) {
   is_explicit <- user_request %in% c("brms", "inla")
   table <- .routing_policy_table()
+  native_only <- !is.null(fb) && .fb_model_native_only(fb)
 
   # Find the matching row, columns with NA are wildcards.
   match_row <- function(row) {
     (is.na(row$user_request) || row$user_request == user_request) &&
+      (is.na(row$native_only) || identical(row$native_only, native_only)) &&
       (is.na(row$gate_outcome) ||
         row$gate_outcome == (gate_outcome %||% NA_character_)) &&
       (is.na(row$preflight_outcome) ||
@@ -237,11 +253,15 @@
     chosen <- chosen_backend
     candidates <- .auto_route_order()
     for (cand in setdiff(candidates, chosen)) {
-      cand_reason <- switch(
-        cand,
-        "inla" = .inla_rejection_reason(gate_outcome, inla_installed),
-        "not_chosen"
-      )
+      cand_reason <- if (identical(chosen, "stan") && native_only) {
+        "structure_native_stan_only"
+      } else {
+        switch(
+          cand,
+          "inla" = .inla_rejection_reason(gate_outcome, inla_installed),
+          "not_chosen"
+        )
+      }
       rejected[[length(rejected) + 1L]] <- list(
         backend = cand,
         reason = cand_reason
@@ -656,6 +676,258 @@
   ))
 }
 
+# The IR fields that mark a spelling only the native Stan route fits:
+# idv() (`spelled`, or `part_spelled` on an interaction containing it),
+# corgh() and chol() (`param`, with `rank`), and ar1v() and ar1h()
+# (`variance` on the ar1 node, `row_variance` / `col_variance` on the
+# fields built from it). The plain spellings carry none of them.
+.FB_NATIVE_ONLY_FIELDS <- c(
+  "spelled",
+  "part_spelled",
+  "param",
+  "variance",
+  "row_variance",
+  "col_variance"
+)
+
+#' Whether a term is written in a spelling only the native Stan route fits
+#'
+#' @param term One IR term.
+#' @return `TRUE` when the term carries any of `.FB_NATIVE_ONLY_FIELDS`.
+#' @noRd
+#' @keywords internal
+.fb_term_native_only <- function(term) {
+  any(vapply(
+    .FB_NATIVE_ONLY_FIELDS,
+    function(f) !is.null(term[[f]]),
+    logical(1L)
+  ))
+}
+
+#' The written form of a native-only term, for a refusal message
+#'
+#' @param term One IR term carrying a native-only field.
+#' @return A single string, the term as the user wrote it.
+#' @noRd
+#' @keywords internal
+.fb_native_only_spelling <- function(term) {
+  ar1_part <- function(var, variance) {
+    fn <- switch(variance %||% "", single = "ar1v", per_level = "ar1h", "ar1")
+    paste0(fn, "(", var, ")")
+  }
+  cov_part <- function(var) {
+    switch(
+      term$param %||% "",
+      corgh = paste0("corgh(", var, ")"),
+      chol = if (is.null(term$rank)) {
+        paste0("chol(", var, ")")
+      } else {
+        paste0("chol(", var, ", ", term$rank, ")")
+      },
+      paste0("us(", var, ")")
+    )
+  }
+  col_part <- function() {
+    if (isTRUE(term$col_ar1)) {
+      ar1_part(term$col_var, term$col_variance)
+    } else {
+      term$col_var
+    }
+  }
+  base <- switch(
+    term$type %||% "",
+    ide = if (identical(term$spelled, "idv")) {
+      paste0("idv(", term$var, ")")
+    } else {
+      term$var
+    },
+    us = cov_part(term$var),
+    us_gxe = paste0(cov_part(term$outer), ":", term$inner),
+    ar1 = ar1_part(term$var, term$variance),
+    ar1_spatial = paste0(
+      if (!is.null(term$at_var)) paste0(term$at_var, ":") else "",
+      ar1_part(term$row_var, term$row_variance),
+      ":",
+      col_part()
+    ),
+    ar1_spatial_at = paste0(
+      "at(",
+      term$by_var,
+      "):",
+      ar1_part(term$row_var, term$row_variance),
+      ":",
+      col_part()
+    ),
+    paste0("a ", term$type %||% "random", " term")
+  )
+  if (!is.null(term$part_spelled)) {
+    base <- paste0(base, " (written with ", term$part_spelled, "())")
+  }
+  base
+}
+
+#' Refuse a native-only spelling on an engine that does not fit it
+#'
+#' idv(), corgh(), chol(), ar1v() and ar1h() read into the IR nodes of
+#' id(), us() and ar1() with a field naming the parameterisation. INLA and
+#' brms have no lowering for any of them, and their emits would read the
+#' node as the plain structure, so every route to them refuses here by name.
+#'
+#' @param fb An `fb_terms` object.
+#' @param engine The engine named in the message, `"INLA"`, `"brms"`, or
+#'   `"INLA or brms"`.
+#' @return `invisible(NULL)` when the model has no such term; otherwise
+#'   raises `structure_native_stan_only`.
+#' @noRd
+#' @keywords internal
+.fb_refuse_native_only <- function(fb, engine = "INLA or brms") {
+  message <- .fb_native_only_message(fb, engine)
+  if (is.null(message)) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "structure_native_stan_only",
+    message = message,
+    engine = engine
+  ))
+}
+
+#' The refusal message for native-only spellings, or NULL when there are none
+#'
+#' @inheritParams .fb_refuse_native_only
+#' @return A single string, or `NULL`.
+#' @noRd
+#' @keywords internal
+.fb_native_only_message <- function(fb, engine = "INLA or brms") {
+  hits <- Filter(
+    .fb_term_native_only,
+    c(fb$random_terms %||% list(), fb$residual_terms %||% list())
+  )
+  if (length(hits) == 0L) {
+    return(NULL)
+  }
+  spellings <- unique(vapply(hits, .fb_native_only_spelling, character(1L)))
+  paste0(
+    paste0("`", spellings, "`", collapse = " and "),
+    if (length(spellings) == 1L) " is" else " are",
+    " written in a parameterisation flexyBayes fits on the native Stan ",
+    "route only. flexyBayes has no ",
+    engine,
+    " lowering for it, and fitting the plain id(), us() or ar1() structure ",
+    "in its place would report another model under this one's name. Pass ",
+    "backend = \"stan\"."
+  )
+}
+
+# The IR term types no engine but the native Stan route fits: cor(),
+# corh() (bare and as corh(f):g), str() and the generic Kronecker
+# composition the catalogue reads an unmatched structured interaction into,
+# among them vm(g, K):id(f) and at(f):ar1(t).
+.FB_NATIVE_ONLY_TYPES <- c(
+  "cor",
+  "corh",
+  "corh_gxe",
+  "str",
+  "interaction_generic",
+  "vm_gxe",
+  "at_ar1_partial"
+)
+
+#' The terms that only the native Stan route fits
+#'
+#' A term qualifies when it is written in a native-only parameterisation
+#' (`.fb_term_native_only()`) or its type is among `.FB_NATIVE_ONLY_TYPES`.
+#'
+#' @param fb An `fb_terms` object.
+#' @return A list of IR terms, random then residual, possibly empty.
+#' @noRd
+#' @keywords internal
+.fb_native_only_terms <- function(fb) {
+  Filter(
+    function(term) {
+      .fb_term_native_only(term) ||
+        (term$type %||% "") %in% .FB_NATIVE_ONLY_TYPES
+    },
+    c(fb$random_terms %||% list(), fb$residual_terms %||% list())
+  )
+}
+
+#' Whether a model has a term only the native Stan route fits
+#'
+#' Such a model goes to native Stan on `backend = "auto"` (the
+#' `auto_native_only_to_stan` row of `.routing_policy_table()`), since INLA
+#' and brms refuse it by name.
+#'
+#' @param fb An `fb_terms` object.
+#' @return `TRUE` or `FALSE`.
+#' @noRd
+#' @keywords internal
+.fb_model_native_only <- function(fb) {
+  length(.fb_native_only_terms(fb)) > 0L
+}
+
+#' The routing reason for a model sent to native Stan by `auto`
+#'
+#' @param fb An `fb_terms` object with at least one native-only term.
+#' @return A single string, naming each such term as written.
+#' @noRd
+#' @keywords internal
+.fb_native_route_reason <- function(fb) {
+  labels <- unique(vapply(
+    .fb_native_only_terms(fb),
+    function(term) {
+      if (.fb_term_native_only(term)) {
+        return(.fb_native_only_spelling(term))
+      }
+      what <- term$var %||% term$outer
+      if (is.null(what)) {
+        paste0("a ", term$type, " term")
+      } else {
+        paste0(what, " (", term$type, ")")
+      }
+    },
+    character(1L)
+  ))
+  paste0(
+    "auto routed to the native Stan route: ",
+    paste0("`", labels, "`", collapse = " and "),
+    if (length(labels) == 1L) " is" else " are",
+    " a structure only native Stan fits, and INLA and brms refuse it by ",
+    "name (lgm_gate() not consulted on this path)."
+  )
+}
+
+#' Whether the native Stan route would fit a model, without fitting it
+#'
+#' Applies the checks a native Stan fit applies before it compiles, in the
+#' order `.dispatch_backend()` applies them on the auto route: the
+#' named-structure guard, the toolchain, the fit's checks and data reads
+#' (`.fb_stan_prepare()`), the lowering of every part of the model, then
+#' the fit surface.
+#'
+#' @param fb An `fb_terms` object.
+#' @param data The analysis data.
+#' @param known_matrices A named list of known matrices, or `NULL`.
+#' @return `list(ok = TRUE)`, or `list(ok = FALSE, reason_code = <chr>)`
+#'   carrying the code the fit would refuse with.
+#' @noRd
+#' @keywords internal
+.fb_stan_route_check <- function(fb, data, known_matrices = NULL) {
+  tryCatch(
+    {
+      .refuse_unrepresentable_structures(fb, "stan")
+      .fb_stan_toolchain()
+      fb <- .fb_stan_prepare(fb, data, known_matrices)
+      .fb_stan_lowering_plan(fb)
+      .fb_stan_fit_surface_check(fb)
+      list(ok = TRUE)
+    },
+    flexybayes_refusal = function(e) {
+      list(ok = FALSE, reason_code = e$reason_code)
+    }
+  )
+}
+
 # .refuse_unrepresentable_structures(): the named-structure guard.
 #
 # Some structures parse into the IR so the formula catalogue can describe
@@ -678,6 +950,16 @@
       ))
     }
   }
+
+  # The spellings only the native Stan route parameterises are refused on
+  # every other route, before the loop below can name a plainer structure.
+  if (!identical(backend, "stan")) {
+    .fb_refuse_native_only(fb)
+  }
+
+  # cor(), corh(f):g and str() are refused below on INLA and brms, and pass
+  # on backend = "stan", whose emitter refuses by name what no module lowers.
+  native <- identical(backend, "stan")
 
   all_terms <- c(fb$random_terms %||% list(), fb$residual_terms %||% list())
   for (term in all_terms) {
@@ -726,7 +1008,7 @@
           "):",
           term$inner,
           " asks for a factor-analytic genotype-by-environment covariance, ",
-          "which flexyBayes does not fit on either engine. In a test fixed ",
+          "which flexyBayes does not fit on any engine. In a test fixed ",
           "before it ran, INLA fits of simulated trials with a known ",
           "covariance missed the coverage required: ",
           "genetic-correlation intervals covered the true value 134 of 150 ",
@@ -764,68 +1046,112 @@
         )
       ))
     }
-    if (identical(ty, "cor")) {
+    if (identical(ty, "cor") && !native) {
       stop(.fb_refusal_condition(
         reason_code = "corh_no_equicorrelation_representation",
         message = paste0(
           "cor(",
           term$var,
           ") asks for one correlation shared by every ",
-          "pair of levels. flexyBayes has no lowering for it on either ",
-          "engine. Use us(",
+          "pair of levels. flexyBayes has no INLA or brms lowering for it. ",
+          "Pass backend = \"stan\", the native Stan route, which fits it. ",
+          "Use diag(",
           term$var,
-          "):g on brms to estimate every ",
-          "correlation, or diag(",
+          "):g for separate variances without correlation, or us(",
           term$var,
-          "):g for separate variances ",
-          "without correlation."
+          "):g on brms to estimate every correlation."
         )
       ))
     }
-    # corh(f):g is refused here, on every engine, so neither engine's
+    # corh(f):g is refused here, on INLA and brms alike, so neither engine's
     # refusal points at the other.
-    if (identical(ty, "corh_gxe")) {
+    if (identical(ty, "corh_gxe") && !native) {
       stop(.fb_refusal_condition(
         reason_code = "corh_no_equicorrelation_representation",
         message = .fb_corh_refusal_message(term)
       ))
     }
-    if (identical(ty, "str")) {
+    if (identical(ty, "str") && !native) {
       stop(.fb_refusal_condition(
         reason_code = "str_not_representable",
         message = paste0(
           "str() declares one covariance structure across a group of ",
-          "terms. flexyBayes has no emit path for it on either active ",
-          "engine, and the terms inside it would otherwise be fitted ",
-          "independently, which is a different model. Write the structure ",
-          "directly on the term that carries it (us(f):g, diag(f):g, ",
-          "ar1(t)), or use ASReml for str()."
+          "terms. flexyBayes has no INLA or brms lowering for it, and the ",
+          "terms inside it would otherwise be fitted independently, which ",
+          "is a different model. Pass backend = \"stan\", the native Stan ",
+          "route, which fits it, or write the structure directly on the ",
+          "term that carries it (us(f):g, diag(f):g, ar1(t))."
         )
       ))
     }
-    if (identical(ty, "interaction_generic")) {
+    # cor(f):g reads as an interaction of cor() with g, and the native route
+    # lowers it (R/stan_correlated.R), as it lowers the outer and inner
+    # structure pairs the composer reads (R/stan_kronecker.R).
+    composed <- !is.null(.fb_stan_kron_sides(term))
+    if (
+      identical(ty, "interaction_generic") &&
+        !(native &&
+          (identical(.fb_stan_cc_kind(term), "cor") || composed))
+    ) {
       left <- term$left$type %||% "?"
       right <- term$right$type %||% "?"
       multi_trait <- identical(left, "us") && right %in% c("vm", "ped")
+      # The same two structures in the other order, which the native route
+      # may read where it cannot read the order written.
+      reversed <- list(
+        type = "interaction_generic",
+        left = term$right,
+        right = term$left
+      )
+      flips <- native &&
+        (!is.null(.fb_stan_kron_sides(reversed)) ||
+          identical(.fb_stan_cc_kind(reversed), "cor"))
       stop(.fb_refusal_condition(
         reason_code = "interaction_not_representable",
         message = paste0(
-          "flexyBayes cannot fit the interaction of a \"",
-          left,
-          "\" term with a \"",
-          right,
-          "\" term. It matches none of the ",
-          "structured interactions flexyBayes recognises: fa(f, k):g, ",
-          "us(f):g, corh(f):g, diag(f):g, at(f):units, ar1(r):ar1(c), ",
-          "vm(g, K):f and the crossings a:b and a:b:c. ",
-          if (multi_trait) {
+          "flexyBayes cannot fit the interaction ",
+          .fb_stan_kron_spelling(term),
+          ". ",
+          if (native) {
+            paste0(
+              "It matches none of the structured interactions the native ",
+              "Stan route fits: us(f):g, corgh(f):g, chol(f):g, ",
+              "chol(f, k):g, cor(f):g, corh(f):g, diag(f):g, at(f):units, ",
+              "ar1(r):ar1(c), the crossing a:b, vm(g, K):id(f), and an ",
+              "outer diag(), idh(), at(), us(), corgh(), chol(), cor(), ",
+              "corh() or ar1() structure written before an inner id(), ",
+              "vm(g, K) or ar1() structure. "
+            )
+          } else {
+            paste0(
+              "It matches none of the structured interactions flexyBayes ",
+              "recognises: fa(f, k):g, us(f):g, corh(f):g, diag(f):g, ",
+              "at(f):units, ar1(r):ar1(c), vm(g, K):f and the crossings a:b ",
+              "and a:b:c. "
+            )
+          },
+          if (flips) {
+            paste0(
+              "Written the other way round, as ",
+              .fb_stan_kron_spelling(reversed),
+              ", it is the same covariance, and the native Stan route fits ",
+              "it."
+            )
+          } else if (multi_trait) {
             paste0(
               "flexyBayes has no lowering for a multi-trait covariance, ",
-              "us(trait):vm(gen). Fit it with brms directly, as ",
+              "us(trait):vm(gen), on INLA or brms. Fit it with brms directly, as ",
               "(0 + trait | gr(gen, cov = K)), or fit each trait separately."
             )
           } else {
             "Write the structure as one of these."
+          },
+          if (composed) {
+            paste0(
+              " flexyBayes has no INLA or brms lowering for this ",
+              "composition. Pass backend = \"stan\", the native Stan ",
+              "route, which fits it."
+            )
           }
         )
       ))
@@ -1047,11 +1373,36 @@
   # and the parser tests continue to cover it.
   .refuse_unsupported_weights(fb, weights)
 
+  # A model only the native Stan route fits goes there on the auto route,
+  # by the policy table's auto_native_only_to_stan row, and from here on is
+  # dispatched as an explicit native Stan request. `requested_backend`
+  # keeps the user's word for the fit's record, so update() routes again.
+  requested_backend <- backend
+  native_routing <- NULL
+  if (identical(backend, "auto") && .fb_model_native_only(fb)) {
+    native_routing <- .resolve_routing(
+      user_request = "auto",
+      gate_outcome = NA_character_,
+      preflight_outcome = NA_character_,
+      inla_installed = "inla" %in% .available_backend_names(),
+      fb = fb
+    )
+    backend <- native_routing$chosen_backend
+  }
+
   # Structures that parse for the formula catalogue and that no active
   # engine emits (the residual-side AR1 spelling above all) are refused
   # by name here, in one vocabulary, not as an lgm_gate() print on
   # one engine and an untyped stop() on the other.
   .refuse_unrepresentable_structures(fb, backend)
+
+  # The auto route checks the native Stan toolchain before the model is
+  # lowered: a missing cmdstanr or CmdStan is refused by name here, and
+  # nothing falls back to an engine that fits another model. Writing the
+  # program (return_code) needs no toolchain.
+  if (!is.null(native_routing) && !isTRUE(return_code)) {
+    .fb_stan_toolchain()
+  }
 
   # A pooled() prior names its term. One the model does not have is refused
   # here, before either engine is chosen.
@@ -1155,8 +1506,9 @@
     ))
   }
 
-  # The native Stan route. Opt-in only, and the emitter refuses by name any
-  # part of the model no module lowers.
+  # The native Stan route: an explicit request, or the auto route for a
+  # model only native Stan fits. The emitter refuses by name any part of the
+  # model no module lowers.
   if (identical(backend, "stan")) {
     fit <- .backend_emit_fn("stan")(
       fb = fb,
@@ -1181,7 +1533,7 @@
       link = link,
       data_name = data_name,
       na_action = na_action,
-      requested_backend = backend,
+      requested_backend = requested_backend,
       requested_aggregate = aggregate
     )
     if (return_code) {
@@ -1189,17 +1541,25 @@
     }
     fit$extras$backend_decision <- .build_routing_decision(
       backend = "stan",
-      path = "explicit_stan",
+      path = if (is.null(native_routing)) {
+        "explicit_stan"
+      } else {
+        native_routing$reason_code
+      },
       gate_checks = NULL,
-      reason = paste0(
-        "user requested the native Stan route explicitly ",
-        "(lgm_gate() not consulted on this path)."
-      ),
+      reason = if (is.null(native_routing)) {
+        paste0(
+          "user requested the native Stan route explicitly ",
+          "(lgm_gate() not consulted on this path)."
+        )
+      } else {
+        .fb_native_route_reason(fb)
+      },
       preflight_summary = preflight_result,
       representation_plan = .representation_plan_from_preflight(
         preflight_result
       ),
-      rejected_routes = list()
+      rejected_routes = native_routing$rejected_routes %||% list()
     )
     fit$extras$fb_terms <- fb
     if (!is.null(fb_dataset_meta_for_fit)) {
@@ -2335,7 +2695,7 @@
 #'   for backward compatibility.
 #'
 #'   \describe{
-#'     \item{`backend`}{Character, one of `"inla"`, `"brms"`.}
+#'     \item{`backend`}{Character, one of `"inla"`, `"brms"`, `"stan"`.}
 #'     \item{`path`}{Character: the dispatch path token.}
 #'     \item{`gate_checks`}{List or NULL: the `lgm_gate()` check
 #'       trail (failures on refusal, capabilities on accept).}
@@ -2351,7 +2711,7 @@
 #'       explicit user requests (the routing policy is bypassed
 #'       when the backend is named directly).}
 #'     \item{`routing_policy_version`}{Character, e.g.,
-#'       `"stage5a_v1"`. Recorded for reproducibility: a policy change
+#'       `"stage5a_v2"`. Recorded for reproducibility: a policy change
 #'       bumps this string.}
 #'   }
 #' @examples

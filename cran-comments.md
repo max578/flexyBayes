@@ -1,12 +1,13 @@
 ## Submission
 
-This is a new submission of flexyBayes 0.19.1.
+This is a new submission of flexyBayes 0.20.0.
 
 flexyBayes fits mixed models written in ASReml-style or brms-style formula
-syntax with one of two inference engines, INLA or brms (Stan). The fitted
-object has the same accessors whichever engine ran. A model structure that
-neither engine can represent is refused by name, and the refusal names the
-nearest structure the package does fit.
+syntax with one of three inference engines: INLA, brms (Stan), or a native
+Stan route that writes its own Stan program and samples it through cmdstanr.
+The fitted object has the same accessors whichever engine ran. A model
+structure that no engine can represent is refused by name, and the refusal
+names the nearest structure the package does fit.
 
 ## Test environments
 

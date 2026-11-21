@@ -37,7 +37,13 @@
   if (is.symbol(f)) {
     return(as.character(f))
   }
-  if (is.call(f) && as.character(f[[1L]])[1L] %in% c("::", ":::")) {
+  # The head of `stats::ecdf(u)(grid)` is the call `stats::ecdf(u)`, whose
+  # own head is a call; only a `pkg::f` head names a function.
+  if (
+    is.call(f) &&
+      is.symbol(f[[1L]]) &&
+      as.character(f[[1L]]) %in% c("::", ":::")
+  ) {
     return(as.character(f[[3L]]))
   }
   ""
@@ -134,4 +140,14 @@ test_that("DC-18 guard: every test block holds an expectation that can fail", {
   expect_gt(blocks, 1000L)
   expect_identical(empty, character(0))
   expect_identical(tautologies, character(0))
+})
+
+test_that("DC-18 guard: a call whose function is itself a call is read without error", {
+  expect_identical(.g18_name(quote(stats::ecdf(u))), "ecdf")
+  expect_identical(.g18_name(quote(stats::ecdf(u)(grid))), "")
+  expect_identical(.g18_name(quote(f(x)(y))), "")
+  expect_identical(.g18_name(quote(obj$m(x))), "")
+  block <- quote(test_that("x", expect_lt(max(stats::ecdf(u)(grid) - grid), 1)))
+  fn <- vapply(.g18_calls(block[[3L]]), .g18_name, character(1L))
+  expect_true(any(.g18_can_fail(fn, character(0))))
 })

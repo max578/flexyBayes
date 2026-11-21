@@ -644,7 +644,11 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("fa_rank_not_validated" %in% entries)
   expect_true("fa_kernel_cannot_carry" %in% entries)
   expect_true("fa_method_not_available" %in% entries)
-  expect_equal(length(entries), 204L)
+  expect_true("chol_rank_invalid" %in% entries)
+  expect_true("structure_native_stan_only" %in% entries)
+  expect_true("native_stan_known_matrix_invalid" %in% entries)
+  expect_true("native_stan_us_without_inner_factor" %in% entries)
+  expect_equal(length(entries), 208L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -681,9 +685,16 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # fa_rank_not_validated, a rank no validation has admitted, and
   # fa_kernel_cannot_carry, what the kernel does not carry beside the term
   # (= 203). Their fit surface adds fa_method_not_available, a row-by-row
-  # method on a fit whose fa effects are integrated out (= 204).
+  # method on a fit whose fa effects are integrated out (= 204). The native-only
+  # spellings add chol_rank_invalid, an order k of chol(f, k) outside
+  # 1 <= k <= levels, and structure_native_stan_only, an idv(), corgh(),
+  # chol(), ar1v() or ar1h() term sent to INLA or brms (= 206). The vm
+  # module adds native_stan_known_matrix_invalid, a known matrix the native
+  # route cannot read as a symmetric positive-definite covariance over the
+  # levels (= 207). The us module adds native_stan_us_without_inner_factor,
+  # a us(), corgh() or chol() term written with no inner factor (= 208).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 204L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 208L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)

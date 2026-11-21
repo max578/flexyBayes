@@ -355,8 +355,8 @@ test_that("lgm_gate refuses vm with dense V on INLA with format-aware message", 
   expect_match(rti[[1L]]$reason, "precision = solve")
 })
 
-test_that(".ROUTING_POLICY_VERSION bumps to 'stage5a_v1'", {
-  expect_identical(flexyBayes:::.ROUTING_POLICY_VERSION, "stage5a_v1")
+test_that(".ROUTING_POLICY_VERSION bumps to 'stage5a_v2'", {
+  expect_identical(flexyBayes:::.ROUTING_POLICY_VERSION, "stage5a_v2")
 })
 
 test_that("emit_inla refuses when known_matrices entry shadows a data column", {

@@ -1,4 +1,4 @@
-# A toy engine for the engine-socket test (unit 2.1j). It is pure base R: a
+# A toy engine for the engine-socket test. It is pure base R: a
 # Gibbs sampler for y ~ x + (1 | g) with a flat prior on the fixed effects
 # and weak inverse-gamma priors on the variances. It returns draws under the
 # canonical names: (Intercept), the design columns, sigma, sd_<group> and

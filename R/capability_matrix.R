@@ -11,6 +11,11 @@
 # anchor per row asserts the verdict against the emit / gate code instead of
 # against this table.
 #
+# The rendered blocks carry a third engine column, the native Stan route,
+# which this table does not hold. tools/native_stan_cells.R runs each row's
+# spellings on `backend = "stan"` and the generator renders the verdicts it
+# reads from the code beside the INLA and brms columns.
+#
 # The verdict vocabulary is closed:
 #
 #   fits     an active engine emits the structure and a test exercises it.
@@ -128,9 +133,9 @@
       brms = "fits",
       note = "One intercept SD, one slope SD and the correlation between
         them. brms takes `(x | g)` as written and reports `sd_<g>`,
-        `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes fits
-        estimated correlation matrices on brms only, and `backend = \"auto\"`
-        sends them there. On INLA the structure was one iid2d field under a
+        `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes does not fit
+        estimated correlation matrices on INLA, and `backend = \"auto\"`
+        sends this one to brms. On INLA the structure was one iid2d field under a
         joint Wishart prior. Paired against ASReml 4.2 and lme4 on
         `lme4::sleepstudy` it gave a slope variance of 46.4 at the posterior
         mode, against 35.08 and 35.07, and rescaling the response by ten
@@ -168,9 +173,10 @@
       spelling = "`~ us(f):g`",
       inla = "refuses",
       brms = "fits",
-      note = "Written `(0 + f | g)` on brms. flexyBayes fits estimated
-        correlation matrices on brms only, and `backend = \"auto\"` sends
-        them there. On INLA the structure was one iidKd field under a joint
+      note = "Written `(0 + f | g)` on brms. flexyBayes does not fit
+        estimated correlation matrices on INLA. `backend = \"auto\"` sends
+        `us(f):g` to brms, and the native Stan route fits it with
+        `backend = \"stan\"`. On INLA the structure was one iidKd field under a joint
         Wishart prior. On `agridat::besag.met` it gave a genetic correlation
         of 0.142 where ASReml gives 0.930, and eight identical calls on the
         response rescaled by ten did not converge and returned correlations
@@ -187,8 +193,9 @@
       spelling = "`~ corh(f):g`",
       inla = "refuses",
       brms = "refuses",
-      note = "flexyBayes has no lowering for this structure on either
-        engine. With one variance for every level and a correlation of zero
+      note = "flexyBayes has no lowering for this structure on INLA or
+        brms. The native Stan route fits it, and `backend = \"auto\"` sends
+        it there. With one variance for every level and a correlation of zero
         or more, the same covariance is `random = ~ g + f:g`, which fits on
         both engines. INLA has an exchangeable group model with one variance
         and one shared correlation, which flexyBayes does not use. Use
@@ -249,11 +256,13 @@
     ),
     list(
       model_class = "Multi-trait covariance",
-      spelling = "`~ us(trait):vm(gen)`",
+      spelling = "`~ us(trait):vm(gen, K)`",
       inla = "refuses",
       brms = "refuses",
-      note = "flexyBayes has no lowering for this structure on either
-        engine. brms writes it directly, as
+      note = "flexyBayes has no lowering for this structure on INLA or
+        brms. The native Stan route fits `us(trait):vm(g, K)`, with the
+        matrix named, and `backend = \"auto\"` sends it there. brms writes
+        it directly, as
         `(0 + trait | gr(gen, cov = K))` on data with one row per trait
         or with `mvbind()` on data with one column per trait. INLA can build
         it from a known-covariance field for each trait joined by a scaled
@@ -411,6 +420,16 @@
   `n/a` = "the request does not apply to that engine."
 )
 
+# What the Native Stan column's verdicts mean. They are read from the code,
+# not written in the table, so the legend says how.
+.FB_CAPABILITY_NATIVE_LEGEND <- paste(
+  "The Native Stan column, `backend = \"stan\"`, is read from the code by",
+  "tools/generate_capability_matrix.R: `fits` where the native route takes",
+  "the spelling through to compiling its program, `refuses` where it stops",
+  "with a reason code. TRANSLATION.md gives each spelling's reason code and",
+  "the priors its program states."
+)
+
 # Which surface carries which layout. README.md shows only the rows at least
 # one engine fits, without notes. inst/KNOWN_ISSUES.md shows every row with
 # its note. The generator and the staleness test both read this.
@@ -442,12 +461,19 @@
 #'   wrapped in the begin / end HTML comment markers.
 #' @param layout `"full"` (every row, with its note) or `"fits"` (the rows
 #'   at least one engine fits or emits, without notes).
+#' @param native The native Stan cells of every row's probes, computed by
+#'   tools/native_stan_cells.R, or `NULL` for the INLA and brms columns
+#'   alone. With them the block gains a Native Stan column after brms.
 #'
 #' @returns A single string holding the Markdown block, newline separated.
 #'
 #' @noRd
 #' @keywords internal
-.fb_capability_markdown <- function(markers = TRUE, layout = "full") {
+.fb_capability_markdown <- function(
+  markers = TRUE,
+  layout = "full",
+  native = NULL
+) {
   if (!layout %in% c("full", "fits")) {
     stop(
       ".fb_capability_markdown(): `layout` must be \"full\" or \"fits\".",
@@ -468,25 +494,48 @@
     )
   }
 
+  with_native <- !is.null(native)
+  if (with_native) {
+    tab$stan <- .fb_native_column(native, tab$model_class, detail = FALSE)
+    stan_fits <- vapply(
+      tab$model_class,
+      function(k) any(native$verdict[native$key == k] == "fits"),
+      logical(1L),
+      USE.NAMES = FALSE
+    )
+  } else {
+    stan_fits <- rep(FALSE, nrow(tab))
+  }
+
   with_notes <- identical(layout, "full")
   if (!with_notes) {
     fitted <- tab$inla %in%
       c("fits", "emits") |
-      tab$brms %in% c("fits", "emits")
+      tab$brms %in% c("fits", "emits") |
+      stan_fits
     tab <- tab[fitted, , drop = FALSE]
   }
 
-  header <- if (with_notes) {
-    c(
-      "| Model class | Spelling | INLA | brms | Notes |",
-      "|---|---|:-:|:-:|---|"
-    )
-  } else {
-    c(
-      "| Model class | Spelling | INLA | brms |",
-      "|---|---|:-:|:-:|"
-    )
-  }
+  columns <- c(
+    "Model class",
+    "Spelling",
+    "INLA",
+    "brms",
+    if (with_native) "Native Stan",
+    if (with_notes) "Notes"
+  )
+  align <- c(
+    "---",
+    "---",
+    ":-:",
+    ":-:",
+    if (with_native) ":-:",
+    if (with_notes) "---"
+  )
+  header <- c(
+    paste0("| ", paste(columns, collapse = " | "), " |"),
+    paste0("|", paste(align, collapse = "|"), "|")
+  )
   body <- vapply(
     seq_len(nrow(tab)),
     function(i) {
@@ -499,6 +548,7 @@
         tab$inla[[i]],
         " | ",
         tab$brms[[i]],
+        if (with_native) paste0(" | ", .fb_md_escape(tab$stan[[i]])) else "",
         if (with_notes) paste0(" | ", .fb_md_escape(tab$note[[i]])) else "",
         " |"
       )
@@ -507,10 +557,19 @@
   )
 
   # The legend names only the verdicts the rendered rows use.
-  used <- intersect(.FB_CAPABILITY_VERDICTS, c(tab$inla, tab$brms))
+  native_verdicts <- if (with_native) {
+    native$verdict[native$key %in% tab$model_class]
+  }
+  used <- intersect(
+    .FB_CAPABILITY_VERDICTS,
+    c(tab$inla, tab$brms, native_verdicts)
+  )
   legend <- c(
     "",
-    paste0("`", used, "`: ", .FB_CAPABILITY_LEGEND[used], collapse = " ")
+    paste0(
+      paste0("`", used, "`: ", .FB_CAPABILITY_LEGEND[used], collapse = " "),
+      if (with_native) paste0(" ", .FB_CAPABILITY_NATIVE_LEGEND)
+    )
   )
 
   block <- c(header, body, legend)
@@ -580,13 +639,19 @@
 #'   (the staleness test uses this).
 #' @param layout Passed to `.fb_capability_markdown()`. See
 #'   `.fb_capability_targets()` for the layout each surface uses.
+#' @param native Passed to `.fb_capability_markdown()`.
 #'
 #' @returns The full file contents as a character vector of lines,
 #'   invisibly when `write` is `TRUE`.
 #'
 #' @noRd
 #' @keywords internal
-.fb_capability_splice <- function(path, write = TRUE, layout = "full") {
+.fb_capability_splice <- function(
+  path,
+  write = TRUE,
+  layout = "full",
+  native = NULL
+) {
   if (!file.exists(path)) {
     stop(
       ".fb_capability_splice(): no such file '",
@@ -617,7 +682,7 @@
   }
 
   block <- strsplit(
-    .fb_capability_markdown(markers = TRUE, layout = layout),
+    .fb_capability_markdown(markers = TRUE, layout = layout, native = native),
     "\n",
     fixed = TRUE
   )[[1L]]

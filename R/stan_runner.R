@@ -121,10 +121,13 @@
 #'
 #' @param code The program, as a character vector of lines.
 #' @param stan_floor The lowest CmdStan version the program's modules accept.
-#' @param model_methods `TRUE` to build the model methods that
-#'   [.fb_stan_log_density()] needs. cmdstanr cannot attach them to an
-#'   executable it did not compile in this session, so this build skips the
-#'   cache and compiles into the session's temporary directory.
+#' @param model_methods `TRUE` to compile the program in this session, so
+#'   that the model carries the C++ source that [.fb_stan_log_density()]
+#'   builds its model methods from. cmdstanr keeps that source only for an
+#'   executable it compiled in this session, so this build skips the cache
+#'   and compiles into the session's temporary directory. The methods
+#'   themselves are built in a separate R process when the log density is
+#'   evaluated.
 #' @return A `CmdStanModel`.
 #' @noRd
 #' @keywords internal
@@ -154,8 +157,7 @@
     return(cmdstanr::cmdstan_model(
       stan_file,
       dir = build_dir,
-      quiet = TRUE,
-      compile_model_methods = TRUE
+      quiet = TRUE
     ))
   }
 
@@ -367,6 +369,13 @@
 
 #' Evaluate the log density at points on the unconstrained scale
 #'
+#' The model methods are compiled and evaluated in a separate R process. They
+#' link CmdStan's own TBB library, and a session that has already loaded
+#' another TBB (RcppParallel's, which brms and rstan load) cannot load them:
+#' the dynamic loader resolves the library by name to the copy already loaded,
+#' which lacks the symbols CmdStan's build needs. A fresh process has loaded
+#' no TBB, so the value does not depend on what the session has loaded.
+#'
 #' @param fit A fit of a model compiled with `model_methods = TRUE`.
 #' @param points A numeric vector, one point, or a matrix with one point per
 #'   row.
@@ -376,10 +385,38 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_log_density <- function(fit, points, jacobian = TRUE) {
-  fit$init_model_methods()
   if (!is.matrix(points)) {
     points <- matrix(points, nrow = 1L)
   }
+  .fb_isolated_call(
+    .fb_stan_log_density_child,
+    list(fit = fit, points = points, jacobian = jacobian),
+    engine = "none",
+    entry_point = ".fb_stan_log_density()"
+  )
+}
+
+
+#' The log density at each point, inside the separate process
+#'
+#' The fit arrives serialised from the session. Model methods the session
+#' had already built for it point at code loaded in the session only, so the
+#' fit is given a fresh store holding just the C++ source of the program,
+#' and the methods are built from that source here.
+#'
+#' @inheritParams .fb_stan_log_density
+#' @param points A matrix with one point per row.
+#' @return A numeric vector, one log density per point.
+#' @noRd
+#' @keywords internal
+.fb_stan_log_density_child <- function(fit, points, jacobian) {
+  private <- fit$.__enclos_env__$private
+  hpp_code <- private$model_methods_env_$hpp_code_
+  if (length(hpp_code)) {
+    private$model_methods_env_ <- new.env()
+    private$model_methods_env_$hpp_code_ <- hpp_code
+  }
+  fit$init_model_methods()
   vapply(
     seq_len(nrow(points)),
     function(i) fit$log_prob(points[i, ], jacobian = jacobian),

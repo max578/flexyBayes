@@ -1,9 +1,10 @@
 # Refusal registry: the canonical refusal-reason vocabulary
 #
 # Container, registration helper, and the user-facing fb_refusals()
-# accessor. Populated: 136 codes registered across versioned
-# .populate_refusal_registry_*() calls in .onLoad(), against 139 distinct
-# reason_code slugs thrown in R/.
+# accessor. Populated: 208 codes registered across versioned
+# .populate_refusal_registry_*() calls in .onLoad(), against 216 distinct
+# reason_code slugs written in R/; the other 8 are routing and aggregation
+# reasons and one documentation example, not refusals.
 #
 # The header here described this file as "scaffold only at v0.3.8, empty,
 # full population lands at v0.4.0" until 2026-09-12, six minor versions
@@ -995,6 +996,32 @@
     since_version = "0.20.0"
   )
   .register_refusal(
+    reason_code = "chol_rank_invalid",
+    description = paste0(
+      "The order k of chol(f, k) is not a whole number written in the ",
+      "formula with 1 <= k <= the number of levels of f. chol(f) without k ",
+      "is the full order."
+    ),
+    message_template = "%s",
+    registered_in_adr = "0.20.0 native Stan route",
+    plan_field = NA_character_,
+    since_version = "0.20.0"
+  )
+  .register_refusal(
+    reason_code = "structure_native_stan_only",
+    description = paste0(
+      "A term written as idv(), corgh(), chol(), ar1v() or ar1h(), sent to ",
+      "INLA or brms. Each reads into the IR node of id(), us() or ar1() with ",
+      "a field naming its parameterisation, and flexyBayes fits it on the ",
+      "native Stan route only, so the other engines refuse it by name ",
+      "instead of fitting the plain structure."
+    ),
+    message_template = "%s",
+    registered_in_adr = "0.20.0 native Stan route",
+    plan_field = "rejected_routes",
+    since_version = "0.20.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",
@@ -1142,14 +1169,17 @@
     reason_code = "stan_cannot_represent_ar1_residual",
     description = paste0(
       "flexyBayes has no brms lowering for an AR1 or separable AR1xAR1 ",
-      "residual covariance."
+      "residual covariance. The native Stan route fits the separable ",
+      "residual exactly for a Gaussian response, and INLA approximates it."
     ),
     message_template = paste0(
       "flexyBayes cannot fit this model on brms: it has no brms lowering ",
       "for an AR1 or separable AR1xAR1 residual, and fitting without it ",
       "would return an independent-residual model. Fit it with ",
-      "backend = \"inla\", on a complete grid with one observation per ",
-      "node."
+      "backend = \"stan\" for a Gaussian response, which fits the ",
+      "separable residual exactly, or with backend = \"inla\", which ",
+      "approximates it with a very small fixed nugget, on a complete grid ",
+      "with one observation per node."
     ),
     registered_in_adr = "ADR 0031",
     plan_field = "rejected_routes",
@@ -1394,11 +1424,13 @@
     reason_code = "corh_no_equicorrelation_representation",
     description = paste0(
       "corh(f):g, or cor(f), asks for one correlation shared by every pair ",
-      "of levels. flexyBayes has no lowering for it on either engine."
+      "of levels. flexyBayes has no INLA or brms lowering for it, and ",
+      "backend = \"stan\" fits it."
     ),
     message_template = paste0(
       "corh(<factor>):<term> asks for separate variances with one shared ",
-      "correlation. flexyBayes has no lowering for it on either engine. Use ",
+      "correlation. flexyBayes has no INLA or brms lowering for it. Pass ",
+      "backend = \"stan\", the native Stan route, which fits it. Use ",
       "diag(<factor>):<term> for separate variances without correlation, ",
       "us(<factor>):<term> on brms to estimate every correlation, or ",
       "random = ~ <term> + <factor>:<term> for one variance with a shared ",
@@ -1528,10 +1560,9 @@
   .register_refusal(
     reason_code = "dsum_structured_inner_unsupported",
     description = paste0(
-      "Residual dsum() with a structured inner term (ar1, us, ...). ",
-      "flexyBayes represents dsum() only as a per-region heteroscedastic ",
-      "variance, so a structured inner is refused instead of silently ",
-      "reduced to a heteroscedastic residual."
+      "Residual dsum() with an inner term other than units or the ",
+      "separable ar1(r):ar1(c) field (ar1, us, ar1v, ...). It is refused ",
+      "instead of silently reduced to a heteroscedastic residual."
     ),
     message_template = "%s",
     registered_in_adr = "Design specification",
@@ -1599,16 +1630,19 @@
     reason_code = "stan_cannot_represent_ar1_field",
     description = paste0(
       "A random-side AR1 or separable AR1xAR1 latent field on brms. ",
-      "flexyBayes builds the field on INLA only and has no brms lowering ",
-      "for it."
+      "flexyBayes builds the field on INLA, and on the native Stan route ",
+      "for a Gaussian response, and has no brms lowering for it."
     ),
     message_template = paste0(
       "flexyBayes fits a random-side AR1 field (ar1(t), or the separable ",
-      "ar1(row):ar1(col)) on INLA only, as a latent autoregressive field ",
-      "plus the Gaussian observation nugget. It has no brms lowering for ",
-      "the field, and fitting without it would return an ",
-      "independent-effect model under the same name. Fit it with ",
-      "backend = \"inla\" on a complete grid with one observation per node."
+      "ar1(row):ar1(col)) on INLA, as a latent autoregressive field plus ",
+      "the Gaussian observation nugget. The native Stan route fits ar1(t), ",
+      "ar1(row):ar1(col) and ar1(t):g for a Gaussian response. flexyBayes ",
+      "has no brms lowering for the field, and fitting without it would ",
+      "return an independent-effect model under the same name. Fit it with ",
+      "backend = \"inla\" on a complete grid with one observation per node, ",
+      "or with backend = \"stan\" for one of those three fields and a ",
+      "Gaussian response."
     ),
     registered_in_adr = "Design specification",
     plan_field = "rejected_routes",
@@ -1665,9 +1699,9 @@
     reason_code = "interaction_not_representable",
     description = paste0(
       "An interaction of two structured terms that matches none of the ",
-      "recognised interaction patterns, us(trait):vm(gen), say. It parsed ",
-      "into the catalogue's generic-interaction node, which flexyBayes has ",
-      "no lowering for on either engine."
+      "interaction patterns the chosen engine fits, vm(g, K):ar1(t), say. ",
+      "It parsed into the catalogue's generic-interaction node, and the ",
+      "engine has no lowering for it."
     ),
     message_template = "%s",
     registered_in_adr = "Design specification",

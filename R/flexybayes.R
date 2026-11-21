@@ -49,8 +49,8 @@
 #'   Write `diag(f):g`, which fits on both engines, or `us(f):g` on brms.
 #'   The bare spelling `fa(v, k)`, with no grouping factor for the covariance
 #'   to apply to, keeps its own refusal (`fa_not_representable`).
-#'   `corh(f):g` is likewise ASReml syntax that flexyBayes parses and
-#'   refuses by name. It is described just below.
+#'   `corh(f):g` is likewise ASReml syntax that INLA and brms refuse by
+#'   name and the native Stan route fits. It is described just below.
 #'
 #'   **Heterogeneous variances.** `diag(f):g`, `idh(f):g` and `at(f):g` all fit
 #'   one variance per level of `f` with no covariance between levels: the
@@ -61,8 +61,9 @@
 #'   against `diag()`'s `k`.
 #'
 #'   `corh(f):g`, heterogeneous variances with a single shared correlation,
-#'   is refused on both engines: flexyBayes has no lowering for it, and
-#'   approximating it with either neighbour would change the parameter count.
+#'   is refused on INLA and brms: flexyBayes has no INLA or brms lowering for
+#'   it, and approximating it with either neighbour would change the
+#'   parameter count. `backend = "stan"` fits it.
 #'   With one variance for every level and a correlation of zero or more,
 #'   `random = ~ g + f:g` is the same covariance and fits on both engines.
 #'
@@ -310,11 +311,13 @@
 #'   threads*). The thread setting an INLA fit ran with is recorded beside
 #'   the engine versions, in the same record.
 #' @param control A named list of sampler control settings or `NULL`,
-#'   forwarded to `brms::brm(control = )`. This is the route to
-#'   `adapt_delta` and `max_treedepth`: `control = list(adapt_delta = 0.95)`
-#'   is the standard first response to divergent transitions. `NULL` (the
-#'   default) uses brms's own settings. A no-op on the INLA path, as
-#'   `seed` is.
+#'   forwarded to `brms::brm(control = )` on brms and to CmdStan's sampler on
+#'   `backend = "stan"`, where it takes `adapt_delta` and `max_treedepth`
+#'   only. This is the route to `adapt_delta` and `max_treedepth`:
+#'   `control = list(adapt_delta = 0.95)` is the standard first response to
+#'   divergent transitions. `NULL` (the default) uses brms's own settings on
+#'   brms and CmdStan's (`adapt_delta` 0.8) on the native route. A no-op on
+#'   the INLA path, as `seed` is.
 #' @param prior An optional `fb_prior()` object specifying priors via the
 #'   PC-canonical hybrid DSL (preferred). When supplied it overrides
 #'   `prior_vc_sd` for the variance components it covers. See
@@ -381,9 +384,9 @@
 #' @param mcmc_verbose Logical: show the sampler's progress bar. Has no
 #'   effect on INLA, which does not sample.
 #' @param return_code Logical: if TRUE, return the generated backend code
-#'   without fitting the model: the Stan program on `backend = "brms"`,
-#'   the INLA formula, family and hyperparameter list on
-#'   `backend = "inla"`.
+#'   without fitting the model: the Stan program on `backend = "brms"` and
+#'   on `backend = "stan"`, the INLA formula, family and hyperparameter list
+#'   on `backend = "inla"`.
 #' @param review_code Logical: if TRUE, do not fit the model immediately;
 #'   instead return a `<flexybayes_review>` deferred-execution object
 #'   carrying the generated Stan code, the resolved prior, the
@@ -417,15 +420,20 @@
 #'   `"brms"` or `"stan"`. INLA fits the latent-Gaussian model class by
 #'   nested Laplace approximation, without sampling. brms is the Stan
 #'   passthrough. `"stan"` writes the model as a Stan program of the
-#'   package's own and samples it through cmdstanr. It fits a Gaussian model
-#'   with `id()` random intercepts under `prior_fixed_sd` and `prior_vc_sd`,
-#'   and refuses any other part of a model by name, see [flexybayes_stan].
-#'   `"auto"` never chooses it. Any other value, including a
+#'   package's own and samples it through cmdstanr, which needs CmdStan 2.40
+#'   or later. It fits a Gaussian response with the random and residual
+#'   structures listed in [flexybayes_stan], and refuses by name any part of
+#'   a model it has no module for. Any other value, including a
 #'   formerly-registered engine name this package withdrew entirely (see
 #'   `NEWS.md`), refuses with `unknown_backend` naming the engines the call
 #'   accepts.
 #'
-#'   **What `"auto"` does.** The call runs `lgm_gate()` and routes to INLA
+#'   **What `"auto"` does.** A model with a structure only the native Stan
+#'   route fits (`cor()`, `corh()`, `str()`, `idv()`, `corgh()`, `chol()`,
+#'   `ar1v()`, `ar1h()`, `us(trait):vm(g, K)` and the other Kronecker
+#'   compositions INLA and brms refuse by name) goes to that route, and is
+#'   refused by name when cmdstanr or CmdStan is missing.
+#'   For any other model the call runs `lgm_gate()` and routes to INLA
 #'   when the model is latent-Gaussian feasible and INLA is installed.
 #'   Otherwise it routes to brms when brms is installed *and* its
 #'   capability predicate accepts the model. When neither can represent
@@ -465,15 +473,18 @@
 #'   effective sample size). Treat such a posterior with caution:
 #'   increase `warmup` / `n_samples`, simplify the model, or supply a more
 #'   informative prior, and inspect the full diagnostics with
-#'   [summary()]. Silence the warning (for intentionally short fits) via
+#'   [summary.flexybayes()]. Silence the warning (for intentionally short fits) via
 #'   `options(flexyBayes.silence_convergence_warning = TRUE)`. An INLA fit
 #'   does not sample and carries no such warning.
 #'
-#'   **Code inspection.** brms is the only engine with a code slot, so
-#'   `return_code = TRUE` / `review_code = TRUE` under `"auto"` resolve to
-#'   brms, but only when brms can represent the model. Where it cannot,
-#'   the call refuses with `auto_no_active_route` instead of returning
-#'   the code for a different model. `backend = "inla"` with
+#'   **Code inspection.** `return_code = TRUE` under `"auto"` returns the
+#'   native Stan program for a model with a structure only that route fits,
+#'   and needs no CmdStan to do so. Otherwise `return_code = TRUE` and
+#'   `review_code = TRUE` under `"auto"` resolve to brms, but only when brms
+#'   can represent the model. Where it cannot, the call refuses with
+#'   `auto_no_active_route` instead of returning the code for a different
+#'   model. `backend = "stan"` with `return_code = TRUE` returns the
+#'   package's own Stan program as one string. `backend = "inla"` with
 #'   `return_code = TRUE` returns the INLA formula, family and
 #'   hyperparameter list. With `review_code = TRUE` it refuses until the
 #'   INLA-side code slot lands.
@@ -543,8 +554,9 @@
 #'     "lm")`) with posterior mean coefficients, vcov, residuals, fitted values,
 #'     etc. Works with `summary()`, `emmeans()` and
 #'     `marginaleffects()`.}
-#'   \item{`$brms` or `$inla`}{The native backend object: a live `brmsfit`
-#'     on the brms path, or INLA's own fitted object on the INLA path. Use
+#'   \item{`$brms`, `$inla` or `$stan`}{The native backend object: a live
+#'     `brmsfit` on the brms path, INLA's own fitted object on the INLA path,
+#'     or cmdstanr's `CmdStanMCMC` on the native Stan route. Use
 #'     with `bayesplot`, `posterior::as_draws()`, and each engine's own
 #'     accessors.}
 #'   \item{`$extras`}{Additional outputs: posterior `summary`, `convergence`
@@ -555,8 +567,9 @@
 #' }
 #'
 #' If `return_code = TRUE`, returns the generated backend code instead: a
-#' character string holding the Stan program on the brms path, or a list of
-#' the formula, family and hyperparameter specification on the INLA path.
+#' character string holding the Stan program on the brms path and on the
+#' native Stan route, or a list of the formula, family and hyperparameter
+#' specification on the INLA path.
 #'
 #' @section INLA threads:
 #' An INLA fit runs on one thread, `num.threads = "1:1"`, whatever
@@ -845,6 +858,11 @@ flexybayes <- function(
   # Capability gate for the code modes on "auto". Without it, a model
   # brms cannot represent (a structured residual, say) would come back
   # as the code of a different model, an intercept-only iid Gaussian.
+  # A model only native Stan fits stays on "auto" for return_code: the
+  # dispatch routes it to native Stan, which writes its program.
+  if (code_mode_auto && isTRUE(return_code) && .fb_model_native_only(fb)) {
+    code_mode_auto <- FALSE
+  }
   if (code_mode_auto) {
     # Named structures first, so the refusal names the structure and its
     # alternative (a residual-side AR1 spelling, say). The dispatch runs

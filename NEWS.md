@@ -1,3 +1,67 @@
+# flexyBayes 0.20.0
+
+* New native Stan route, `backend = "stan"`: flexyBayes writes its own Stan
+  program for the model and samples it through cmdstanr. cmdstanr is in
+  Suggests and installs from <https://stan-dev.r-universe.dev>, and the route
+  needs CmdStan 2.40 or later. It fits a Gaussian response written in ASReml
+  syntax with `id()`, `diag()`, `idh()`, `at()`, `cor(f):g`, `corh(f):g`,
+  `ar1()` and `vm(g, K)` random terms, the structures in the items below and
+  the default `units` residual, and refuses any other part of a model by
+  name. The fit has class `flexybayes_stan`. `print()`, `summary()`, `coef()`,
+  `ranef()`, `vcov()`, `fitted()`, `residuals()` and `confint()` work as on
+  the other engines. `as_draws()`, `as_draws_df()` and `as_draws_matrix()`
+  keep the chains, and `canonical_names()` lists the names of the draws.
+  `predict()`, `logLik()` and `fb_log_posterior()` are refused by name.
+  `prior_summary()` reads back every prior the program states. The fixed
+  effects are flat unless `prior_fixed_sd` is given, which states
+  normal(0, `prior_fixed_sd`) on every coefficient, as on the other engines.
+  `return_code = TRUE` returns the program without compiling it.
+* `vm(g, K)` is now named `sd_vm_<g>` and `r_vm_<g>[<level>]` on every
+  engine, where it was `sd_<g>` on brms and `sd_<g>_id` on INLA, and
+  `ranef()` labels its block `vm_<g>`. `ped(g, A)`, its ASReml 3 spelling,
+  takes the same names on INLA and brms. Code that reads `sd_<g>` from such a
+  fit, in `vpredict()` for example, uses the new name. `vm(g, K) + ide(g)`
+  fits on the native route.
+* On INLA, every AR1 correlation carries a uniform prior on (-1, 1), the
+  prior the native Stan route states, in place of INLA's default, which
+  puts more mass near -1 and 1. `prior_summary()` names each correlation
+  slot it read back, `rho:rho_row` for example, and no longer lists the
+  correlations as INLA's own default. The per-trial field
+  `at(trial):ar1(row):ar1(col)` moves up to 0.39 posterior SDs from ASReml
+  on the reference trials (`KNOWN_ISSUES.md`, item 27).
+* With `backend = "auto"`, a model with a structure only the native Stan
+  route fits (`cor()`, `corh()`, `str()`, `idv()`, `corgh()`, `chol()`,
+  `ar1v()`, `ar1h()`, or a Kronecker composition INLA and brms refuse) goes
+  to that route, and `fb_plan()` reports the same route and the same refusal
+  as the fit. The fit is refused by name when cmdstanr or CmdStan is
+  missing, or when the route does not fit that structure. Fits record
+  routing policy `stage5a_v2`.
+* The native Stan route fits `us(f):g`, and `corgh(f):g` and the full-order
+  `chol(f):g` as the same covariance under the same priors. `corgh()`
+  reports standard deviations and correlations, and `chol()` ASReml's
+  Cholesky parameters (`U_*`, `D_*`). `idv(f)` fits as `id(f)` and reports
+  ASReml's name `sd_f!f`. `us()`, `corgh()` or `chol()` with no inner factor
+  is refused by name.
+* `chol(f, k):g` with k below w - 1 fits on the native route as a banded
+  Cholesky covariance, with a half-normal prior on the square root of each
+  diagonal entry and normal(0, 1) on each band entry. `chol(f, w - 1)` and
+  `chol(f, w)` fit as the full-order `chol(f)`.
+* The native Stan route fits plain interaction random terms `A:B` (also
+  written `id(A):id(B)` or `ide(A):B`) as one effect for each combination of
+  levels in the data, named `sd_A:B`, the name ASReml's `A:B` component maps
+  to. A term of three or more factors is refused by name.
+* The native Stan route fits `str(~ g + g:x, ~ us(2):id(g))`, the same
+  model as `(x | g)` and named as it is, and the Kronecker product of an
+  outer `diag()`, `idh()`, `at()`, `us()`, `corgh()`, `chol()`, `cor()`,
+  `corh()` or `ar1()` structure with an inner `id()`, `vm(g, K)` or
+  `ar1()` structure, `id(f):vm(g, K)` in either order included. Other
+  compositions are refused by name.
+* The native Stan route fits these residuals exactly: `dsum(~ units | f)`
+  with one standard deviation per level, the AR1 x AR1 field with no nugget
+  and each missing plot sampled as a parameter, `dsum(ar1(f):ar1(g) | s)`
+  with one field per section, and `ar1v()` and `ar1h()`. INLA approximates
+  the field with no nugget by a nugget held very small.
+
 # flexyBayes 0.19.1
 
 * A `student_t()` prior on `b()` now reaches brms with the location it

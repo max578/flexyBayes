@@ -46,7 +46,9 @@
 #' the INLA precision-to-SD `sqrt(1/prec)` transform applied to
 #' hyperparameter draws before they are renamed). The canonical convention
 #' follows brms (`(Intercept)`, `<term>`, `sd_<group>`, `sigma`,
-#' `r_<group>[<level>]`).
+#' `r_<group>[<level>]`). A known relationship matrix `vm(g, K)`, or
+#' `ped(g, A)`, is named apart from any other term on `g`, as `sd_vm_<g>`
+#' and `r_vm_<g>[<level>]`, on every engine.
 #'
 #' On `flexybayes_inla` and `flexybayes_brms` fits, the per-backend
 #' mapper registered at package load (`inla` or `brms`) drives the
@@ -517,16 +519,18 @@ register_canonical_mapper <- function(backend, mapper) {
 }
 
 # vm() / ped(): a generic0 field over the levels of the variable, in the
-# order emit_inla() validates the known matrix against. The blocks format
-# splits those levels into consecutive blocks, one field each, sized by the
+# order emit_inla() validates the known matrix against. A vm() or ped()
+# field is reported as `vm_<g>` (.fb_vm_group()). The blocks format splits
+# those levels into consecutive blocks, one field each, sized by the
 # matrices in `known_matrices`, without them the block count is unknown and
 # no block index is specified.
 .fb_inla_spec_known_cov <- function(t, ctx) {
   levs <- ctx$levels(t$var)
   cov <- t$cov_representation
   if (is.null(cov) || !identical(cov$format, "blocks")) {
+    label <- .fb_vm_group(t$var)
     return(stats::setNames(
-      list(.fb_inla_index_spec(t$var, levs)),
+      list(.fb_inla_index_spec(label, levs)),
       paste0(t$var, "_id")
     ))
   }
@@ -694,6 +698,38 @@ register_canonical_mapper <- function(backend, mapper) {
     raw_idx = raw_idx,
     level_label = level_label
   )
+}
+
+
+#' The group name of a known-matrix term's draws
+#'
+#' A known-matrix term `vm(g, K)` is named apart from any other term on `g`,
+#' on every engine: its standard deviation is `sd_vm_<g>` and its effects
+#' `r_vm_<g>[<level>]`. `vm(g, K) + ide(g)` reports two names. `ped(g, A)`,
+#' the ASReml 3 spelling of `vm(g, A)`, takes the same names.
+#'
+#' @param var The term's grouping factor.
+#' @return `vm_<var>`.
+#' @noRd
+#' @keywords internal
+.fb_vm_group <- function(var) {
+  sprintf("vm_%s", var)
+}
+
+
+#' The grouping factors of the known-matrix terms of a model
+#'
+#' @param ir An `fb_terms` object, or `NULL`.
+#' @return A character vector: the factor of each `vm()` or `ped()` term, in
+#'   term order.
+#' @noRd
+#' @keywords internal
+.fb_vm_vars <- function(ir) {
+  vm <- Filter(
+    function(t) isTRUE(t$type %in% c("vm", "ped")),
+    ir$random_terms %||% list()
+  )
+  vapply(vm, `[[`, character(1L), "var")
 }
 
 
@@ -921,6 +957,18 @@ register_canonical_mapper <- function(backend, mapper) {
         paste0(t$slope_var, "_", t$var)
       next
     }
+    # vm(g, K) and ped(g, A) are one generic0 field over the index <g>_id,
+    # which the emit builds. Its standard deviation is sd_vm_<g>, the name
+    # every engine gives it, and not the index's name.
+    if (
+      tt %in%
+        c("vm", "ped") &&
+        !identical(t$cov_representation$format, "blocks")
+    ) {
+      us_prec[[paste0("Precision for ", t$var, "_id")]] <-
+        paste0("sd_", .fb_vm_group(t$var))
+      next
+    }
     # (x | g) is one iid2d field over a two-block index, so its
     # hyperparameters arrive in the same shape us() uses: two component
     # precisions and one Rho. Component 1 is the intercept block and
@@ -1092,11 +1140,16 @@ register_canonical_mapper <- function(backend, mapper) {
     function(t) identical(t$type, "factor_numeric_interaction"),
     fixed_terms_fb
   )
+  vm_sd <- .fb_brms_vm_sd_names(fb_terms)
 
   map <- character(0)
   for (nm in draw_names) {
     if (identical(nm, "b_Intercept")) {
       map[nm] <- "(Intercept)"
+      next
+    }
+    if (nm %in% names(vm_sd)) {
+      map[nm] <- vm_sd[[nm]]
       next
     }
     # Factor:continuous indexed-slope translation.
@@ -1151,6 +1204,24 @@ register_canonical_mapper <- function(backend, mapper) {
   }
 
   list(map = map, transform = list())
+}
+
+#' The canonical standard-deviation names of a brms fit's vm() terms
+#'
+#' A vm(g, K) or ped(g, A) term is brms's `(1 | gr(g, cov = K))`, whose standard
+#' deviation brms names `sd_<g>__Intercept`. Its name is `sd_vm_<g>` on
+#' every engine (.fb_vm_group()).
+#'
+#' @param fb_terms An `fb_terms` object, or `NULL`.
+#' @return A named character vector: canonical names keyed by brms's.
+#' @noRd
+#' @keywords internal
+.fb_brms_vm_sd_names <- function(fb_terms) {
+  vars <- .fb_vm_vars(fb_terms)
+  stats::setNames(
+    sprintf("sd_%s", .fb_vm_group(vars)),
+    sprintf("sd_%s__Intercept", vars)
+  )
 }
 
 # Helper. Translate a brms parameter name like

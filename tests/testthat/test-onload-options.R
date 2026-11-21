@@ -40,3 +40,28 @@ test_that(".register_marginaleffects_classes seeds cleanly from an unset option"
 
   expect_setequal(v, c("flexybayes", "flexybayes_inla"))
 })
+
+# The startup note counts the native Stan route as an engine.
+
+test_that("the startup note is silent when only cmdstanr is installed", {
+  only <- function(pkg) pkg == "cmdstanr"
+  expect_null(flexyBayes:::.fb_startup_engine_note(installed = only))
+})
+
+test_that("the startup note is silent when INLA or brms alone is installed", {
+  expect_null(flexyBayes:::.fb_startup_engine_note(
+    installed = function(pkg) pkg == "INLA"
+  ))
+  expect_null(flexyBayes:::.fb_startup_engine_note(
+    installed = function(pkg) pkg == "brms"
+  ))
+})
+
+test_that("the startup note names all three engines when none is installed", {
+  note <- flexyBayes:::.fb_startup_engine_note(installed = function(pkg) FALSE)
+  expect_type(note, "character")
+  expect_match(note, "no inference backend is installed", fixed = TRUE)
+  expect_match(note, "INLA", fixed = TRUE)
+  expect_match(note, "brms", fixed = TRUE)
+  expect_match(note, "cmdstanr", fixed = TRUE)
+})

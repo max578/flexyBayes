@@ -90,10 +90,11 @@ test_that("parts no module lowers are refused by name", {
       data = d,
       family = "poisson"
     ),
-    random = fb_from_asreml(fixed = y ~ x, random = ~ us(f):g, data = d),
+    random = fb_from_asreml(fixed = y ~ x, random = ~ ar2(f), data = d),
+    # idh(f):units, one SD per level, is lowered; a level subset is not.
     residual = fb_from_asreml(
       fixed = y ~ x,
-      residual = ~ idh(f):units,
+      residual = ~ at(f, "a"):units,
       data = d
     )
   )

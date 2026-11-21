@@ -342,9 +342,11 @@ test_that("vm() reports the genotypes it was given, on the right rows", {
   ))
   r <- ranef(fit)
 
-  expect_named(r, "geno")
-  expect_identical(r[["geno"]]$level, levels(d$geno))
-  contrib <- .rgl_effect(r, "geno", d$geno)
+  # A vm() term's effects are r_vm_<g>[<level>] on every engine, so its
+  # block is vm_<g>.
+  expect_named(r, "vm_geno")
+  expect_identical(r[["vm_geno"]]$level, levels(d$geno))
+  contrib <- .rgl_effect(r, "vm_geno", d$geno)
   expect_lt(.rgl_placement_gap(fit, .rgl_intercept(fit), contrib), 0.1)
 })
 
@@ -368,9 +370,15 @@ test_that("ped() reports the animals it was given, on the right rows", {
   ))
   r <- ranef(fit)
 
-  expect_named(r, "animal")
-  expect_identical(r[["animal"]]$level, levels(d$animal))
-  contrib <- .rgl_effect(r, "animal", d$animal)
+  # ped() is the ASReml 3 spelling of vm(): its effects are r_vm_<g>[<level>]
+  # and its standard deviation sd_vm_<g>.
+  expect_named(r, "vm_animal")
+  expect_identical(r[["vm_animal"]]$level, levels(d$animal))
+  expect_setequal(
+    fit$extras$variance_comps$component,
+    c("sd_vm_animal", "sigma")
+  )
+  contrib <- .rgl_effect(r, "vm_animal", d$animal)
   expect_lt(.rgl_placement_gap(fit, .rgl_intercept(fit), contrib), 0.1)
 })
 

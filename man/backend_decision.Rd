@@ -16,7 +16,7 @@ are present on fits from v0.3.6 onwards and \code{NULL} on earlier ones,
 for backward compatibility.
 
 \describe{
-\item{\code{backend}}{Character, one of \code{"inla"}, \code{"brms"}.}
+\item{\code{backend}}{Character, one of \code{"inla"}, \code{"brms"}, \code{"stan"}.}
 \item{\code{path}}{Character: the dispatch path token.}
 \item{\code{gate_checks}}{List or NULL: the \code{lgm_gate()} check
 trail (failures on refusal, capabilities on accept).}
@@ -32,7 +32,7 @@ for the backends considered but not chosen. Empty for
 explicit user requests (the routing policy is bypassed
 when the backend is named directly).}
 \item{\code{routing_policy_version}}{Character, e.g.,
-\code{"stage5a_v1"}. Recorded for reproducibility: a policy change
+\code{"stage5a_v2"}. Recorded for reproducibility: a policy change
 bumps this string.}
 }
 }

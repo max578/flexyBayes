@@ -112,7 +112,7 @@ test_that("a multi-trait covariance refusal points at brms instead of denying it
   }
 })
 
-test_that("corh() refuses by name on both engines and names the equivalent it fits", {
+test_that("corh() refuses by name on both engines and names the route that fits it", {
   skip_if_not_installed("INLA")
   skip_if_not_installed("brms")
   d <- .rw_data()
@@ -130,15 +130,36 @@ test_that("corh() refuses by name on both engines and names the equivalent it fi
     msg <- conditionMessage(err)
     expect_match(
       msg,
-      "flexyBayes has no lowering for it on either engine",
+      "flexyBayes has no INLA or brms lowering for it",
       fixed = TRUE
     )
+    expect_match(msg, "backend = \"stan\"", fixed = TRUE)
+    expect_false(grepl("ASReml", msg, fixed = TRUE))
     expect_match(msg, "random = ~ gen + env:gen", fixed = TRUE)
     # INLA used to answer with a gate refusal that pointed at brms, which
     # then refused the same model.
     expect_false(grepl("backend = \"brms\"", msg, fixed = TRUE))
     .rw_expect_plain(msg, engine)
   }
+})
+
+test_that("the corh() claim surfaces name the native route that fits it", {
+  entry <- .lookup_refusal("corh_no_equicorrelation_representation")
+  for (text in c(entry$description, entry$message_template)) {
+    expect_false(grepl("either engine", text, fixed = TRUE))
+    expect_match(text, "no INLA or brms lowering", fixed = TRUE)
+    expect_match(text, "backend = \"stan\"", fixed = TRUE)
+  }
+  rows <- .fb_translation_registry()
+  condition <- rows$condition[rows$spelling == "`corh(f):g`"]
+  expect_length(condition, 1L)
+  expect_false(grepl("either engine", condition, fixed = TRUE))
+  expect_match(condition, "backend = \"stan\" fits it", fixed = TRUE)
+  known <- readLines(
+    system.file("KNOWN_ISSUES.md", package = "flexyBayes"),
+    warn = FALSE
+  )
+  expect_false(any(grepl("lowering for it on either engine", known)))
 })
 
 test_that("cor() refuses without a claim about INLA's models", {
@@ -150,9 +171,48 @@ test_that("cor() refuses without a claim about INLA's models", {
     "flexybayes_refusal_corh_no_equicorrelation_representation"
   )
   msg <- conditionMessage(err)
-  expect_match(msg, "flexyBayes has no lowering for it", fixed = TRUE)
+  expect_match(
+    msg,
+    "flexyBayes has no INLA or brms lowering for it",
+    fixed = TRUE
+  )
+  expect_match(msg, "backend = \"stan\"", fixed = TRUE)
   expect_false(grepl("INLA's f()", msg, fixed = TRUE))
   .rw_expect_plain(msg, "cor()")
+})
+
+test_that("str() names the native Stan route instead of ASReml", {
+  skip_if_not_installed("INLA")
+  skip_if_not_installed("brms")
+  d <- .rw_data()
+  for (engine in c("inla", "brms")) {
+    err <- .rw_refusal(
+      y ~ 1,
+      random = ~ str(~gen, ~ us(2):id(gen)),
+      data = d,
+      backend = engine
+    )
+    expect_s3_class(err, "flexybayes_refusal_str_not_representable")
+    msg <- conditionMessage(err)
+    expect_match(msg, "backend = \"stan\"", fixed = TRUE)
+    expect_false(grepl("ASReml", msg, fixed = TRUE))
+    .rw_expect_plain(msg, engine)
+  }
+})
+
+test_that("cor(), corh() and str() pass dispatch on the native route", {
+  # On backend = "stan" the dispatch guard lets them through, and the
+  # emitter refuses by name what no module lowers yet. corh(env):gen is
+  # lowered on the native route (test-stan-correlated.R), so it is not here.
+  d <- .rw_data()
+  for (rf in list(~ cor(env), ~ str(~gen, ~ us(2):id(gen)))) {
+    err <- .rw_refusal(y ~ 1, random = rf, data = d, backend = "stan")
+    expect_s3_class(err, "flexybayes_refusal")
+    expect_false(
+      err$reason_code %in%
+        c("corh_no_equicorrelation_representation", "str_not_representable")
+    )
+  }
 })
 
 test_that("a factor-analytic refusal says the brms gap is flexyBayes's", {
@@ -175,6 +235,10 @@ test_that("a factor-analytic refusal says the brms gap is flexyBayes's", {
     )
     expect_false(grepl("brms has no", msg, fixed = TRUE))
     expect_false(grepl("0.10.0.9000", msg, fixed = TRUE))
+    # Three engines exist and the native route refuses fa() too, so the
+    # message says "any engine", not "either engine".
+    expect_match(msg, "does not fit on any engine", fixed = TRUE)
+    expect_false(grepl("either engine", msg, fixed = TRUE))
     expect_match(msg, "diag(env):gen", fixed = TRUE)
     .rw_expect_plain(msg, engine)
   }
@@ -263,6 +327,26 @@ test_that("an mgcv smooth on brms says brms itself fits s()", {
   .rw_expect_plain(msg, "s(x) on brms")
 })
 
+test_that("an interaction refusal quotes the spelling and the native route's set", {
+  d <- .rw_data()
+  err <- .rw_refusal(
+    y ~ env,
+    random = ~ vm(gen, K):diag(env),
+    data = d,
+    known_matrices = list(K = .rw_kinship()),
+    backend = "stan"
+  )
+  expect_s3_class(err, "flexybayes_refusal_interaction_not_representable")
+  msg <- conditionMessage(err)
+  expect_match(msg, "the interaction vm(gen, K):diag(env)", fixed = TRUE)
+  expect_false(grepl("\"at\"", msg, fixed = TRUE))
+  expect_false(grepl("a:b:c", msg, fixed = TRUE))
+  expect_match(msg, "as diag(env):vm(gen, K)", fixed = TRUE)
+  entry <- .lookup_refusal("interaction_not_representable")
+  expect_false(grepl("us(trait):vm(gen)", entry$description, fixed = TRUE))
+  expect_false(grepl("either engine", entry$description, fixed = TRUE))
+})
+
 test_that("an AR1 field on brms is flexyBayes's gap", {
   skip_if_not_installed("brms")
   g <- .rw_grid()
@@ -274,8 +358,29 @@ test_that("an AR1 field on brms is flexyBayes's gap", {
   )
   expect_s3_class(err, "flexybayes_refusal_stan_cannot_represent_ar1_field")
   msg <- conditionMessage(err)
-  expect_match(msg, "It has no brms lowering for the field", fixed = TRUE)
+  expect_match(
+    msg,
+    "flexyBayes has no brms lowering for the field",
+    fixed = TRUE
+  )
   expect_false(grepl("brms has no", msg, fixed = TRUE))
+  # The native route fits this field for a Gaussian response.
+  expect_false(grepl("INLA only", msg, fixed = TRUE))
+  expect_match(msg, "backend = \"stan\"", fixed = TRUE)
+  # It also fits the nugget-free residual exactly, which INLA approximates.
+  err <- .rw_refusal(
+    y ~ 1,
+    residual = ~ ar1(row):ar1(col),
+    data = g,
+    backend = "brms"
+  )
+  expect_s3_class(
+    err,
+    "flexybayes_refusal_stan_cannot_represent_ar1_residual"
+  )
+  msg <- conditionMessage(err)
+  expect_match(msg, "backend = \"stan\" for a Gaussian response", fixed = TRUE)
+  expect_match(msg, "approximates", fixed = TRUE)
 })
 
 test_that("a blocks carrier is refused on each route in flexyBayes's words", {

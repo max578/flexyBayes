@@ -4,7 +4,7 @@
 #'
 #' Reports the call the fit came from, the model the representation
 #' describes, the engine that ran it, the design and observation counts,
-#' and the main posterior quantities. Use [summary()] for the full
+#' and the main posterior quantities. Use [summary.flexybayes()] for the full
 #' coefficient and variance-component tables.
 #'
 #' The header is shared with [print.flexybayes_inla()] and the brms
@@ -17,7 +17,7 @@
 #' `fit$extras$reproducibility`: the R, flexyBayes and engine versions. The
 #' thread settings (INLA's `num.threads`, or the chains, cores and threads
 #' per chain on brms, with `OMP_NUM_THREADS`). And the seed supplied, with
-#' the seed Stan ran with on brms. [summary()] opens with the same header.
+#' the seed Stan ran with on brms. [summary.flexybayes()] opens with the same header.
 #'
 #' @param x A fitted `flexybayes` object of any backend.
 #' @param ... Ignored, present for compatibility with the generic.
@@ -668,7 +668,8 @@ residuals.flexybayes_aggregated <- function(object, ...) {
 #' brms fits reach [logLik.flexybayes_brms()] instead (brms's own
 #' `log_lik()`), and INLA fits reach [logLik.flexybayes_inla()], which
 #' states that INLA reports a marginal log-likelihood and returns `NA`
-#' with that message.
+#' with that message. A fit from the native Stan route is refused by name
+#' (`native_stan_method_unavailable`).
 #'
 #' @param object A `flexybayes` fit carrying a response vector, fitted
 #'   values, and a recorded response family.
@@ -677,6 +678,11 @@ residuals.flexybayes_aggregated <- function(object, ...) {
 #'   `nobs` attributes taken from the fit's recorded model information.
 #' @export
 logLik.flexybayes <- function(object, ...) {
+  # The native Stan route records no plug-in model information for this
+  # method, so it refuses for the route rather than for a missing family.
+  if (inherits(object, "flexybayes_stan")) {
+    .fb_stan_method_unavailable("logLik()")
+  }
   y <- object$glm$y
   fam_link <- object$extras$parse_info$family
   if (is.null(y) || is.null(fam_link$family)) {

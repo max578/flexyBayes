@@ -54,7 +54,7 @@
 #' `factor_analytic_not_repeatable`. This function therefore always abstains
 #' (`met_summary_not_available`).
 #' What an active engine does report for a multi-environment trial is the
-#' variance components, through [summary()], and on brms the
+#' variance components, through [summary.flexybayes()], and on brms the
 #' genotype-by-environment covariance of a `diag()` or `us()` term through
 #' `brms::VarCorr()`.
 #'

@@ -2,10 +2,11 @@
 #
 # A program is composed from modules. Each module is one file of Stan
 # functions in inst/stan/functions/, one per family or covariance function,
-# with a manifest entry naming its file, the oldest CmdStan it compiles on
-# (`stan_floor`) and its lowering: a function that returns the program
-# fragments for one family or one random term. The fixed effects are the
-# one part every program has, and their fragments are written here. The
+# with a manifest entry naming its file (a covariance module the composer
+# lowers with built-in functions alone has none), the oldest CmdStan it
+# compiles on (`stan_floor`) and its lowering: a function that returns the
+# program fragments for one family or one random term. The fixed effects are
+# the one part every program has, and their fragments are written here. The
 # emitter only composes fragments, so a new module adds a manifest entry and
 # a file and touches nothing else. Every prior is stated in the program text
 # with a normalised `_lpdf`, so the program's log density is the model's.
@@ -32,19 +33,45 @@
 #' module's takes `(ir, theta, eta, data)` and returns the log density of
 #' its prior and of the response.
 #'
+#' A covariance module whose effects enter the linear predictor states its
+#' covariance by `factors(ir, i)`, the term's outer and inner Cholesky
+#' factors (R/stan_compose.R), and forms its effects with the composer.
+#'
+#' A covariance module lowers only the plain spelling of its term types
+#' unless it lists others in `parameterisations`: the keys
+#' `.fb_stan_term_parameterisation()` returns (`"param=corgh"`,
+#' `"param=chol"`, `"spelled=idv"`, `"row_variance=single"` and others),
+#' with `""` for the plain spelling. A module for `us` that does not list
+#' `"param=corgh"` therefore never receives a corgh() term, and one that
+#' lists it reads `term$param` (and `term$rank` for chol()) to choose its
+#' parameterisation.
+#'
 #' A covariance module may also carry `selects(term)`, which narrows the
-#' terms of its `term_types` it lowers; `requires`, the ids of `"helper"`
-#' modules (function files with no lowering) its file calls; and
+#' terms of its `term_types` it lowers; `slot_key(term)`, the target key of
+#' its one standard-deviation slot when that is not `term$var`;
+#' `fit_surface = FALSE` when its draws have no canonical names yet, so that
+#' only its program is written; `requires`, the ids of the modules whose
+#' function files its program calls (a `"helper"` module, a function file
+#' with no lowering, or another module), or a function `(ir, i)` returning
+#' them for one term; and
 #' `prior_slots(ir, i)` and `stan_data(ir, i, data)`, its own slot rows and
 #' program data in place of one standard deviation and one level index. A
 #' module with `marginal = TRUE` integrates its effects out: its
 #' `likelihood` fragment replaces the family's, it adds nothing to `eta`,
 #' and its `reference_density(ir, i, theta, data, eta, sigma)` returns the
-#' log density of the response and of its priors.
+#' log density of the response and of its priors. A module with
+#' `draw_names(ir, i)` names its draws itself (R/fit_stan.R): it returns
+#' the canonical names of its reported `parameters` and of its `effects`,
+#' each keyed by the program's names.
+#'
+#' A family module may carry `stan_data(ir, data)`, its program data beyond
+#' the response, and `draw_names(ir)`, the canonical names of its residual
+#' standard deviations keyed by the program's names (R/stan_residual.R).
 #'
 #' @return A named list of manifest entries: `id`, `kind` (`"family"`,
 #'   `"covariance"`, `"prior"` or `"helper"`), `version`, `stan_floor`,
-#'   `file` (under `inst/stan/functions/`), the selector fields above,
+#'   `file` (under `inst/stan/functions/`; absent for a module whose
+#'   lowering calls no function of its own), the selector fields above,
 #'   `lower`, `reference_layout` and `reference_density`.
 #' @noRd
 #' @keywords internal
@@ -58,21 +85,11 @@
       file = "family_gaussian.stan",
       family = "gaussian",
       link = "identity",
-      lower = function(ir, i = NULL) {
-        list(
-          data = "  vector[N] y;",
-          parameters = "  real<lower=0> sigma;",
-          priors = .fb_stan_prior_line(ir, "sigma"),
-          likelihood = "  target += fb_gaussian_lpdf(y | eta, sigma);"
-        )
-      },
-      reference_layout = function(ir, i = NULL, data) {
-        list(sigma = list(size = 1L, lower = 0))
-      },
-      reference_density = function(ir, theta, eta, data) {
-        .fb_stan_reference_prior(ir, "sigma", theta$sigma) +
-          sum(stats::dnorm(data$y, eta, theta$sigma, log = TRUE))
-      }
+      lower = .fb_stan_gaussian_lower,
+      stan_data = .fb_stan_residual_data,
+      draw_names = .fb_stan_residual_names,
+      reference_layout = .fb_stan_gaussian_reference_layout,
+      reference_density = .fb_stan_gaussian_reference_density
     ),
     id = list(
       id = "id",
@@ -81,30 +98,10 @@
       stan_floor = "2.40.0",
       file = "cov_id.stan",
       term_types = c("simple", "ide", "id"),
-      lower = function(ir, i) {
-        list(
-          data = c(
-            sprintf("  int<lower=1> J_%d;", i),
-            sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i)
-          ),
-          parameters = c(
-            sprintf("  real<lower=0> sd_%d;", i),
-            sprintf("  vector[J_%d] z_%d;", i, i)
-          ),
-          transformed = sprintf(
-            "  vector[J_%d] u_%d = fb_id_effects(z_%d, sd_%d);",
-            i,
-            i,
-            i,
-            i
-          ),
-          eta = sprintf("  eta += u_%d[idx_%d];", i, i),
-          priors = c(
-            .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
-            sprintf("  target += fb_id_lpdf(z_%d);", i)
-          )
-        )
-      },
+      parameterisations = c("", "spelled=idv"),
+      factors = .fb_stan_id_factors,
+      draw_names = .fb_stan_id_draw_names,
+      lower = .fb_stan_id_lower,
       reference_layout = function(ir, i, data) {
         n_levels <- length(ir$random_terms[[i]]$var_levels)
         list(
@@ -113,12 +110,18 @@
         )
       },
       reference_density = function(ir, i, theta, data) {
-        # The effects are the term's SD times its standardised effects, and
-        # reach the observations through a dense indicator design.
+        # The effects are the Kronecker product of a 1 x 1 factor (the SD)
+        # and the identity on the levels, and reach the observations
+        # through a dense indicator design.
         term <- ir$random_terms[[i]]
         Z <- outer(as.character(data$frame[[term$var]]), term$var_levels, "==")
+        u <- .fb_stan_reference_effects(
+          matrix(theta$sd),
+          diag(length(term$var_levels)),
+          theta$z
+        )
         list(
-          eta = drop(Z %*% (theta$sd * theta$z)),
+          eta = drop(Z %*% u),
           log_density = .fb_stan_reference_prior(
             ir,
             sprintf("sd_%d", i),
@@ -128,6 +131,7 @@
         )
       }
     ),
+    id_interaction = .fb_stan_interaction_module(),
     fa_core = list(
       id = "fa_core",
       kind = "helper",
@@ -135,8 +139,28 @@
       stan_floor = "2.40.0",
       file = "fa_core.stan"
     ),
+    diag = .fb_stan_diag_module(),
+    vm = .fb_stan_vm_module(),
     fa_k1 = .fb_stan_fa_module("fa_k1", "cov_fa_k1.stan", "K1"),
     fa_k2 = .fb_stan_fa_module("fa_k2", "cov_fa_k2.stan", "K2"),
+    us = .fb_stan_cc_module(
+      "us",
+      "cov_us.stan",
+      "us_gxe",
+      version = "2",
+      parameterisations = c("", "param=corgh", "param=chol"),
+      selects = .fb_stan_us_selects
+    ),
+    chol_banded = .fb_stan_chol_banded_module(),
+    equicor = .fb_stan_cc_module(
+      "equicor",
+      "cov_equicorrelation.stan",
+      c("interaction_generic", "corh_gxe"),
+      kinds = c("cor", "corh")
+    ),
+    ar1 = .fb_stan_cc_module("ar1", "cov_ar1.stan", c("ar1", "ar1_spatial")),
+    ar1_separable = .fb_stan_sep_module(),
+    kronecker = .fb_stan_kron_module(),
     half_normal = list(
       id = "half_normal",
       kind = "prior",
@@ -144,9 +168,106 @@
       stan_floor = "2.40.0",
       file = "prior_half_normal.stan",
       distribution = "fb_half_normal"
+    ),
+    lkj_corr_cholesky = list(
+      id = "lkj_corr_cholesky",
+      kind = "prior",
+      version = "1",
+      stan_floor = "2.40.0",
+      file = "prior_lkj_corr_cholesky.stan",
+      distribution = "fb_lkj_corr_cholesky"
+    ),
+    uniform = list(
+      id = "uniform",
+      kind = "prior",
+      version = "2",
+      stan_floor = "2.40.0",
+      file = "prior_uniform.stan",
+      distribution = "fb_uniform"
     )
   )
 }
+
+#' The factors of an id() term
+#'
+#' One standard deviation on independent levels: a scalar outer factor by
+#' the identity on the term's levels.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A list of the `outer` and `inner` factors.
+#' @noRd
+#' @keywords internal
+.fb_stan_id_factors <- function(ir, i) {
+  list(
+    outer = .fb_stan_factor("scalar", "1", sprintf("sd_%d", i)),
+    inner = .fb_stan_factor("identity", sprintf("J_%d", i))
+  )
+}
+
+
+#' The program fragments of an id() term
+#'
+#' One standard deviation `sd_i`, standardised effects `z_i` over the `J_i`
+#' levels, and each row's level in `idx_i`. The interaction module
+#' (R/stan_interaction.R) lowers A:B with the same fragments.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A list of fragments, as a module's `lower()` returns.
+#' @noRd
+#' @keywords internal
+.fb_stan_id_lower <- function(ir, i) {
+  factors <- .fb_stan_id_factors(ir, i)
+  list(
+    data = c(
+      sprintf("  int<lower=1> J_%d;", i),
+      sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i)
+    ),
+    parameters = c(
+      sprintf("  real<lower=0> sd_%d;", i),
+      sprintf("  vector[J_%d] z_%d;", i, i)
+    ),
+    transformed = .fb_stan_compose(i, factors$outer, factors$inner),
+    eta = sprintf("  eta += u_%d[idx_%d];", i, i),
+    priors = c(
+      .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
+      sprintf("  target += fb_id_lpdf(z_%d);", i)
+    )
+  )
+}
+
+
+#' The canonical names of an id() term's draws
+#'
+#' The standard deviation is `sd_<f>` and the effects `r_<f>[<level>]`.
+#' idv(f) is the same covariance, and ASReml names its variance `f!f`
+#' where it names that of id(f) `f`, so its standard deviation is
+#' `sd_<f>!<f>`.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A list of named character vectors, canonical names keyed by the
+#'   program's names: `parameters` and `effects`.
+#' @noRd
+#' @keywords internal
+.fb_stan_id_draw_names <- function(ir, i) {
+  term <- ir$random_terms[[i]]
+  levels <- term$var_levels
+  sd_name <- if (identical(term$spelled, "idv")) {
+    paste0("sd_", term$var, "!", term$var)
+  } else {
+    paste0("sd_", term$var)
+  }
+  list(
+    parameters = stats::setNames(sd_name, sprintf("sd_%d", i)),
+    effects = stats::setNames(
+      sprintf("r_%s[%s]", term$var, levels),
+      sprintf("u_%d[%d]", i, seq_along(levels))
+    )
+  )
+}
+
 
 # The IR fixed-term types the fixed design lowers.
 .FB_STAN_FIXED_TYPES <- c(
@@ -197,10 +318,41 @@
 }
 
 
+#' The parameterisation key of a random term
+#'
+#' The plain spellings carry none of the parameterisation fields and get
+#' `""`. idv(), corgh(), chol(), ar1v() and ar1h() read into the IR nodes of
+#' id(), us() and ar1() with a field naming the parameterisation, and get
+#' one `field=value` entry per such field, sorted and joined by `;`, for
+#' example `"param=chol"` or `"col_variance=per_level"`. The order of a
+#' chol() term (`rank`) is not part of the key: a module for chol() reads
+#' it from the term.
+#'
+#' @param term One IR term.
+#' @return A single string.
+#' @noRd
+#' @keywords internal
+.fb_stan_term_parameterisation <- function(term) {
+  fields <- intersect(sort(.FB_NATIVE_ONLY_FIELDS), names(term))
+  fields <- fields[!vapply(term[fields], is.null, logical(1L))]
+  if (length(fields) == 0L) {
+    return("")
+  }
+  paste0(
+    fields,
+    "=",
+    vapply(term[fields], as.character, character(1L)),
+    collapse = ";"
+  )
+}
+
+
 #' The covariance module of each random term
 #'
-#' A module lowers a term when the term's type is among its `term_types`
-#' and its `selects()`, if it has one, accepts the term.
+#' A module lowers a term when the term's type is among its `term_types`,
+#' the term's parameterisation key is among its `parameterisations` (the
+#' plain spelling, `""`, when the module lists none), and its `selects()`,
+#' if it has one, accepts the term.
 #'
 #' @param ir An `fb_terms` object.
 #' @return A character vector of module ids, one per random term in IR
@@ -208,20 +360,54 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_term_module_ids <- function(ir) {
-  modules <- .fb_stan_modules()
-  covariance <- Filter(function(m) identical(m$kind, "covariance"), modules)
   vapply(
     ir$random_terms,
     function(term) {
-      hit <- Filter(
-        function(m) {
+      key <- .fb_stan_term_parameterisation(term)
+      hit <- .fb_stan_match_module(term)
+      if (is.null(hit)) {
+        if (nzchar(key)) {
+          .fb_stan_not_lowered(
+            paste0("the random term ", .fb_native_only_spelling(term)),
+            "flexyBayes has no INLA or brms lowering for it either."
+          )
+        }
+        if (term$type %in% c("cor", "corh", "corh_gxe")) {
+          .fb_stan_not_lowered(
+            paste0(
+              "the random term ",
+              term$var %||% term$outer %||% term$type,
+              " (",
+              term$type,
+              ")"
+            ),
+            "flexyBayes has no INLA or brms lowering for it either."
+          )
+        }
+        if (
           term$type %in%
-            m$term_types &&
-            (is.null(m$selects) || isTRUE(m$selects(term)))
-        },
-        covariance
-      )
-      if (length(hit) == 0L) {
+            c("str", "interaction_generic", "vm_gxe", "at_ar1_partial")
+        ) {
+          .fb_stan_not_lowered(
+            paste0(
+              "the random term ",
+              .fb_stan_kron_spelling(term),
+              ", which composes no outer and inner structure pair it ",
+              "lowers"
+            ),
+            "flexyBayes has no INLA or brms lowering for it either."
+          )
+        }
+        if (identical(term$type, "combo")) {
+          vars <- .fb_nested_vars(term)
+          .fb_stan_not_lowered(paste0(
+            "the random term ",
+            paste(vars, collapse = ":"),
+            ", an interaction of ",
+            length(vars),
+            " factors"
+          ))
+        }
         .fb_stan_not_lowered(paste0(
           "the random term ",
           term$var %||% term$type,
@@ -230,10 +416,36 @@
           ")"
         ))
       }
-      hit[[1L]]$id
+      hit
     },
     character(1)
   )
+}
+
+
+#' The covariance module that lowers one term
+#'
+#' The first module in manifest order whose `term_types` hold the term's
+#' type, whose `parameterisations` hold its key, and whose `selects()`, if
+#' it has one, accepts it.
+#'
+#' @param term One random term of the IR.
+#' @return The module id, or `NULL` when no module lowers the term.
+#' @noRd
+#' @keywords internal
+.fb_stan_match_module <- function(term) {
+  key <- .fb_stan_term_parameterisation(term)
+  for (m in .fb_stan_modules()) {
+    if (
+      identical(m$kind, "covariance") &&
+        term$type %in% m$term_types &&
+        key %in% (m$parameterisations %||% "") &&
+        (is.null(m$selects) || isTRUE(m$selects(term)))
+    ) {
+      return(m$id)
+    }
+  }
+  NULL
 }
 
 
@@ -272,10 +484,16 @@
   }
   n_addition <- length(ir$addition_terms)
   if (n_addition > 0L) {
+    # An addition term is named by its type, `weights` for example.
+    added <- vapply(
+      ir$addition_terms,
+      function(a) a$type %||% "of unknown type",
+      character(1)
+    )
     .fb_stan_not_lowered(paste0(
       "the response addition ",
       if (n_addition == 1L) "term " else "terms ",
-      paste(names(ir$addition_terms), collapse = ", ")
+      paste(added, collapse = ", ")
     ))
   }
   for (term in ir$fixed_terms) {
@@ -294,15 +512,16 @@
   .fb_stan_fa_check(ir)
   terms <- .fb_stan_term_module_ids(ir)
   helpers <- unique(unlist(
-    lapply(modules[terms], `[[`, "requires"),
+    lapply(seq_along(terms), function(i) {
+      r <- modules[[terms[[i]]]]$requires
+      if (is.function(r)) r(ir, i) else r
+    }),
     use.names = FALSE
   ))
   # A marginal module's density is a Gaussian one: it reads the family's
   # sigma as the residual SD.
-  if (
-    any(vapply(modules[terms], function(m) isTRUE(m$marginal), logical(1))) &&
-      !identical(family[[1L]]$id, "gaussian")
-  ) {
+  marginal <- vapply(modules[terms], function(m) isTRUE(m$marginal), logical(1))
+  if (any(marginal) && !identical(family[[1L]]$id, "gaussian")) {
     stop(.fb_refusal_condition(
       reason_code = "fa_kernel_cannot_carry",
       message = paste0(
@@ -318,10 +537,49 @@
   }
 
   residual_types <- vapply(ir$residual_terms, `[[`, character(1), "type")
-  if (!identical(residual_types, "units")) {
+  by <- .fb_stan_residual_by(ir)
+  # A model written in brms grammar, with bar terms, reaches here with no
+  # residual term: the native route reads ASReml syntax only.
+  if (length(residual_types) == 0L && identical(ir$source, "brms")) {
+    .fb_stan_not_lowered(
+      "a model written in brms grammar, with bar terms",
+      instead = paste0(
+        "Write it in ASReml syntax, random = ~ g for (1 | g), which the ",
+        "native route reads, or fit it with backend = \"brms\"."
+      )
+    )
+  }
+  if (length(residual_types) == 0L) {
+    .fb_stan_not_lowered("a model with no residual term")
+  }
+  if (!identical(residual_types, "units") && is.null(by)) {
     .fb_stan_not_lowered(paste0(
       "the residual ",
       paste(residual_types, collapse = " + ")
+    ))
+  }
+  # Each marginal module's likelihood replaces the family's, so a model
+  # carries one.
+  if (sum(marginal) > 1L) {
+    .fb_stan_not_lowered(
+      "two terms whose effects are integrated out of the likelihood"
+    )
+  }
+  # A residual field is the whole residual: the model's residual is the
+  # nugget-free units term R/fb.R leaves beside it.
+  field <- vapply(ir$random_terms, function(t) isTRUE(t$residual), logical(1))
+  if (any(field) && !.fb_stan_nugget_free(ir)) {
+    .fb_stan_not_lowered(
+      "a residual field beside a residual with its own variance"
+    )
+  }
+  # A marginal module reads one residual SD for every row.
+  if (!is.null(by) && any(marginal)) {
+    .fb_stan_not_lowered(paste0(
+      "the residual dsum(~ units | ",
+      by$var,
+      ") together with a term whose effects are integrated out of the ",
+      "likelihood, which reads one residual SD for every row"
     ))
   }
 
@@ -388,9 +646,13 @@
     unlist(lapply(from, `[[`, field), use.names = FALSE)
   }
 
-  # Functions block, one module file after another ------------------------
+  # Functions block, one module file after another; a module whose
+  # lowering needs no function of its own has no file ---------------------
   functions <- unlist(
     lapply(modules, function(m) {
+      if (is.null(m$file)) {
+        return(NULL)
+      }
       path <- system.file("stan", "functions", m$file, package = "flexyBayes")
       if (!nzchar(path)) {
         stop(
