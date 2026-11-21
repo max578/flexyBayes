@@ -3,7 +3,10 @@
 # parameters with its latent block integrated out and the REML term
 # computed in R, gives ASReml's restricted log-likelihood within 1e-4, on
 # two banked data sets per row. The machinery and the rows (spelling, data
-# set, banked fit, parameter map, dense V) are in helper-stan-bank.R.
+# set, banked fit, parameter map, dense V) are in helper-stan-bank.R, with
+# the referees and the verdict of ruling R2 for the rows whose ASReml report
+# lies off its own banked parameters. The live gate takes about ten minutes
+# (one compile per row) and runs in the long tier.
 #
 # The banked values are transcribed here at 17 significant digits from
 # `fit$varcomp$component` and `fit$loglik` of the ASReml-R 4.2.0.482 fits of
@@ -297,20 +300,15 @@
 # below the REML value of its own banked parameters, by the program and by
 # the dense formula alike (us: ASReml modified the update to keep G
 # positive definite at every iteration; ar1h: the rep variance at its
-# bound). They fail the gate as stated; which reference they are read
-# against instead is for the gate's owner to rule, as unit 2.2's D5 was.
-# Until then they are pinned as measured, so a change in the program, the
-# map or the transcription still fails here.
-.be_open <- c(
-  "us/dasilva4/us_das4",
-  "us/metsim/35_metsim_us",
-  "us/d07/33_d07_us",
-  "ar1h/serp/ar1h_serp",
-  "ar1h/nin/ar1h_nin"
-)
+# bound). Ruling R2 (2026-11-21) reads each of them against a referee once
+# the pre-stated test has failed: .sb_referees() and .sb_verdict() in the
+# helper hold the referees and the verdict.
+.be_ruled <- names(.sb_referees())
 
-# Every row's evaluation, with the planted defects of its parameter map, is
-# run once per session: each row compiles its program and its model methods.
+# Every row's evaluation, with the planted defects of its parameter map and,
+# for a row read against a second program, the program at that program's
+# solution, is run once per session: each row compiles its program and its
+# model methods.
 .be_cache <- new.env()
 .be_results <- function() {
   if (!is.null(.be_cache$results)) {
@@ -318,23 +316,46 @@
   }
   specs <- .sb_specs()
   plants <- .sb_plants(specs)
+  referees <- .sb_referees()
   .be_cache$results <- lapply(specs, function(spec) {
-    mine <- Filter(function(p) identical(p$key, .sb_key(spec)), plants)
+    key <- .sb_key(spec)
+    mine <- Filter(function(p) identical(p$key, key), plants)
     maps <- c(list(spec$native), lapply(mine, `[[`, "map"))
     bank <- .be_bank[[spec$fit]]
-    ev <- .sb_evaluate(spec, rep(list(bank$vc), length(maps)), maps)
+    vcs <- rep(list(bank$vc), length(maps))
+    at_referee <- identical(referees[[key]]$route, "referee")
+    if (at_referee) {
+      vcs <- c(vcs, list(referees[[key]]$vc))
+      maps <- c(maps, list(spec$native))
+    }
+    ev <- .sb_evaluate(spec, vcs, maps)
     list(
-      key = .sb_key(spec),
+      key = key,
+      row = spec$row,
+      data = spec$data,
+      fit = spec$fit,
       loglik = bank$loglik,
       main = ev[[1L]],
       plants = Map(
         function(p, e) list(class = p$class, reml_native = e$reml_native),
         mine,
-        ev[-1L]
-      )
+        ev[1L + seq_along(mine)]
+      ),
+      referee = if (at_referee) ev[[length(ev)]]
     )
   })
   .be_cache$results
+}
+
+# The verdict of every evaluation, as the gate prints it.
+.be_verdict <- function() {
+  referees <- .sb_referees()
+  out <- do.call(
+    rbind,
+    lapply(.be_results(), function(r) .sb_verdict(r, referees[[r$key]]))
+  )
+  rownames(out) <- NULL
+  out
 }
 
 
@@ -364,7 +385,7 @@ test_that("the dense V at the banked values gives ASReml's REML log-likelihood",
     bank <- .be_bank[[spec$fit]]
     dense <- .sb_dense_reml(spec, bank$vc, d, frame$K)
     gap <- dense$reml_dense - bank$loglik
-    if (.sb_key(spec) %in% .be_open) {
+    if (.sb_key(spec) %in% .be_ruled) {
       expect_gt(gap, 1e-4, label = .sb_key(spec))
       expect_lt(gap, 1e-3, label = .sb_key(spec))
     } else {
@@ -373,45 +394,151 @@ test_that("the dense V at the banked values gives ASReml's REML log-likelihood",
   }
 })
 
+test_that("each ruled row has a referee whose solution gives its reported value", {
+  skip_if_not_installed("agridat")
+  referees <- .sb_referees()
+  specs <- .sb_specs()
+  keys <- vapply(specs, .sb_key, "")
+  rows <- vapply(specs, `[[`, "", "row")
+  # The ruling covers every us and ar1h evaluation and no other.
+  expect_setequal(names(referees), keys[rows %in% c("us", "ar1h")])
+  expect_true(all(
+    vapply(referees, `[[`, "", "route") ==
+      ifelse(startsWith(names(referees), "us/"), "referee", "dense_oracle")
+  ))
+  # The dense formula at each transcribed solution: within R1's 1e-4 of the
+  # referee's report on the referee route, and equal to the dense optimum's
+  # own value on the dense-oracle route.
+  for (key in names(referees)) {
+    ref <- referees[[key]]
+    spec <- specs[[match(key, keys)]]
+    d <- .sb_analysis_frame(.sb_frame(spec$data), spec)
+    gap <- .sb_dense_reml(spec, ref$vc, d)$reml_dense - ref$loglik
+    tol <- if (identical(ref$route, "referee")) 1e-4 else 1e-8
+    expect_lt(abs(gap), tol, label = paste(key, ref$referee))
+  }
+})
 
-# The gate ---------------------------------------------------------------------
+
+# The gate, long tier ----------------------------------------------------------
 
 test_that("each row's program at ASReml's banked values gives its REML log-likelihood", {
   skip_on_cran()
+  skip_if_not_long_tier()
   skip_if_no_native_stan()
   skip_if_not_installed("agridat")
   withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
   for (r in .be_results()) {
-    if (r$key %in% .be_open) {
-      next
-    }
-    expect_lt(abs(r$main$reml_native - r$loglik), 1e-4, label = r$key)
     # The program and the dense formula agree far inside the gate, and the
-    # Newton step reached the latent block's maximum.
+    # Newton step reached the latent block's maximum, on every row.
     expect_lt(abs(r$main$reml_native - r$main$reml_dense), 1e-6, label = r$key)
     expect_lt(abs(r$main$newton_gap), 1e-6, label = r$key)
+    # The pre-stated test. A ruled row that fails it is read in the two
+    # tests that follow.
+    if (!r$key %in% .be_ruled) {
+      expect_lt(abs(r$main$reml_native - r$loglik), 1e-4, label = r$key)
+    }
   }
 })
 
-test_that("the open rows sit above ASReml's report by the measured gap", {
+test_that("us fits that fail the pre-stated test meet the referee amendment (R1 and R2)", {
   skip_on_cran()
+  skip_if_not_long_tier()
   skip_if_no_native_stan()
   skip_if_not_installed("agridat")
   withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
-  results <- Filter(function(r) r$key %in% .be_open, .be_results())
-  expect_length(results, length(.be_open))
-  for (r in results) {
-    # The program is the dense formula here too; the value of ASReml's own
-    # parameters is above its report by 4e-4 to 1e-3, never below it.
-    expect_lt(abs(r$main$reml_native - r$main$reml_dense), 1e-6, label = r$key)
-    gap <- r$main$reml_native - r$loglik
-    expect_gt(gap, 1e-4, label = r$key)
-    expect_lt(gap, 1e-3, label = r$key)
+  verdict <- .be_verdict()
+  us <- verdict[verdict$row == "us", ]
+  expect_identical(nrow(us), 3L)
+  for (i in seq_len(nrow(us))) {
+    v <- us[i, ]
+    if (v$pre_stated) {
+      next
+    }
+    label <- sprintf(
+      "%s/%s/%s [%s, %s]",
+      v$row,
+      v$data,
+      v$fit,
+      v$evidence,
+      v$referee
+    )
+    expect_identical(v$evidence, "referee amendment R1/R2", label = label)
+    # R1: the program at the referee's solution gives the referee's value.
+    expect_lte(abs(v$r1_gap), 1e-4, label = paste(label, "R1"))
+    # R2: ASReml's parameters are no better than the referee's solution.
+    expect_lte(v$excess_over_referee, 1e-4, label = paste(label, "R2"))
+    expect_lte(v$native_minus_dense, 1e-8, label = paste(label, "dense"))
   }
+})
+
+test_that("ar1h is accepted as a dense-oracle deviation, weaker evidence than a second program", {
+  skip_on_cran()
+  skip_if_not_long_tier()
+  skip_if_no_native_stan()
+  skip_if_not_installed("agridat")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  verdict <- .be_verdict()
+  ar1h <- verdict[verdict$row == "ar1h", ]
+  expect_identical(nrow(ar1h), 2L)
+  for (i in seq_len(nrow(ar1h))) {
+    v <- ar1h[i, ]
+    if (v$pre_stated) {
+      next
+    }
+    label <- sprintf("%s/%s/%s [%s]", v$row, v$data, v$fit, v$evidence)
+    expect_identical(
+      v$evidence,
+      "dense-oracle deviation, weaker evidence: no second program",
+      label = label
+    )
+    # The program is the dense formula at ASReml's parameters, and the dense
+    # REML maximised from ASReml's point is at or above it.
+    expect_lte(v$native_minus_dense, 1e-8, label = paste(label, "dense"))
+    expect_lte(v$excess_over_referee, 0, label = paste(label, "optimum"))
+  }
+})
+
+test_that("each condition of ruling R2 fails on its planted defect", {
+  skip_on_cran()
+  skip_if_not_long_tier()
+  skip_if_no_native_stan()
+  skip_if_not_installed("agridat")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  referees <- .sb_referees()
+  ruled <- Filter(function(r) r$key %in% .be_ruled, .be_results())
+  expect_length(ruled, length(.be_ruled))
+  caught <- list()
+  for (r in ruled) {
+    ref <- referees[[r$key]]
+    expect_identical(.sb_verdict(r, ref)$verdict, "PASS", label = r$key)
+    for (p in Filter(
+      function(p) identical(p$route, ref$route),
+      .sb_referee_plants()
+    )) {
+      planted <- p$apply(r, ref)
+      v <- .sb_verdict(planted$r, planted$ref)
+      label <- paste(r$key, p$class)
+      expect_identical(v$verdict, "FAIL", label = label)
+      expect_false(p$holds(v), label = label)
+      caught[[length(caught) + 1L]] <- data.frame(
+        plant = p$class,
+        v[c("fit", "r1_gap", "excess_over_referee", "native_minus_dense")],
+        verdict = v$verdict
+      )
+    }
+  }
+  withr::with_options(
+    list(width = 250, digits = 6),
+    print(do.call(rbind, caught))
+  )
+  # Two conditions per ruled fit, each with its own defect.
+  expect_length(caught, 2L * length(.be_ruled))
 })
 
 test_that("the gate fails on a planted defect in each parameter map", {
   skip_on_cran()
+  skip_if_not_long_tier()
   skip_if_no_native_stan()
   skip_if_not_installed("agridat")
   withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
@@ -428,4 +555,41 @@ test_that("the gate fails on a planted defect in each parameter map", {
     }
   }
   expect_identical(n_plants, length(.sb_plants(.sb_specs())))
+})
+
+test_that("the gate's verdict passes every row, ar1h as weaker evidence", {
+  skip_on_cran()
+  skip_if_not_long_tier()
+  skip_if_no_native_stan()
+  skip_if_not_installed("agridat")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  verdict <- .be_verdict()
+  withr::with_options(list(width = 250, digits = 6), print(verdict))
+  # FLEXYBAYES_BANK_VERDICT names a file for the table.
+  path <- Sys.getenv("FLEXYBAYES_BANK_VERDICT")
+  if (nzchar(path)) {
+    utils::write.table(
+      verdict,
+      path,
+      sep = "\t",
+      quote = FALSE,
+      row.names = FALSE
+    )
+  }
+  expect_identical(nrow(verdict), length(.sb_specs()))
+  label <- sprintf(
+    "%s/%s/%s [%s]",
+    verdict$row,
+    verdict$data,
+    verdict$fit,
+    verdict$evidence
+  )
+  for (i in seq_len(nrow(verdict))) {
+    expect_identical(verdict$verdict[[i]], "PASS", label = label[[i]])
+  }
+  expect_true(all(grepl(
+    "weaker evidence",
+    verdict$evidence[verdict$row == "ar1h" & !verdict$pre_stated],
+    fixed = TRUE
+  )))
 })

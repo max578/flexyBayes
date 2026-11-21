@@ -937,3 +937,256 @@ environment(.sb_laplace_child) <- baseenv()
     )
   )
 }
+
+
+# Ruling R2: the rows read against a referee -----------------------------------
+
+# Five evaluations fail the pre-stated gate because ASReml's reported
+# log-likelihood lies 4e-4 to 1e-3 below the REML value of its own banked
+# parameters. Ruling R2 of 2026-11-21 reads each of them against a referee,
+# and only after the pre-stated test has failed:
+#
+# - us (three fits), route "referee": unit 2.2's referee amendment. With
+#   tolerance 1e-4, (R1) the program at the referee's own REML solution gives
+#   the referee's reported REML log-likelihood, and (R2) the program at
+#   ASReml's banked parameters does not exceed the program at the referee's
+#   solution by more than 1e-4. The program stays within 1e-8 of the dense
+#   formula at both points. The referee is glmmTMB, and on d07, where
+#   glmmTMB reaches no REML solution, the dense oracle's own optimum.
+# - ar1h (two fits), route "dense_oracle": no second program fits this row.
+#   It is accepted as a dense-oracle deviation, weaker evidence than a
+#   second program: the program equals the dense formula within 1e-8 at
+#   ASReml's parameters, and the dense REML maximised from ASReml's point is
+#   at or above the value there.
+#
+# Each referee's solution is written in ASReml's component names, so the
+# row's own parameter map and dense V read it. The values are transcribed at
+# 17 significant digits from the points file, bank_eval_referee_points.tsv
+# of the unit 2.3 bank evaluation (2026-11-21). Its script repeats the
+# referee fits of bank_eval_referee.R (2026-11-20) with the same code: glmmTMB
+# 1.1.14 under R 4.6.1 on dasilva4 and metsim, the optimum of the 18 Nov
+# dense oracle (oracle_us.R) on d07, and the dense REML maximised in R from
+# ASReml's point on the ar1h fits. Each `loglik` is the referee's reported
+# REML log-likelihood in ASReml's convention, and equals the value at the
+# line of bank_eval_referee.tsv given beside it to that file's 15 printed
+# digits.
+.sb_referees <- function() {
+  list(
+    `us/dasilva4/us_das4` = list(
+      route = "referee",
+      referee = "glmmTMB 1.1.14 REML",
+      # Points file line 2, and bank_eval_referee.tsv line 4.
+      loglik = -326.13359667134785,
+      # Points file lines 3 to 14.
+      vc = c(
+        `env:gen!env_E1:E1` = 0.55827063378789843,
+        `env:gen!env_E2:E1` = 0.24778150326873635,
+        `env:gen!env_E2:E2` = 0.12053699333060625,
+        `env:gen!env_E3:E1` = 0.20975807759817272,
+        `env:gen!env_E3:E2` = 0.10232110877114071,
+        `env:gen!env_E3:E3` = 0.1673313686552812,
+        `env:gen!env_E4:E1` = 0.18443638540495311,
+        `env:gen!env_E4:E2` = 0.16564143218625532,
+        `env:gen!env_E4:E3` = 0.20684977165372398,
+        `env:gen!env_E4:E4` = 0.77703991091219737,
+        `units!R` = 0.74780702605307869,
+        `env:rep` = 0.016247515197569663
+      )
+    ),
+    `us/metsim/35_metsim_us` = list(
+      route = "referee",
+      referee = "glmmTMB 1.1.14 REML",
+      # Points file line 15, and bank_eval_referee.tsv line 3.
+      loglik = -367.65193558496827,
+      # Points file lines 16 to 22.
+      vc = c(
+        `env:gen!env_E1:E1` = 0.69845868114187326,
+        `env:gen!env_E2:E1` = 0.99145037875452957,
+        `env:gen!env_E2:E2` = 1.4363190525277205,
+        `env:gen!env_E3:E1` = 0.4649174900630772,
+        `env:gen!env_E3:E2` = 0.78147654879283035,
+        `env:gen!env_E3:E3` = 0.81931997216735819,
+        `units!R` = 2.1578947534053481
+      )
+    ),
+    `us/d07/33_d07_us` = list(
+      route = "referee",
+      referee = "dense oracle optimum (glmmTMB reaches no REML solution on d07)",
+      # Points file line 23, and bank_eval_referee.tsv line 5.
+      loglik = -1957.6592229463286,
+      # Points file lines 24 to 30.
+      vc = c(
+        `env:gen!env_C1:C1` = 23.115921752131491,
+        `env:gen!env_C2:C1` = 30.863037066907221,
+        `env:gen!env_C2:C2` = 41.206535789795325,
+        `env:gen!env_C3:C1` = 39.742005544361518,
+        `env:gen!env_C3:C2` = 53.061219162323368,
+        `env:gen!env_C3:C3` = 68.326369228312132,
+        `units!R` = 302.85283729152542
+      )
+    ),
+    `ar1h/serp/ar1h_serp` = list(
+      route = "dense_oracle",
+      referee = "dense REML maximised from ASReml's point",
+      # Points file line 31, and bank_eval_referee.tsv line 7.
+      loglik = -1091.4952801371023,
+      # Points file lines 32 to 50.
+      vc = c(
+        `rep` = 6.8827176410527147e-05,
+        `colf:rowf!R` = 1,
+        `colf:rowf!colf!cor` = 0.46058218555826824,
+        `colf:rowf!colf_1` = 12794.233903922888,
+        `colf:rowf!colf_2` = 41105.722952281889,
+        `colf:rowf!colf_3` = 6929.4076242639985,
+        `colf:rowf!colf_4` = 21094.799829762105,
+        `colf:rowf!colf_5` = 17033.284264673272,
+        `colf:rowf!colf_6` = 35819.241667428556,
+        `colf:rowf!colf_7` = 26751.943180741477,
+        `colf:rowf!colf_8` = 20609.259417109835,
+        `colf:rowf!colf_9` = 10816.922755855974,
+        `colf:rowf!colf_10` = 20963.268390558151,
+        `colf:rowf!colf_11` = 7964.5724110835263,
+        `colf:rowf!colf_12` = 5270.725329653872,
+        `colf:rowf!colf_13` = 22268.284706831819,
+        `colf:rowf!colf_14` = 10486.199630936735,
+        `colf:rowf!colf_15` = 31626.804986008614,
+        `colf:rowf!rowf!cor` = 0.89872518546568014
+      )
+    ),
+    `ar1h/nin/ar1h_nin` = list(
+      route = "dense_oracle",
+      referee = "dense REML maximised from ASReml's point",
+      # Points file line 51, and bank_eval_referee.tsv line 8.
+      loglik = -378.17703703860462,
+      # Points file lines 52 to 77.
+      vc = c(
+        `rep` = 2.5001535145074037e-13,
+        `colf:rowf!R` = 1,
+        `colf:rowf!colf!cor` = 0.66267166234104291,
+        `colf:rowf!colf_1` = 59.842699306511847,
+        `colf:rowf!colf_2` = 76.842152557403736,
+        `colf:rowf!colf_3` = 82.258186129587855,
+        `colf:rowf!colf_4` = 111.79084894191281,
+        `colf:rowf!colf_5` = 66.60430678100019,
+        `colf:rowf!colf_6` = 35.021305562749653,
+        `colf:rowf!colf_7` = 71.213014924886068,
+        `colf:rowf!colf_8` = 25.425716915549838,
+        `colf:rowf!colf_9` = 35.220520740316204,
+        `colf:rowf!colf_10` = 0.51779787253192322,
+        `colf:rowf!colf_11` = 24.061041335364092,
+        `colf:rowf!colf_12` = 16.355137705802843,
+        `colf:rowf!colf_13` = 35.18313322297098,
+        `colf:rowf!colf_14` = 72.442019631541783,
+        `colf:rowf!colf_15` = 32.059800392518788,
+        `colf:rowf!colf_16` = 17.545403186730024,
+        `colf:rowf!colf_17` = 29.937643147317839,
+        `colf:rowf!colf_18` = 87.62461649541261,
+        `colf:rowf!colf_19` = 44.616321775722859,
+        `colf:rowf!colf_20` = 46.311007913116811,
+        `colf:rowf!colf_21` = 12.836998250240066,
+        `colf:rowf!colf_22` = 41.594660621830606,
+        `colf:rowf!rowf!cor` = 0.47236609028243237
+      )
+    )
+  )
+}
+
+# The verdict of one evaluation. `r` holds the row (`row`, `data`, `fit`),
+# ASReml's `loglik`, `main` (the program and the dense formula at ASReml's
+# parameters) and, on the referee route, `referee` (both at the referee's
+# solution). `ref` is the row's entry of .sb_referees(), NULL for a row the
+# ruling does not cover. `native_minus_dense` is the largest absolute
+# difference between the program and the dense formula at the points read.
+.sb_verdict <- function(r, ref = NULL, tol = 1e-4) {
+  main <- r$main
+  pre_stated <- abs(main$reml_native - r$loglik) <= tol
+  out <- data.frame(
+    row = r$row,
+    data = r$data,
+    fit = r$fit,
+    loglik_asreml = r$loglik,
+    reml_native = main$reml_native,
+    native_minus_asreml = main$reml_native - r$loglik,
+    pre_stated = pre_stated,
+    evidence = "pre-stated gate",
+    referee = "",
+    loglik_referee = NA_real_,
+    native_at_referee = NA_real_,
+    r1_gap = NA_real_,
+    excess_over_referee = NA_real_,
+    native_minus_dense = abs(main$reml_native - main$reml_dense),
+    verdict = if (pre_stated) "PASS" else "FAIL"
+  )
+  if (pre_stated || is.null(ref)) {
+    return(out)
+  }
+  out$referee <- ref$referee
+  out$loglik_referee <- ref$loglik
+  if (identical(ref$route, "referee")) {
+    at_ref <- r$referee
+    out$evidence <- "referee amendment R1/R2"
+    out$native_at_referee <- at_ref$reml_native
+    out$r1_gap <- ref$loglik - at_ref$reml_native
+    out$excess_over_referee <- main$reml_native - at_ref$reml_native
+    out$native_minus_dense <- max(
+      out$native_minus_dense,
+      abs(at_ref$reml_native - at_ref$reml_dense)
+    )
+    holds <- abs(out$r1_gap) <= tol &&
+      out$excess_over_referee <= tol &&
+      out$native_minus_dense <= 1e-8
+  } else {
+    out$evidence <- "dense-oracle deviation, weaker evidence: no second program"
+    out$excess_over_referee <- main$reml_dense - ref$loglik
+    holds <- out$native_minus_dense <= 1e-8 && out$excess_over_referee <= 0
+  }
+  out$verdict <- if (holds) "PASS" else "FAIL"
+  out
+}
+
+# One planted defect per condition of the ruling, each a change to an
+# evaluation `r` or its referee `ref` that the condition must fail on.
+# `holds(v)` reads that condition alone from a verdict row.
+.sb_referee_plants <- function() {
+  list(
+    list(
+      route = "referee",
+      class = "R1: the program at the referee's solution shifted by 1e-3",
+      apply = function(r, ref) {
+        r$referee$reml_native <- r$referee$reml_native + 1e-3
+        list(r = r, ref = ref)
+      },
+      holds = function(v) abs(v$r1_gap) <= 1e-4
+    ),
+    list(
+      route = "referee",
+      class = "R2: the referee's solution swapped for a point 1e-3 below ASReml's",
+      apply = function(r, ref) {
+        below <- r$main$reml_native - 1e-3
+        r$referee$reml_native <- below
+        r$referee$reml_dense <- below
+        ref$loglik <- below
+        list(r = r, ref = ref)
+      },
+      holds = function(v) v$excess_over_referee <= 1e-4
+    ),
+    list(
+      route = "dense_oracle",
+      class = "dense: the program at ASReml's parameters shifted by 1e-3",
+      apply = function(r, ref) {
+        r$main$reml_native <- r$main$reml_native + 1e-3
+        list(r = r, ref = ref)
+      },
+      holds = function(v) v$native_minus_dense <= 1e-8
+    ),
+    list(
+      route = "dense_oracle",
+      class = "optimum: the dense optimum swapped for a point 1e-3 below ASReml's",
+      apply = function(r, ref) {
+        ref$loglik <- r$main$reml_dense - 1e-3
+        list(r = r, ref = ref)
+      },
+      holds = function(v) v$excess_over_referee <= 0
+    )
+  )
+}
