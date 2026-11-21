@@ -1555,10 +1555,9 @@
   .register_refusal(
     reason_code = "dsum_structured_inner_unsupported",
     description = paste0(
-      "Residual dsum() with a structured inner term (ar1, us, ...). ",
-      "flexyBayes represents dsum() only as a per-region heteroscedastic ",
-      "variance, so a structured inner is refused instead of silently ",
-      "reduced to a heteroscedastic residual."
+      "Residual dsum() with an inner term other than units or the ",
+      "separable ar1(r):ar1(c) field (ar1, us, ar1v, ...). It is refused ",
+      "instead of silently reduced to a heteroscedastic residual."
     ),
     message_template = "%s",
     registered_in_adr = "Design specification",
