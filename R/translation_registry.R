@@ -54,6 +54,13 @@
 # inst/translation/translation_registry.csv, and pinned by
 # tests/testthat/test-translation-registry.R, which fails when a committed
 # surface drifts from a fresh render.
+#
+# The rendered surfaces carry one more column, the native Stan route's cell
+# for each row. It is not written in this table: tools/native_stan_cells.R
+# runs every spelling a row lists on `backend = "stan"` and records whether
+# the fit reaches compilation or is refused, with the reason code, and the
+# priors the program states. The columns above describe the engines the
+# `engine` column names.
 
 .FB_TRANSLATION_CLASSES <- c(
   "exact",
@@ -125,7 +132,18 @@
   "Tensor-product and multivariate smooths" = "refused",
   "Structured inner term inside a sectioned residual" = "refused",
   "Separable residual AR1 x AR1 per section" =
-    "one-to-many: one field per section, each with its own hyperparameters"
+    "one-to-many: one field per section, each with its own hyperparameters",
+  "Identity covariance written idv()" = "refused",
+  "Unstructured covariance written corgh()" = "refused",
+  "Unstructured covariance written chol(), full order" = "refused",
+  "Banded Cholesky covariance, chol() below full order" = "refused",
+  "One variance and one correlation shared by every pair of levels" =
+    "refused",
+  "Uniform correlation with no grouping term" = "refused",
+  "AR1 with its variance written, on the random side" = "refused",
+  "Separable residual AR1 x AR1 with its variance written" = "refused",
+  "Terms sharing one covariance, written str()" = "refused",
+  "Kronecker composition of two structures" = "refused"
 )
 
 .FB_TRANSLATION_VINTAGES <- c(
@@ -298,7 +316,7 @@
     ),
     list(
       structure = "Factor-analytic covariance",
-      spelling = "`fa(f, k):g`",
+      spelling = "`fa(f, k):g`, `fa(f, k):vm(g, K)`",
       vintage = "ASReml 4",
       engine = "inla",
       class = "refused",
@@ -654,6 +672,148 @@
       ),
       oracle = "Refusal is the claim; asserted by name",
       anchor = "test-grammar-contract.R"
+    ),
+    list(
+      structure = "Identity covariance written idv()",
+      spelling = "`idv(g)`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "INLA and brms refuse it by name: flexyBayes has no lowering for",
+        "idv() there and does not fit id(g) under its name. backend =",
+        "\"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "Unstructured covariance written corgh()",
+      spelling = "`corgh(f):g`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "INLA and brms refuse it by name: flexyBayes has no lowering for",
+        "corgh() there and does not fit us(f):g under its name. backend =",
+        "\"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "Unstructured covariance written chol(), full order",
+      spelling = "`chol(f):g`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "INLA and brms refuse it by name: flexyBayes has no lowering for",
+        "chol() there and does not fit us(f):g under its name. backend =",
+        "\"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "Banded Cholesky covariance, chol() below full order",
+      spelling = "`chol(f, k):g`, k below full order",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "INLA and brms refuse it by name: flexyBayes has no lowering for",
+        "chol() there. backend = \"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "One variance and one correlation shared by every pair of levels",
+      spelling = "`cor(f):g`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "INLA and brms refuse it by name: flexyBayes has no lowering for",
+        "it there. backend = \"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "Uniform correlation with no grouping term",
+      spelling = "`cor(f)`, `corh(f)`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "The correlation runs over the levels of f with no factor to repeat",
+        "it over. INLA and brms refuse it by name. backend = \"auto\" sends",
+        "it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "AR1 with its variance written, on the random side",
+      spelling = "`ar1v(t)`, `ar1h(t)`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "INLA and brms refuse it by name: flexyBayes has no lowering for",
+        "ar1v() or ar1h() there and does not fit ar1(t) under their names.",
+        "backend = \"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "Separable residual AR1 x AR1 with its variance written",
+      spelling = paste(
+        "`residual = ~ ar1v(col):ar1(row)`,",
+        "`residual = ~ ar1h(col):ar1(row)`"
+      ),
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "INLA and brms refuse it by name: flexyBayes has no lowering for",
+        "ar1v() or ar1h() there and does not fit ar1(row):ar1(col) under",
+        "their names. backend = \"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "Terms sharing one covariance, written str()",
+      spelling = "`str(~ g + g:x, ~ us(2):id(g))`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "str() declares one covariance across a group of terms. INLA and",
+        "brms refuse it by name, as fitting the terms independently would",
+        "be another model. backend = \"auto\" sends it to the native Stan",
+        "route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
+      structure = "Kronecker composition of two structures",
+      spelling = "`us(trait):vm(g, K)`, `vm(g, K):id(f)`, `at(f):ar1(t)`",
+      vintage = "ASReml 4",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "The covariance is the Kronecker product of the structures on the",
+        "two sides. INLA and brms refuse each spelling by name. backend =",
+        "\"auto\" sends it to the native Stan route."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
     )
   )
 
@@ -673,38 +833,180 @@
 .FB_TRANSLATION_MARKER_END <- "<!-- translation-registry:end -->"
 
 
-# Render the registry as a Markdown table.
+#' The native Stan cell of one row
+#'
+#' The cells are computed by tools/native_stan_cells.R, one per probe, each
+#' a spelling the row lists run on `backend = "stan"`. When every probe of
+#' the row ends the same way, the cell states that outcome once. Otherwise
+#' it states each outcome after the spellings that end in it.
+#'
+#' @param cells The row's probes: a data frame with the columns `spelling`,
+#'   `verdict` (`"fits"` or `"refuses"`), `reason` (the refusal's reason
+#'   code) and `priors` (the prior modules the program states, comma-joined).
+#' @param detail `TRUE` to add the priors of a fit and the reason code of a
+#'   refusal to the verdict.
+#' @return A single string.
+#' @noRd
+#' @keywords internal
+.fb_native_cell_text <- function(cells, detail = TRUE) {
+  outcome <- vapply(
+    seq_len(nrow(cells)),
+    function(i) {
+      verdict <- cells$verdict[[i]]
+      if (!isTRUE(detail)) {
+        return(verdict)
+      }
+      if (identical(verdict, "fits")) {
+        if (nzchar(cells$priors[[i]])) {
+          paste0("fits (priors: ", cells$priors[[i]], ")")
+        } else {
+          "fits"
+        }
+      } else {
+        paste0("refuses: ", cells$reason[[i]])
+      }
+    },
+    character(1L)
+  )
+  if (length(unique(outcome)) == 1L) {
+    return(outcome[[1L]])
+  }
+  groups <- split(cells$spelling, factor(outcome, levels = unique(outcome)))
+  paste0(
+    paste(
+      vapply(
+        names(groups),
+        function(o) {
+          paste(paste0("`", groups[[o]], "`", collapse = ", "), o)
+        },
+        character(1L)
+      ),
+      collapse = ". "
+    ),
+    "."
+  )
+}
+
+
+#' The native Stan column of a table
+#'
+#' @param cells The native cells of every probe, with a `key` column naming
+#'   the row each belongs to.
+#' @param keys The table's row keys, in its row order.
+#' @param detail Passed to [.fb_native_cell_text()].
+#' @return A character vector of cell texts, one per key.
+#' @noRd
+#' @keywords internal
+.fb_native_column <- function(cells, keys, detail = TRUE) {
+  missing <- setdiff(keys, cells$key)
+  if (length(missing) > 0L) {
+    stop(
+      "No native Stan cell for ",
+      if (length(missing) == 1L) "the row " else "the rows ",
+      paste(missing, collapse = " | "),
+      ". Re-run the generator after adding the probes to ",
+      "tools/native_stan_cells.R.",
+      call. = FALSE
+    )
+  }
+  vapply(
+    keys,
+    function(k) {
+      .fb_native_cell_text(cells[cells$key == k, , drop = FALSE], detail)
+    },
+    character(1L),
+    USE.NAMES = FALSE
+  )
+}
+
+
+#' The registry with its native Stan column
+#'
+#' @param native The native cells (tools/native_stan_cells.R), or `NULL` for
+#'   the registry alone.
+#' @return `.fb_translation_registry()`, with the column `stan` appended
+#'   when `native` is given.
+#' @noRd
+#' @keywords internal
+.fb_translation_table <- function(native = NULL) {
+  reg <- .fb_translation_registry()
+  if (!is.null(native)) {
+    reg$stan <- .fb_native_column(native, reg$structure)
+  }
+  reg
+}
+
+
+# The paragraph that opens the rendered block when it carries the native
+# Stan column.
+.FB_TRANSLATION_NATIVE_NOTE <- paste(
+  "The Native Stan column is read from the code of the native Stan route,",
+  "`backend = \"stan\"`, by tools/generate_translation_registry.R. Each",
+  "spelling is run through the fit path up to the point where the program",
+  "is compiled. A spelling that gets there `fits`, and the cell names the",
+  "priors its program states, by the native module that defines each one.",
+  "A spelling the route refuses `refuses`, with the refusal's reason code.",
+  "The Engine, Translation class, Prior cardinality, Condition and",
+  "Independent oracle columns describe the engines the Engine column names."
+)
+
+
+# Render the registry as a Markdown table, with the native Stan column when
+# `native` carries the cells.
 #
 # @noRd
-.fb_translation_markdown <- function(markers = TRUE) {
-  reg <- .fb_translation_registry()
+.fb_translation_markdown <- function(markers = TRUE, native = NULL) {
+  reg <- .fb_translation_table(native)
+  with_native <- !is.null(native)
   cell <- function(x) .fb_md_escape(.fb_squish(x))
-  header <- c(
-    paste0(
-      "| Requested structure | flexyBayes spelling | Syntax vintage | Engine ",
-      "| Translation class | Prior cardinality | Condition | Independent ",
-      "oracle |"
-    ),
-    "|---|---|---|---|---|---|---|---|"
-  )
+  header <- if (with_native) {
+    c(
+      paste0(
+        "| Requested structure | flexyBayes spelling | Syntax vintage | ",
+        "Native Stan | Engine | Translation class | Prior cardinality | ",
+        "Condition | Independent oracle |"
+      ),
+      "|---|---|---|---|---|---|---|---|---|"
+    )
+  } else {
+    c(
+      paste0(
+        "| Requested structure | flexyBayes spelling | Syntax vintage | ",
+        "Engine | Translation class | Prior cardinality | Condition | ",
+        "Independent oracle |"
+      ),
+      "|---|---|---|---|---|---|---|---|"
+    )
+  }
   body <- vapply(
     seq_len(nrow(reg)),
     function(i) {
-      sprintf(
-        "| %s | %s | %s | %s | **%s** | %s | %s | %s |",
-        cell(reg$structure[[i]]),
-        cell(reg$spelling[[i]]),
-        cell(reg$vintage[[i]]),
-        cell(reg$engine[[i]]),
-        cell(reg$class[[i]]),
-        cell(reg$cardinality[[i]]),
-        if (nzchar(reg$condition[[i]])) cell(reg$condition[[i]]) else "--",
-        cell(reg$oracle[[i]])
+      paste0(
+        "| ",
+        paste(
+          c(
+            cell(reg$structure[[i]]),
+            cell(reg$spelling[[i]]),
+            cell(reg$vintage[[i]]),
+            if (with_native) cell(reg$stan[[i]]),
+            cell(reg$engine[[i]]),
+            paste0("**", cell(reg$class[[i]]), "**"),
+            cell(reg$cardinality[[i]]),
+            if (nzchar(reg$condition[[i]])) cell(reg$condition[[i]]) else "--",
+            cell(reg$oracle[[i]])
+          ),
+          collapse = " | "
+        ),
+        " |"
       )
     },
     character(1)
   )
-  out <- c(header, body)
+  out <- c(
+    if (with_native) c(.FB_TRANSLATION_NATIVE_NOTE, ""),
+    header,
+    body
+  )
   if (markers) {
     out <- c(.FB_TRANSLATION_MARKER_BEGIN, out, .FB_TRANSLATION_MARKER_END)
   }
@@ -715,7 +1017,7 @@
 # Splice the rendered registry into a surface carrying the markers.
 #
 # @noRd
-.fb_translation_splice <- function(path, write = TRUE) {
+.fb_translation_splice <- function(path, write = TRUE, native = NULL) {
   lines <- readLines(path, warn = FALSE)
   b <- which(lines == .FB_TRANSLATION_MARKER_BEGIN)
   e <- which(lines == .FB_TRANSLATION_MARKER_END)
@@ -728,7 +1030,7 @@
   }
   out <- c(
     lines[seq_len(b - 1L)],
-    .fb_translation_markdown(markers = TRUE),
+    .fb_translation_markdown(markers = TRUE, native = native),
     lines[seq.int(e + 1L, length(lines))]
   )
   if (write) {

@@ -7,34 +7,57 @@
 # in inst/TRANSLATION.md and to the machine-readable CSV that ships at
 # inst/translation/translation_registry.csv.
 #
-# Run from the package root after editing the R table:
+# Both carry the native Stan column, read from the code: every spelling a row
+# lists is run on `backend = "stan"` up to compilation by
+# tools/native_stan_cells.R, which holds one probe per spelling. A row with no
+# probe there stops the script before anything is written.
+#
+# Run from the package root after editing the R table, the probes, or any
+# native Stan module, lowering or refusal:
 #
 #   Rscript tools/generate_translation_registry.R
 #
 # tests/testthat/test-translation-registry.R fails when either committed
 # artefact differs from a fresh render, so the generator must be re-run
-# whenever the table changes.
+# whenever the table or the native route changes.
 
 if (!file.exists("DESCRIPTION")) {
   stop("Run this script from the package root.", call. = FALSE)
 }
 
-if (!requireNamespace("pkgload", quietly = TRUE)) {
-  stop(
-    "tools/generate_translation_registry.R needs pkgload (a devtools ",
-    "dependency) to load the source tree.",
-    call. = FALSE
-  )
+for (pkg in c("pkgload", "testthat")) {
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    stop(
+      "tools/generate_translation_registry.R needs ",
+      pkg,
+      " (a devtools dependency) to load the source tree and run the native ",
+      "Stan probes.",
+      call. = FALSE
+    )
+  }
 }
 pkgload::load_all(".", quiet = TRUE, export_all = TRUE)
 
 ns <- asNamespace("flexyBayes")
-registry <- get(".fb_translation_registry", envir = ns)
+table <- get(".fb_translation_table", envir = ns)
 splice <- get(".fb_translation_splice", envir = ns)
+
+source("tools/native_stan_cells.R")
+native <- .fb_native_registry_cells()
+for (i in which(nzchar(native$warnings))) {
+  message(
+    "warning from the native probe ",
+    native$key[[i]],
+    " / ",
+    native$spelling[[i]],
+    ": ",
+    native$warnings[[i]]
+  )
+}
 
 target <- "inst/TRANSLATION.md"
 before <- readLines(target, warn = FALSE)
-splice(target, write = TRUE)
+splice(target, write = TRUE, native = native)
 after <- readLines(target, warn = FALSE)
 message(
   if (identical(before, after)) "unchanged: " else "rewritten: ",
@@ -43,7 +66,7 @@ message(
 
 csv_path <- "inst/translation/translation_registry.csv"
 dir.create(dirname(csv_path), showWarnings = FALSE, recursive = TRUE)
-reg <- registry()
+reg <- table(native)
 before_csv <- if (file.exists(csv_path)) {
   readLines(csv_path, warn = FALSE)
 } else {

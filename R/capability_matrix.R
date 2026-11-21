@@ -11,6 +11,11 @@
 # anchor per row asserts the verdict against the emit / gate code instead of
 # against this table.
 #
+# The rendered blocks carry a third engine column, the native Stan route,
+# which this table does not hold. tools/native_stan_cells.R runs each row's
+# spellings on `backend = "stan"` and the generator renders the verdicts it
+# reads from the code beside the INLA and brms columns.
+#
 # The verdict vocabulary is closed:
 #
 #   fits     an active engine emits the structure and a test exercises it.
@@ -411,6 +416,16 @@
   `n/a` = "the request does not apply to that engine."
 )
 
+# What the Native Stan column's verdicts mean. They are read from the code,
+# not written in the table, so the legend says how.
+.FB_CAPABILITY_NATIVE_LEGEND <- paste(
+  "The Native Stan column, `backend = \"stan\"`, is read from the code by",
+  "tools/generate_capability_matrix.R: `fits` where the native route takes",
+  "the spelling through to compiling its program, `refuses` where it stops",
+  "with a reason code. TRANSLATION.md gives each spelling's reason code and",
+  "the priors its program states."
+)
+
 # Which surface carries which layout. README.md shows only the rows at least
 # one engine fits, without notes. inst/KNOWN_ISSUES.md shows every row with
 # its note. The generator and the staleness test both read this.
@@ -442,12 +457,19 @@
 #'   wrapped in the begin / end HTML comment markers.
 #' @param layout `"full"` (every row, with its note) or `"fits"` (the rows
 #'   at least one engine fits or emits, without notes).
+#' @param native The native Stan cells of every row's probes, computed by
+#'   tools/native_stan_cells.R, or `NULL` for the INLA and brms columns
+#'   alone. With them the block gains a Native Stan column after brms.
 #'
 #' @returns A single string holding the Markdown block, newline separated.
 #'
 #' @noRd
 #' @keywords internal
-.fb_capability_markdown <- function(markers = TRUE, layout = "full") {
+.fb_capability_markdown <- function(
+  markers = TRUE,
+  layout = "full",
+  native = NULL
+) {
   if (!layout %in% c("full", "fits")) {
     stop(
       ".fb_capability_markdown(): `layout` must be \"full\" or \"fits\".",
@@ -468,25 +490,48 @@
     )
   }
 
+  with_native <- !is.null(native)
+  if (with_native) {
+    tab$stan <- .fb_native_column(native, tab$model_class, detail = FALSE)
+    stan_fits <- vapply(
+      tab$model_class,
+      function(k) any(native$verdict[native$key == k] == "fits"),
+      logical(1L),
+      USE.NAMES = FALSE
+    )
+  } else {
+    stan_fits <- rep(FALSE, nrow(tab))
+  }
+
   with_notes <- identical(layout, "full")
   if (!with_notes) {
     fitted <- tab$inla %in%
       c("fits", "emits") |
-      tab$brms %in% c("fits", "emits")
+      tab$brms %in% c("fits", "emits") |
+      stan_fits
     tab <- tab[fitted, , drop = FALSE]
   }
 
-  header <- if (with_notes) {
-    c(
-      "| Model class | Spelling | INLA | brms | Notes |",
-      "|---|---|:-:|:-:|---|"
-    )
-  } else {
-    c(
-      "| Model class | Spelling | INLA | brms |",
-      "|---|---|:-:|:-:|"
-    )
-  }
+  columns <- c(
+    "Model class",
+    "Spelling",
+    "INLA",
+    "brms",
+    if (with_native) "Native Stan",
+    if (with_notes) "Notes"
+  )
+  align <- c(
+    "---",
+    "---",
+    ":-:",
+    ":-:",
+    if (with_native) ":-:",
+    if (with_notes) "---"
+  )
+  header <- c(
+    paste0("| ", paste(columns, collapse = " | "), " |"),
+    paste0("|", paste(align, collapse = "|"), "|")
+  )
   body <- vapply(
     seq_len(nrow(tab)),
     function(i) {
@@ -499,6 +544,7 @@
         tab$inla[[i]],
         " | ",
         tab$brms[[i]],
+        if (with_native) paste0(" | ", .fb_md_escape(tab$stan[[i]])) else "",
         if (with_notes) paste0(" | ", .fb_md_escape(tab$note[[i]])) else "",
         " |"
       )
@@ -507,10 +553,19 @@
   )
 
   # The legend names only the verdicts the rendered rows use.
-  used <- intersect(.FB_CAPABILITY_VERDICTS, c(tab$inla, tab$brms))
+  native_verdicts <- if (with_native) {
+    native$verdict[native$key %in% tab$model_class]
+  }
+  used <- intersect(
+    .FB_CAPABILITY_VERDICTS,
+    c(tab$inla, tab$brms, native_verdicts)
+  )
   legend <- c(
     "",
-    paste0("`", used, "`: ", .FB_CAPABILITY_LEGEND[used], collapse = " ")
+    paste0(
+      paste0("`", used, "`: ", .FB_CAPABILITY_LEGEND[used], collapse = " "),
+      if (with_native) paste0(" ", .FB_CAPABILITY_NATIVE_LEGEND)
+    )
   )
 
   block <- c(header, body, legend)
@@ -580,13 +635,19 @@
 #'   (the staleness test uses this).
 #' @param layout Passed to `.fb_capability_markdown()`. See
 #'   `.fb_capability_targets()` for the layout each surface uses.
+#' @param native Passed to `.fb_capability_markdown()`.
 #'
 #' @returns The full file contents as a character vector of lines,
 #'   invisibly when `write` is `TRUE`.
 #'
 #' @noRd
 #' @keywords internal
-.fb_capability_splice <- function(path, write = TRUE, layout = "full") {
+.fb_capability_splice <- function(
+  path,
+  write = TRUE,
+  layout = "full",
+  native = NULL
+) {
   if (!file.exists(path)) {
     stop(
       ".fb_capability_splice(): no such file '",
@@ -617,7 +678,7 @@
   }
 
   block <- strsplit(
-    .fb_capability_markdown(markers = TRUE, layout = layout),
+    .fb_capability_markdown(markers = TRUE, layout = layout, native = native),
     "\n",
     fixed = TRUE
   )[[1L]]

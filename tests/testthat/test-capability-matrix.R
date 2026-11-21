@@ -33,6 +33,36 @@
   NA_character_
 }
 
+# The native Stan probes (tools/native_stan_cells.R), sourced once per file.
+# The Native Stan column of the committed blocks is read from them.
+.cap_tools <- local({
+  tools <- NULL
+  function() {
+    if (is.null(tools)) {
+      path <- .cap_pkg_file("tools/native_stan_cells.R")
+      skip_if(
+        is.na(path),
+        "tools/native_stan_cells.R is not in the installed tree"
+      )
+      env <- new.env(parent = globalenv())
+      sys.source(path, envir = env)
+      tools <<- env
+    }
+    tools
+  }
+})
+
+# The native cells of every capability probe, computed once per file.
+.cap_native <- local({
+  cells <- NULL
+  function() {
+    if (is.null(cells)) {
+      cells <<- .cap_tools()$.fb_native_capability_cells()
+    }
+    cells
+  }
+})
+
 # --- (a) staleness ---------------------------------------------------- #
 
 test_that("the capability table renders to a well-formed Markdown block", {
@@ -81,7 +111,8 @@ test_that("the committed capability blocks equal a fresh render", {
     fresh <- flexyBayes:::.fb_capability_splice(
       path,
       write = FALSE,
-      layout = targets[[relative]]
+      layout = targets[[relative]],
+      native = .cap_native()
     )
     expect_identical(
       committed,
@@ -116,6 +147,68 @@ test_that("the README block lists only what an engine fits, without notes", {
   )))
   # The legend names only the verdicts the rows use.
   expect_false(grepl("`emits`", block, fixed = TRUE))
+})
+
+test_that("the README block lists the rows the native route fits, beside INLA and brms", {
+  tab <- flexyBayes:::.fb_capability_matrix()
+  native <- .cap_native()
+  block <- flexyBayes:::.fb_capability_markdown(
+    markers = FALSE,
+    layout = "fits",
+    native = native
+  )
+  lines <- strsplit(block, "\n", fixed = TRUE)[[1L]]
+  rows <- lines[startsWith(lines, "| ")][-1L]
+  stan_fits <- vapply(
+    tab$model_class,
+    function(k) any(native$verdict[native$key == k] == "fits"),
+    logical(1L)
+  )
+  fitted <- tab$inla %in%
+    c("fits", "emits") |
+    tab$brms %in% c("fits", "emits") |
+    stan_fits
+  expect_length(rows, sum(fitted))
+  expect_identical(
+    lines[[1L]],
+    "| Model class | Spelling | INLA | brms | Native Stan |"
+  )
+  # A row only the native route fits is listed, and a row no engine fits is
+  # not.
+  only_native <- tab$model_class[
+    stan_fits &
+      !tab$inla %in% c("fits", "emits") &
+      !tab$brms %in% c("fits", "emits")
+  ]
+  expect_gte(length(only_native), 1L)
+  for (cls in only_native) {
+    expect_true(any(startsWith(rows, paste0("| ", cls, " |"))), label = cls)
+  }
+  for (cls in tab$model_class[!fitted]) {
+    expect_false(any(startsWith(rows, paste0("| ", cls, " |"))), label = cls)
+  }
+  # The legend says the native column is read from the code.
+  expect_match(block, "read from the code", fixed = TRUE)
+})
+
+test_that("every capability row has native probes, each a spelling it lists", {
+  tab <- flexyBayes:::.fb_capability_matrix()
+  tools <- .cap_tools()
+  expect_null(tools$.fb_native_check_drift(
+    tab$model_class,
+    tab$spelling,
+    tools$.fb_native_capability_probes(),
+    "capability matrix"
+  ))
+  expect_error(
+    tools$.fb_native_check_drift(
+      c(tab$model_class, "A planted class"),
+      c(tab$spelling, "`planted(f):g`"),
+      tools$.fb_native_capability_probes(),
+      "capability matrix"
+    ),
+    "rows with no probe: A planted class"
+  )
 })
 
 test_that("the engine prose in ?flexybayes equals a fresh render", {
@@ -322,8 +415,11 @@ test_that("the engine-claim pattern finds the claims it exists to find", {
   d$x <- stats::rnorm(nrow(d))
   d$y <- stats::rnorm(nrow(d), 10, 2)
   d$bin <- stats::rbinom(nrow(d), 1L, 0.5)
-  d$ord <- factor(c("low", "mid", "high")[seq_len(nrow(d)) %% 3L + 1L],
-    levels = c("low", "mid", "high"), ordered = TRUE)
+  d$ord <- factor(
+    c("low", "mid", "high")[seq_len(nrow(d)) %% 3L + 1L],
+    levels = c("low", "mid", "high"),
+    ordered = TRUE
+  )
   d
 }
 
