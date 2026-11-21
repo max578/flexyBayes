@@ -306,8 +306,13 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_sep_spelling <- function(term) {
-  field <- if (.fb_term_native_only(term)) {
-    .fb_native_only_spelling(term)
+  # The field inside dsum() is spelled without the section factor, which
+  # dsum() names after the bar.
+  inner <- term
+  inner$type <- "ar1_spatial"
+  inner$at_var <- NULL
+  field <- if (.fb_term_native_only(inner)) {
+    .fb_native_only_spelling(inner)
   } else {
     paste0("ar1(", term$row_var, "):ar1(", term$col_var, ")")
   }

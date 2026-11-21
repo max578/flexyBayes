@@ -285,7 +285,13 @@
     if (identical(n$type, "interaction_generic")) {
       return(paste0(node(n$left), ":", node(n$right)))
     }
-    fn <- switch(n$type, ide = "id", at = "at", n$param %||% n$type)
+    # at(f) with no levels is diag(f), the spelling a reader knows it by.
+    fn <- switch(
+      n$type,
+      ide = "id",
+      at = if (is.null(n$level)) "diag" else "at",
+      n$param %||% n$type
+    )
     args <- c(
       n$var,
       if (identical(n$type, "vm")) n$mat,
