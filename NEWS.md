@@ -9,10 +9,13 @@
   the default `units` residual, and refuses any other part of a model by
   name. The fit has class `flexybayes_stan`. `print()`, `summary()`, `coef()`,
   `ranef()`, `vcov()`, `fitted()`, `residuals()` and `confint()` work as on
-  the other engines, `as_draws()` keeps the chains, and `predict()` and
-  `fb_log_posterior()` are refused by name. `prior_summary()` reads back
-  every prior the program states, and `?flexybayes_stan` lists the names of
-  the draws. `return_code = TRUE` returns the program without compiling it.
+  the other engines. `as_draws()`, `as_draws_df()` and `as_draws_matrix()`
+  keep the chains, and `canonical_names()` lists the names of the draws.
+  `predict()`, `logLik()` and `fb_log_posterior()` are refused by name.
+  `prior_summary()` reads back every prior the program states. The fixed
+  effects are flat unless `prior_fixed_sd` is given, which states
+  normal(0, `prior_fixed_sd`) on every coefficient, as on the other engines.
+  `return_code = TRUE` returns the program without compiling it.
 * `vm(g, K)` is now named `sd_vm_<g>` and `r_vm_<g>[<level>]` on every
   engine, where it was `sd_<g>` on brms and `sd_<g>_id` on INLA, and
   `ranef()` labels its block `vm_<g>`. `ped(g, A)`, its ASReml 3 spelling,
