@@ -506,6 +506,86 @@ has priority.
     0.27 posterior SDs on the simulated trial in
     `tests/testthat/test-ordinal.R`, where INLA's default prior gave 0.07.
     *What is open*: whether the difference shrinks as the trials grow.
+28. **`ar1h()` on the native Stan route can fail to converge on a field
+    trial of moderate size, and on a smaller trial its posterior medians sit
+    far from REML.** The model is `yield ~ gen` with `random = ~ rep` and
+    `residual = ~ ar1h(colf):ar1(rowf)`, where `colf` and `rowf` are the
+    column and row as factors. On `agridat::stroup.nin` (242 plots, 22
+    columns of 11) eight fits of 4 chains at `adapt_delta` 0.99 reached
+    R-hat between 1.04 and 1.41. In one of them two chains adapted a step
+    size near 0.001 and hit the maximum tree depth on 3,996 of 4,000 draws,
+    and the other two produced 154 divergent transitions. The fit's own
+    checks report this: `summary(fit)` prints the largest R-hat and the
+    divergent transitions, and `fb_convergence(fit)` returns `ok = FALSE`
+    with the reasons. On `agridat::gilmour.serpentine` (330 plots, 15
+    columns of 22) the same model converges, but the posterior medians of
+    the column variances sit up to 5.5 ASReml standard errors above ASReml
+    4.2's REML estimates, and the row correlation 2.8 above (median 0.957
+    against 0.899). The AR1
+    correlation and the common scale of the column variances trade off: as
+    the correlation nears 1, the column variances can grow with little loss
+    of fit. In the draws the row correlation and the mean log column SD are
+    correlated at 0.89 on gilmour.serpentine, and the column correlation and
+    the mean log column SD at 0.79 on stroup.nin. The posterior median on
+    such a ridge is not the REML point. The module is not the cause. An
+    independent sampler on the dense REML likelihood times the same priors
+    reproduces the native posterior medians to within 0.25 ASReml standard
+    errors on all 17 compared quantities of gilmour.serpentine.
+    *Workaround*: read the convergence diagnostics in `summary(fit)` before
+    using an `ar1h()` fit, and do not use one whose R-hat exceeds 1.01.
+    Where one variance for every column is enough, `ar1v(colf):ar1(rowf)`
+    agrees with ASReml to within 0.22 standard errors on both trials, with
+    a few divergent transitions in some fits (item 29).
+    *What is open*: a parameterisation that samples a common column scale
+    times one ratio per column, and whether the distance from REML shrinks
+    as the number of plots per column grows.
+29. **Standard deviations of factors with 3 to 5 levels give divergent
+    transitions on the native Stan route.** With so few levels the data
+    barely bound the upper tail of that standard deviation's posterior, so
+    the half-normal prior's scale sets how far the tail reaches, and the
+    divergent draws sit in it. On `agridat::john.alpha` with
+    `random = ~ id(rep) + rep:block` (3 replicates), at `adapt_delta` 0.99
+    with 1,000 warm-up iterations, three seeds gave 4, 2 and 2 divergent
+    transitions in 8,000 draws and a fourth gave 364, 97% of them above the
+    90th percentile of `sd_rep`. There the posterior median of `sd_rep` is
+    0.61 and its 95th percentile 4.6, against ASReml's 0.34.
+    `ar1v(colf):ar1(rowf)` with `random = ~ rep` on
+    `agridat::gilmour.serpentine` gave 4, 3 and 4, and `vm()` with `ide()`
+    on a simulated trial gave 7 to 54. The variance estimates of these fits
+    agree with ASReml's. Raising `adapt_delta` to 0.999 with 3,000 warm-up
+    iterations removed the divergences in 8 of 11 fits and left 2, 2 and 8
+    in the other three. At that setting R-hat rose above 1.01 in 6 of the
+    11, to 1.19 at most, and the `vm()` fits hit the maximum tree depth on up
+    to 7,993 of 8,000 draws. Writing the `id()` effects in centred form
+    lowered their divergences but made the `vm()` fits worse, so it is not
+    a general remedy.
+    *Workaround*: on `backend = "stan"`, `control` takes `adapt_delta` and
+    `max_treedepth`, so `control = list(adapt_delta = 0.999)` with
+    `warmup = 3000` is the first step. Without `control` the native route
+    runs CmdStan's default `adapt_delta` of 0.8, and `flexybayes()` runs 500
+    warm-up iterations, so a default fit can show more divergences than the
+    counts above. `summary(fit)` prints the divergent transitions, and
+    `fb_convergence(fit)` returns `ok = FALSE` when there are any. Treat the
+    upper tail of the few-level standard deviation with care, and read the
+    other quantities beside the diagnostics in `summary(fit)`.
+    *What is open*: a sampler setting, a prior on the standard deviation of
+    a factor with few levels, or a parameterisation that removes the
+    divergences in every fit.
+30. **On the native Stan route, the LKJ(1) prior pulls a strong correlation
+    estimated from few environments towards zero.** `us(env):gen`,
+    `corgh(env):gen` and `chol(env):gen` give the same posterior. On
+    `agridat::dasilva.maize` restricted to environments E1 to E4, with
+    `random = ~ us(env):gen + env:rep`, ASReml 4.2 estimates the E2:E1
+    genetic correlation at 0.948, and the posterior median is 0.79 (90%
+    interval 0.47 to 0.95). The E2:E1 covariance then sits 0.67 ASReml
+    standard errors below ASReml's estimate, and up to 0.70 in a single fit,
+    while every variance agrees with ASReml. For four environments LKJ(1)
+    gives each correlation a density at 0.95 ten times lower than at 0. A
+    flatter LKJ(0.1) halves the gap but costs over 300 divergent transitions
+    per fit. The rest of the gap remains under a flat prior, because the
+    posterior median of a weakly informed correlation near 1 sits below its
+    REML value. *What is open*: a correlation prior that follows a strong
+    correlation without that cost.
 
 ## Closed since the previous revision
 
