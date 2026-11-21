@@ -8,8 +8,9 @@
 # `term$param` to choose what it reports, and reports corgh() as us()
 # (standard deviations and correlations) and the full-order chol() as
 # ASReml's Cholesky parameters, G = U D U' with U unit lower triangular and
-# D diagonal. A reduced-order chol(f, k):g, k below the number of levels,
-# is not taken by any module and is refused by name.
+# D diagonal. A banded chol(f, k):g, k below w - 1 for w levels, has its
+# own module (R/stan_chol_banded.R), and chol(f, w - 1):g is not taken by
+# any module and is refused by name.
 #
 # Every term here states its outer Cholesky factor and has the composer
 # (R/stan_compose.R) form its effects, vec(U) = (I (x) L_outer) vec(Z), with
@@ -740,8 +741,8 @@
 #' Whether the us module takes a term
 #'
 #' It takes us(f):g, corgh(f):g and the full-order chol(f):g, whose order
-#' is the number of levels of f. chol(f, k):g with k below that is a
-#' reduced-order factor and is left to the refusal.
+#' is the number of levels of f. chol(f, k):g with k below that is left
+#' to the banded module (R/stan_chol_banded.R), or refused by name.
 #'
 #' @param term One IR term.
 #' @return `TRUE` or `FALSE`.

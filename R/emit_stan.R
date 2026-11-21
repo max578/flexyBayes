@@ -151,6 +151,7 @@
       parameterisations = c("", "param=corgh", "param=chol"),
       selects = .fb_stan_us_selects
     ),
+    chol_banded = .fb_stan_chol_banded_module(),
     equicor = .fb_stan_cc_module(
       "equicor",
       "cov_equicorrelation.stan",

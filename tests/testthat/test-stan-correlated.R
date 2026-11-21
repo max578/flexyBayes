@@ -116,15 +116,19 @@ cc_forms <- list(
 
 # Engine-free -----------------------------------------------------------------
 
-test_that("each form lowers to its module, and a reduced-order chol does not", {
+test_that("each form lowers to its module, and chol(f, w - 1) does not", {
   d <- cc_data()
   for (form in cc_forms) {
     ir <- cc_ir(form$random, d)
     expect_identical(.fb_stan_lowering_plan(ir)$terms, form$module)
   }
+  # k below w - 1 is the banded module's (test-stan-chol-banded.R), and
+  # k = w - 1 no module's.
   ir <- cc_ir(~ us(env):gen, d)
   ir$random_terms[[1L]]$param <- "chol"
   ir$random_terms[[1L]]$rank <- 2L
+  expect_identical(.fb_stan_lowering_plan(ir)$terms, "chol_banded")
+  ir$random_terms[[1L]]$rank <- 3L
   err <- tryCatch(.fb_emit_stan(ir), error = function(e) e)
   expect_s3_class(err, "flexybayes_refusal")
   expect_identical(err$reason_code, "native_stan_not_lowered")
@@ -243,13 +247,13 @@ test_that("corgh() and the full-order chol() are us() with its prior", {
   )))
 })
 
-test_that("a reduced-order chol(f, k):g is refused by name", {
+test_that("chol(f, w - 1):g is refused by name", {
   d <- cc_data()
-  ir <- cc_ir(~ chol(env, 2):gen, d)
+  ir <- cc_ir(~ chol(env, 3):gen, d)
   err <- tryCatch(.fb_emit_stan(ir), error = function(e) e)
   expect_s3_class(err, "flexybayes_refusal")
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "chol(env, 2):gen", fixed = TRUE)
+  expect_match(conditionMessage(err), "chol(env, 3):gen", fixed = TRUE)
 })
 
 test_that("us(), corgh() and chol() with no inner factor are refused by name", {

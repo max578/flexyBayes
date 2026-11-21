@@ -127,8 +127,10 @@ prior_summary.flexybayes_stan <- function(object, ...) {
 #' the prior read back on the parameter its component is drawn from. A
 #' correlation matrix `Omega_<k>` is built from the sampled `Lcorr_<k>`,
 #' whose slot carries its prior. The Cholesky parameters `U_<k>` and `D_<k>`
-#' of a chol() term are built from both `sd_<k>` and `Lcorr_<k>`, and their
-#' cell names the two priors, joined by "and".
+#' of a full-order chol() term are built from both `sd_<k>` and `Lcorr_<k>`,
+#' and their cell names the two priors, joined by "and". Those of a banded
+#' chol(f, k) term are built from one parameter each: `U_<k>` from the band
+#' `lband_<k>` and `D_<k>` from `sd_<k>`.
 #'
 #' @param object A `flexybayes_stan` fit.
 #' @param ps Its `prior_summary()`.
@@ -148,8 +150,12 @@ prior_summary.flexybayes_stan <- function(object, ...) {
   param <- sub("^Omega_", "Lcorr_", param)
   chol <- grepl("^[UD]_[0-9]+$", param)
   sources <- as.list(param)
-  sources[chol] <- lapply(sub("^[UD]_", "", param[chol]), function(k) {
-    paste0(c("sd_", "Lcorr_"), k)
+  sources[chol] <- lapply(param[chol], function(p) {
+    k <- sub("^[UD]_", "", p)
+    if (!paste0("stan:lband_", k) %in% slots$slot_id) {
+      return(paste0(c("sd_", "Lcorr_"), k))
+    }
+    paste0(if (startsWith(p, "U_")) "lband_" else "sd_", k)
   })
   stated <- character(0)
   for (s in ps$fb_prior$specs %||% list()) {
