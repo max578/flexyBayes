@@ -13,8 +13,8 @@ Stan program contains both blocks and samples cleanly on simulated data (the
 live test), and the separate parts are corroborated on `agridat::besag.met`.
 On INLA it recovers the simulated components (see the table). `us(env):gen`
 with a sectioned residual is written out on brms but has not been checked
-against a reference fit, `fa()` is refused on both engines, and a national
-trial series has not been run.
+against a reference fit, `fa()` and `rr()` are refused on every engine, the
+native Stan route included, and a national trial series has not been run.
 
 ## Backend support by model class
 
@@ -353,9 +353,12 @@ has priority.
 21. **The factor-analytic covariance is refused: on simulated trials its
     genetic-correlation intervals covered the true values less often than
     required.**
-    `fa(env, k):gen` was fitted on INLA from 0.10.0.9000. From 0.13.0 both
-    engines refuse it (`factor_analytic_not_repeatable`), and flexyBayes has
-    no factor-analytic lowering for brms. *Why*: in a test whose thresholds
+    `fa(env, k):gen` was fitted on INLA from 0.10.0.9000. From 0.13.0 INLA
+    and brms refuse it (`factor_analytic_not_repeatable`), and flexyBayes has
+    no factor-analytic lowering for brms. The native Stan route refuses it at
+    every rank (`fa_rank_not_validated`). ASReml's reduced-rank spelling
+    `rr(env, k):gen` is read as `fa(env, k):gen` and refused in the same way
+    on each engine. *Why*: in a test whose thresholds
     were set before it ran, INLA fitted 10 simulated trials per k (60
     genotypes, 6 environments, 2 replicates) with a known covariance. The 95%
     intervals of the environment genetic variances covered the true value 58
@@ -378,8 +381,9 @@ has priority.
     variance in the data. Up to 0.16.0 they were the first levels in factor
     order.
     *Workaround*: `diag(env):gen`, one variance per environment with no
-    covariance between them, fits on both engines. `us(env):gen` fits on brms
-    and estimates the correlations directly.
+    covariance between them, fits on INLA, brms and the native Stan route.
+    `us(env):gen` fits on brms and the native Stan route and estimates the
+    correlations directly.
     *What is open*: a loading prior under which genetic correlations can be
     negative. The emit is unchanged and can still be reached by a direct
     `emit_inla()` call, as the `us()` branch can.
@@ -388,7 +392,8 @@ has priority.
     for every k. In simulation-based calibration its genetic-correlation
     intervals were too narrow: each 5% tail held 6 to 11% of the true values.
     The Stan fits used as the reference did not converge on 36 of 60
-    simulated data sets at k = 2. The rebuilt fit is not in this release.
+    simulated data sets at k = 2. This is the test no rank has passed, and
+    the reason the native Stan route refuses every rank.
 22. **Separate variances with one shared correlation, `corh(f):g`, are refused
     on INLA and brms.** The structure sits between `diag(f):g`, with k
     variances, and `us(f):g`, with k(k+1)/2 parameters: k variances and one

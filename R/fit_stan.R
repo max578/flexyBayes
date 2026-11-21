@@ -10,8 +10,11 @@
 # The priors the fit records are read back from the program text: every
 # `target += <dist>_lpdf(<parameter> | <arguments>);` statement on a declared
 # parameter is one readback row. The manifest compares each row with the
-# prior the IR's scalar arguments define, normal(0, prior_fixed_sd) on the
-# fixed effects and lognormal(0, prior_vc_sd) on each standard deviation.
+# prior the IR records. Under an `fb_prior()`, the half-normal default
+# included, each standard deviation carries a half-normal and the fixed
+# effects are flat. Under the scalar pair, used when `prior_vc_sd` is passed
+# without an `fb_prior()`, the fixed effects carry normal(0, prior_fixed_sd)
+# and each standard deviation lognormal(0, prior_vc_sd).
 #
 # Draws carry canonical names: "(Intercept)" and the other fixed-effect
 # columns as model.matrix() names them, "sigma", "sd_<group>", and each

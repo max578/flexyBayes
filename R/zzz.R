@@ -238,7 +238,7 @@
   packageStartupMessage(
     "flexyBayes ",
     utils::packageVersion(pkgname),
-    ": multi-backend Bayesian mixed models (INLA / brms)\n",
+    ": multi-backend Bayesian mixed models (INLA, brms, native Stan)\n",
     "  Development release: all exports are experimental, ",
     "and it is not on CRAN. ",
     "See system.file(\"KNOWN_ISSUES.md\", package = \"flexyBayes\")."

@@ -118,7 +118,7 @@
 #' a heritability, a genetic correlation, a variance ratio, a repeatability.
 #' Each functional is written as a two-sided formula whose left side names
 #' the result and whose right side is an expression over the component
-#' names that [summary()] reports.
+#' names that [summary.flexybayes()] reports.
 #'
 #' Components are on the **standard-deviation** scale, as everywhere else
 #' in this package, so a variance ratio squares them. Writing a name the
