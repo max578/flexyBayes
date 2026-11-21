@@ -397,7 +397,7 @@ has priority.
 22. **Separate variances with one shared correlation, `corh(f):g`, are refused
     on INLA and brms.** The structure sits between `diag(f):g`, with k
     variances, and `us(f):g`, with k(k+1)/2 parameters: k variances and one
-    correlation. flexyBayes has no lowering for it on either engine. The
+    correlation. flexyBayes has no INLA or brms lowering for it. The
     native Stan route fits it, and `backend = "auto"` sends it there. INLA
     has an exchangeable group model with one variance and one shared correlation, which
     flexyBayes does not use. *Workaround*: with one variance for every level

@@ -111,8 +111,8 @@ brms.
 Write \code{diag(f):g}, which fits on both engines, or \code{us(f):g} on brms.
 The bare spelling \code{fa(v, k)}, with no grouping factor for the covariance
 to apply to, keeps its own refusal (\code{fa_not_representable}).
-\code{corh(f):g} is likewise ASReml syntax that flexyBayes parses and
-refuses by name. It is described just below.
+\code{corh(f):g} is likewise ASReml syntax that INLA and brms refuse by
+name and the native Stan route fits. It is described just below.
 
 \strong{Heterogeneous variances.} \code{diag(f):g}, \code{idh(f):g} and \code{at(f):g} all fit
 one variance per level of \code{f} with no covariance between levels: the
@@ -123,8 +123,9 @@ estimates every pairwise correlation instead, at \code{k(k+1)/2} parameters
 against \code{diag()}'s \code{k}.
 
 \code{corh(f):g}, heterogeneous variances with a single shared correlation,
-is refused on both engines: flexyBayes has no lowering for it, and
-approximating it with either neighbour would change the parameter count.
+is refused on INLA and brms: flexyBayes has no INLA or brms lowering for
+it, and approximating it with either neighbour would change the
+parameter count. \code{backend = "stan"} fits it.
 With one variance for every level and a correlation of zero or more,
 \code{random = ~ g + f:g} is the same covariance and fits on both engines.
 

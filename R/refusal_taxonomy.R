@@ -1421,11 +1421,13 @@
     reason_code = "corh_no_equicorrelation_representation",
     description = paste0(
       "corh(f):g, or cor(f), asks for one correlation shared by every pair ",
-      "of levels. flexyBayes has no lowering for it on either engine."
+      "of levels. flexyBayes has no INLA or brms lowering for it, and ",
+      "backend = \"stan\" fits it."
     ),
     message_template = paste0(
       "corh(<factor>):<term> asks for separate variances with one shared ",
-      "correlation. flexyBayes has no lowering for it on either engine. Use ",
+      "correlation. flexyBayes has no INLA or brms lowering for it. Pass ",
+      "backend = \"stan\", the native Stan route, which fits it. Use ",
       "diag(<factor>):<term> for separate variances without correlation, ",
       "us(<factor>):<term> on brms to estimate every correlation, or ",
       "random = ~ <term> + <factor>:<term> for one variance with a shared ",

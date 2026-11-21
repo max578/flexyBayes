@@ -143,6 +143,25 @@ test_that("corh() refuses by name on both engines and names the route that fits 
   }
 })
 
+test_that("the corh() claim surfaces name the native route that fits it", {
+  entry <- .lookup_refusal("corh_no_equicorrelation_representation")
+  for (text in c(entry$description, entry$message_template)) {
+    expect_false(grepl("either engine", text, fixed = TRUE))
+    expect_match(text, "no INLA or brms lowering", fixed = TRUE)
+    expect_match(text, "backend = \"stan\"", fixed = TRUE)
+  }
+  rows <- .fb_translation_registry()
+  condition <- rows$condition[rows$spelling == "`corh(f):g`"]
+  expect_length(condition, 1L)
+  expect_false(grepl("either engine", condition, fixed = TRUE))
+  expect_match(condition, "backend = \"stan\" fits it", fixed = TRUE)
+  known <- readLines(
+    system.file("KNOWN_ISSUES.md", package = "flexyBayes"),
+    warn = FALSE
+  )
+  expect_false(any(grepl("lowering for it on either engine", known)))
+})
+
 test_that("cor() refuses without a claim about INLA's models", {
   skip_if_not_installed("INLA")
   d <- .rw_data()
