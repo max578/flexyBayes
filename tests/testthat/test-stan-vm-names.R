@@ -260,6 +260,7 @@ test_that("ped(g, A) takes vm(g, A)'s names on INLA and brms", {
 test_that("vm(gen, K) + ide(gen) fits on the native route under two names", {
   skip_on_cran()
   skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
   sim <- .vn_data()
   lev <- levels(sim$data$gen)
   fit <- .vn_fit_stan(~ vm(gen, K) + ide(gen), sim)
@@ -295,6 +296,7 @@ test_that("vm(gen, K) + ide(gen) fits on the native route under two names", {
 test_that("INLA and the native route name vm(gen, K) sd_vm_gen and pair on it", {
   skip_on_cran()
   skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
   skip_if_not_installed("INLA")
   withr::local_options(
     flexyBayes.inla_threads = "1:1",
