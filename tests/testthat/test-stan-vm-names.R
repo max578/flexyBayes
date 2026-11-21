@@ -6,8 +6,8 @@
 # and brms.
 #
 # Three oracles. ASReml-R's own component names for vm(gen, Kinv) + ide(gen),
-# read from the unit 2.3 ASReml bank (ASReml-R 4.2.0.482, run
-# 20261119_131843) and mapped by .ap_component_name()
+# read from the ASReml bank built for the native route (ASReml-R 4.2.0.482)
+# and mapped by .ap_component_name()
 # (helper-asreml-names.R). The INLA route's names for the same models. brms's
 # names for a lone vm() term. Each name check is shown to fail when the
 # module names the term after its group alone.

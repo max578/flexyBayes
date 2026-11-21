@@ -2,7 +2,7 @@
 # plain random term A:B lowered as id() on the interaction factor, the levels
 # of A and B that occur together. Its program and data against those of id()
 # on that factor written as a column, its levels and names against the INLA
-# route's, brms's and the unit 2.3 ASReml bank's, its prior slot and
+# route's, brms's and the ASReml bank's, its prior slot and
 # read-back, the refusals that remain, the 20-point point-value gate within
 # 1e-8 relative with its planted defects, and a live fit of
 # agridat::john.alpha.
@@ -213,7 +213,7 @@ test_that("the names are those of the INLA route, brms and the ASReml bank", {
   # ASReml's components, from `rownames(fit$varcomp)` of the bank's fits
   # id_john (~ id(rep) + rep:block on agridat::john.alpha) and idh_das4
   # (~ idh(env):gen + env:rep on the dasilva4 data, environments E1 to E4),
-  # ASReml-R 4.2.0.482, run 20261119_131843.
+  # ASReml-R 4.2.0.482.
   bank <- list(
     john = list(
       random = ~ id(rep) + rep:block,

@@ -223,7 +223,7 @@
 
 # The rows of the gate ---------------------------------------------------------
 
-# Each spec: `row` (the P2 row), `spelling` (as written for ASReml), `data`,
+# Each spec: `row` (the row of the parity table), `spelling` (as written for ASReml), `data`,
 # `fit` (the banked fit), `fixed`, `random`, `residual`, `paste` (factors
 # pasted for A:B terms), `native(vc, d)` (the program's parameters by name)
 # and `dense(vc, d)` (V). `vc` is the named vector of ASReml's components.
@@ -939,14 +939,14 @@ environment(.sb_laplace_child) <- baseenv()
 }
 
 
-# Ruling R2: the rows read against a referee -----------------------------------
+# The referee rule: the rows read against a referee ----------------------------
 
 # Five evaluations fail the pre-stated gate because ASReml's reported
 # log-likelihood lies 4e-4 to 1e-3 below the REML value of its own banked
-# parameters. Ruling R2 of 2026-11-21 reads each of them against a referee,
+# parameters. The referee rule reads each of them against a referee,
 # and only after the pre-stated test has failed:
 #
-# - us (three fits), route "referee": unit 2.2's referee amendment. With
+# - us (three fits), route "referee", the rule's two conditions. With
 #   tolerance 1e-4, (R1) the program at the referee's own REML solution gives
 #   the referee's reported REML log-likelihood, and (R2) the program at
 #   ASReml's banked parameters does not exceed the program at the referee's
@@ -961,11 +961,10 @@ environment(.sb_laplace_child) <- baseenv()
 #
 # Each referee's solution is written in ASReml's component names, so the
 # row's own parameter map and dense V read it. The values are transcribed at
-# 17 significant digits from the points file, bank_eval_referee_points.tsv
-# of the unit 2.3 bank evaluation (2026-11-21). Its script repeats the
-# referee fits of bank_eval_referee.R (2026-11-20) with the same code: glmmTMB
-# 1.1.14 under R 4.6.1 on dasilva4 and metsim, the optimum of the 18 Nov
-# dense oracle (oracle_us.R) on d07, and the dense REML maximised in R from
+# 17 significant digits from the points file of the bank evaluation,
+# bank_eval_referee_points.tsv. Its script repeats the referee fits of
+# bank_eval_referee.R with the same code: glmmTMB 1.1.14 under R 4.6.1 on
+# dasilva4 and metsim, the optimum of the dense oracle (oracle_us.R) on d07, and the dense REML maximised in R from
 # ASReml's point on the ar1h fits. Each `loglik` is the referee's reported
 # REML log-likelihood in ASReml's convention, and equals the value at the
 # line of bank_eval_referee.tsv given beside it to that file's 15 printed
@@ -1124,7 +1123,7 @@ environment(.sb_laplace_child) <- baseenv()
   out$loglik_referee <- ref$loglik
   if (identical(ref$route, "referee")) {
     at_ref <- r$referee
-    out$evidence <- "referee amendment R1/R2"
+    out$evidence <- "referee conditions R1 and R2"
     out$native_at_referee <- at_ref$reml_native
     out$r1_gap <- ref$loglik - at_ref$reml_native
     out$excess_over_referee <- main$reml_native - at_ref$reml_native

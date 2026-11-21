@@ -5,7 +5,7 @@
 # correlation, not a covariance).
 #
 # Three oracles. ASReml-R's own component names for the same models, read
-# from the unit 2.3 ASReml bank (ASReml-R 4.2.0.482, run 20261119_131843)
+# from the ASReml bank built for the native route (ASReml-R 4.2.0.482)
 # and mapped by .ap_component_name() (helper-asreml-names.R). The INLA
 # route's names for the models it fits. The values a simulation planted,
 # which a short fit recovers within a factor of 1.6 on a standard deviation
@@ -16,7 +16,7 @@
 
 # Transcribed from `rownames(fit$varcomp)` and `fit$varcomp$component` of
 # the bank's fits idh_d07, cor_d07, corh_d07 and us_das4, and of corgh_d07
-# from the retry run 20261119_133455. The d07 data have environments C1 to
+# from the bank's retry run. The d07 data have environments C1 to
 # C3, the das4 data E1 to E4.
 .fn_bank <- list(
   idh = list(
@@ -111,7 +111,7 @@ test_that("each module's components are ASReml's, by name", {
 
 test_that("chol() components are ASReml's chol() positions, by name", {
   # ASReml's parameter table for chol(env, 1):gen on the das4 data (the
-  # start-values table of the retry run 20261119_142658) lists every
+  # start-values table of the bank's second retry run) lists every
   # position of the lower triangle, those outside order 1 marked
   # <NotEstimated>; at the full order every position is estimated.
   asreml_terms <- c(

@@ -1,7 +1,7 @@
 # stan_kronecker.R, the composition module of the native Stan route.
 #
 # A term outer(f):inner(g) whose pair no single module lowers is composed
-# from two structures (design section 3, D1): an outer covariance among the
+# from two structures: an outer covariance among the
 # levels of f, which carries the term's scale, and an inner correlation (or
 # known matrix) among the levels of g. Its effects are vec(U), U the w x J
 # matrix L_outer Z L_inner' with Z standard normal, so that

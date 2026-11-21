@@ -33,7 +33,8 @@
 # ASReml lists a us() covariance once, with the later level first
 # (env_E2:E1), so the correlation takes the earlier level first, as the
 # other routes name it. The names are those of the ASReml parity record
-# (inst/extdata/asreml_parity.rds) and of the unit 2.3 ASReml bank, whose
+# (inst/extdata/asreml_parity.rds) and of the ASReml bank built for the
+# native route, whose
 # terms are recorded in test-stan-fit-names.R.
 
 # The flexyBayes name of each ASReml component.

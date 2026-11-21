@@ -1003,7 +1003,7 @@
       "is the full order."
     ),
     message_template = "%s",
-    registered_in_adr = "unit 2.3 design D3 (2026-11-19)",
+    registered_in_adr = "0.20.0 native Stan route",
     plan_field = NA_character_,
     since_version = "0.20.0"
   )
@@ -1017,7 +1017,7 @@
       "instead of fitting the plain structure."
     ),
     message_template = "%s",
-    registered_in_adr = "unit 2.3 design D3 (2026-11-19)",
+    registered_in_adr = "0.20.0 native Stan route",
     plan_field = "rejected_routes",
     since_version = "0.20.0"
   )
