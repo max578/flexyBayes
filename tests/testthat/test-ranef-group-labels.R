@@ -370,9 +370,15 @@ test_that("ped() reports the animals it was given, on the right rows", {
   ))
   r <- ranef(fit)
 
-  expect_named(r, "animal")
-  expect_identical(r[["animal"]]$level, levels(d$animal))
-  contrib <- .rgl_effect(r, "animal", d$animal)
+  # ped() is the ASReml 3 spelling of vm(): its effects are r_vm_<g>[<level>]
+  # and its standard deviation sd_vm_<g>.
+  expect_named(r, "vm_animal")
+  expect_identical(r[["vm_animal"]]$level, levels(d$animal))
+  expect_setequal(
+    fit$extras$variance_comps$component,
+    c("sd_vm_animal", "sigma")
+  )
+  contrib <- .rgl_effect(r, "vm_animal", d$animal)
   expect_lt(.rgl_placement_gap(fit, .rgl_intercept(fit), contrib), 0.1)
 })
 

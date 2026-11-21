@@ -408,8 +408,8 @@
   # declaration says, and the cell has to report the fit instead of the
   # intention, see .fb_inla_wishart_sd_not_applied().
   not_applied <- names(ps$not_applied %||% character(0))
-  # A vm(g, K) term's standard deviation, sd_vm_<g>, runs under the prior
-  # keyed by its group, sd_<g>, as every engine applies it.
+  # A vm(g, K) or ped(g, A) term's standard deviation, sd_vm_<g>, runs
+  # under the prior keyed by its group, sd_<g>, as every engine applies it.
   vm_vars <- .fb_vm_vars(.fb_fit_ir(object))
   vm_key <- stats::setNames(
     sprintf("sd_%s", vm_vars),
@@ -1215,8 +1215,9 @@
 # grouping factor, with the statistics named Estimate / Est.Error /
 # Q2.5 / Q97.5 (verified against brms 2.23.0 on a live fit). The array
 # is stacked effect by effect so the result is one data frame per
-# grouping factor whatever the effect count. A vm(g, K) term's block is
-# reported as `vm_<g>` (.fb_vm_group()), as on every engine.
+# grouping factor whatever the effect count. A vm(g, K) or ped(g, A)
+# term's block is reported as `vm_<g>` (.fb_vm_group()), as on every
+# engine.
 #
 # @noRd
 # @keywords internal

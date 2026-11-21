@@ -2,6 +2,8 @@
 # R/canonical_names.R): its standard deviation is sd_vm_<g> and its effects
 # r_vm_<g>[<level>] on the native Stan route, INLA and brms, so that
 # vm(g, K) + ide(g) reports two terms, the ide() term keeping sd_<g>.
+# ped(g, A), the ASReml 3 spelling of vm(g, A), takes the same names on INLA
+# and brms.
 #
 # Three oracles. ASReml-R's own component names for vm(gen, Kinv) + ide(gen),
 # read from the unit 2.3 ASReml bank (ASReml-R 4.2.0.482, run
@@ -184,6 +186,72 @@ test_that("brms's standard deviation of vm(g, K) is reported as sd_vm_<g>", {
     c(sd_gen__Intercept = "sd_vm_gen")
   )
   expect_length(.fb_brms_vm_sd_names(plain), 0L)
+})
+
+test_that("ped(g, A) takes vm(g, A)'s names on INLA and brms", {
+  # ped() is the ASReml 3 spelling of vm() and shares its carrier, so its
+  # standard deviation is sd_vm_<g> and its block vm_<g> on every engine
+  # that fits it.
+  sim <- .vn_data(n_gen = 5L)
+  lev <- levels(sim$data$gen)
+  ped <- fb_from_asreml(fixed = y ~ 1, random = ~ ped(gen, K), data = sim$data)
+  vm <- fb_from_asreml(fixed = y ~ 1, random = ~ vm(gen, K), data = sim$data)
+  expect_identical(ped$random_terms[[1L]]$type, "ped")
+  expect_identical(.fb_vm_vars(ped), "gen")
+  # brms: sd_gen__Intercept is sd_vm_gen.
+  draws <- matrix(
+    c(0.8, 0.9, 1.1, 0.4, 0.5, 0.45),
+    ncol = 2L,
+    dimnames = list(NULL, c("sd_gen__Intercept", "sigma"))
+  )
+  expect_identical(
+    .brms_variance_comps(NULL, draws, ped)$component,
+    c("sd_vm_gen", "sigma")
+  )
+  expect_identical(
+    .fb_brms_vm_sd_names(ped),
+    c(sd_gen__Intercept = "sd_vm_gen")
+  )
+  # INLA: the precision of the index gen_id is sd_vm_gen, and the block of
+  # effects over it is vm_gen, as for vm(gen, K).
+  inla <- list(
+    inla = list(
+      summary.fixed = data.frame(mean = 0, row.names = "(Intercept)"),
+      summary.hyperpar = data.frame(
+        mean = c(1, 1),
+        row.names = c(
+          "Precision for the Gaussian observations",
+          "Precision for gen_id"
+        )
+      )
+    )
+  )
+  inla_names <- function(ir) {
+    unname(.mapper_inla(inla, ir)$map[c(
+      "Precision for gen_id",
+      "Precision for the Gaussian observations"
+    )])
+  }
+  expect_identical(inla_names(ped), c("sd_vm_gen", "sigma"))
+  expect_identical(inla_names(ped), inla_names(vm))
+  spec <- .fb_inla_index_specs(ped, sim$data)[["gen_id"]]
+  expect_identical(spec$label, "vm_gen")
+  expect_identical(spec$levels, lev)
+  # Planted: the known-matrix terms are read as vm() alone, and ped() falls
+  # back to the name of its group.
+  local_mocked_bindings(
+    .fb_vm_vars = function(ir) {
+      vm <- Filter(
+        function(t) identical(t$type, "vm"),
+        ir$random_terms %||% list()
+      )
+      vapply(vm, `[[`, character(1L), "var")
+    }
+  )
+  expect_false(identical(
+    .brms_variance_comps(NULL, draws, ped)$component,
+    c("sd_vm_gen", "sigma")
+  ))
 })
 
 

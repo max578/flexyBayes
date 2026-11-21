@@ -1829,7 +1829,8 @@ emit_brms <- function(
 # reported its standard deviations and not the correlation the structure
 # exists to estimate, on the one engine that fits those structures.
 #
-# `fb`, the fit's IR, names a vm() term's standard deviation sd_vm_<g>.
+# `fb`, the fit's IR, names a vm() or ped() term's standard deviation
+# sd_vm_<g>.
 .brms_variance_comps <- function(brmsfit, draws_mat, fb = NULL) {
   vm_sd <- .fb_brms_vm_sd_names(fb)
   canonical <- function(nm) {
