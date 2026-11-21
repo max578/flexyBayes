@@ -14,7 +14,7 @@
 #   <f>:<g>!<f>!cor              cor_<g>__<f>      cor(), corh()
 #   <f>:<g>!<f>!<a>:!<f>!<b>.cor cor_<g>__<f><b>__<f><a>    corgh() correlation
 #   <f>_<a>!R                    sigma_<a>         dsum() section
-#   anything else, <t>           sd_<t>            id(), cor()'s one variance
+#   anything else, <t>           sd_<t>            id(), A:B, cor()'s one variance
 #
 # A separable residual ar1(f):ar1(g) is a block <f>:<g>!R, and the names in
 # it are read by the block, not by their shape: <f>:<g>!<f>!cor has the

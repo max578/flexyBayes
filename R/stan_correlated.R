@@ -111,7 +111,9 @@
 #' refused by name: it has no correlation to estimate. So is a us(),
 #' corgh() or chol() term with no inner factor ([.fb_stan_us_bare_refuse()]).
 #' A separable residual gains its sections and grids ([.fb_stan_sep_fill()]),
-#' and a composed term its levels and outer structure ([.fb_stan_kron_fill()]).
+#' a composed term its levels and outer structure ([.fb_stan_kron_fill()]),
+#' and an interaction term the levels of its interaction factor
+#' ([.fb_stan_interaction_fill()]).
 #'
 #' @param ir An `fb_terms` object.
 #' @param data The analysis data.
@@ -154,7 +156,8 @@
     }
     ir$random_terms[[i]] <- term
   }
-  .fb_stan_kron_fill(.fb_stan_sep_fill(ir, data), data)
+  ir <- .fb_stan_kron_fill(.fb_stan_sep_fill(ir, data), data)
+  .fb_stan_interaction_fill(ir, data)
 }
 
 

@@ -25,7 +25,9 @@
 #' over a grouping factor `g` (`diag()`, `idh()`, `at()`, `us()`,
 #' `corh()`) names them `sd_<g>__<f><level>`, and its correlations
 #' `cor_<g>__<f><level>__<f><level>` (`us()`) or `cor_<g>__<f>` (`cor()`,
-#' `corh()`). `cor(f):g` has one standard deviation, `sd_<f>:<g>`. An AR1
+#' `corh()`). `cor(f):g` has one standard deviation, `sd_<f>:<g>`, and so
+#' does a plain interaction `f:g`, which has one effect for each pair of
+#' levels of `f` and `g` that occurs in the data. An AR1
 #' term's standard deviation is `sd_spatial` and its correlations
 #' `rho_<factor>`. The effects of a term over two factors are
 #' `r_<f>:<g>[<level of f>:<level of g>]`.
