@@ -542,7 +542,7 @@
   # residual term: the native route reads ASReml syntax only.
   if (length(residual_types) == 0L && identical(ir$source, "brms")) {
     .fb_stan_not_lowered(
-      "a model written in brms grammar, with bar terms such as (1 | g)",
+      "a model written in brms grammar, with bar terms",
       instead = paste0(
         "Write it in ASReml syntax, random = ~ g for (1 | g), which the ",
         "native route reads, or fit it with backend = \"brms\"."

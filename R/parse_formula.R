@@ -776,8 +776,9 @@
                 "residual flexyBayes does not fit. Inside dsum() it fits ",
                 "`units`, one residual variance per level of %2$s, or the ",
                 "separable field ar1(r):ar1(c), one field per level, and ",
-                "`%1$s` is neither. It is refused rather than reduced to a ",
-                "per-region variance. Use dsum(~ units | %2$s) for ",
+                "`%1$s` is neither. Fitting it as a per-region variance would ",
+                "drop the structure written, so it is refused. Use ",
+                "dsum(~ units | %2$s) for ",
                 "per-region variances, or fit the structured residual on a ",
                 "single region with ~ %1$s (no dsum)."
               ),
