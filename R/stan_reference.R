@@ -186,6 +186,14 @@
         hs_local = list(size = n, lower = 0),
         hs_global = list(size = 1L, lower = 0),
         hs_slab = list(size = 1L, lower = 0)
+      ),
+      r2d2m2 = c(
+        list(r2d2_R2 = list(size = 1L, lower = 0, upper = 1)),
+        if (identical(block$args$decomposition, "dirichlet")) {
+          list(r2d2_g = list(size = n, lower = 0))
+        } else {
+          list(r2d2_zphi = list(size = n - 1L, lower = -Inf))
+        }
       )
     )
     part <- c(list(zb = list(size = n, lower = -Inf)), scales)
@@ -208,7 +216,11 @@
 #' eq. 2.8) is z * tau * lambda_tilde with lambda_tilde^2 = c^2 lambda^2 /
 #' (c^2 + tau^2 lambda^2), tau = tau0 * (global scale), tau0 = p0 / (D -
 #' p0) / sqrt(n) on the standardised scale, and c^2 = slab_scale^2 *
-#' (slab variable).
+#' (slab variable). r2d2m2() on the block alone (Aguilar and Bürkner 2023)
+#' gives coefficient k the standard deviation sqrt(phi_k * R2 / (1 - R2)) on
+#' the standardised scale, with phi the normalised gammas or the inverse
+#' additive log-ratio of the free log-ratios and a last one of 0 (Aguilar
+#' and Bürkner 2025, eq. 14).
 #'
 #' @param ir An `fb_terms` object.
 #' @param theta The fixed part's constrained parameters, by layout name.
@@ -246,6 +258,14 @@
         c_sq <- block$args$slab_scale^2 * at("hs_slab")
         lambda <- at("hs_local")
         z * tau * sqrt(c_sq * lambda^2 / (c_sq + tau^2 * lambda^2))
+      },
+      r2d2m2 = {
+        phi <- if (identical(block$args$decomposition, "dirichlet")) {
+          at("r2d2_g") / sum(at("r2d2_g"))
+        } else {
+          exp(c(at("r2d2_zphi"), 0)) / sum(exp(c(at("r2d2_zphi"), 0)))
+        }
+        z * sqrt(phi * at("r2d2_R2") / (1 - at("r2d2_R2")))
       }
     )
     b[block$idx] <- standardised * sigma / sd_x
@@ -253,7 +273,11 @@
       block$family,
       ridge_reml = ,
       group_ridge = "sb",
-      horseshoe = c("hs_local", "hs_global", "hs_slab")
+      horseshoe = c("hs_local", "hs_global", "hs_slab"),
+      r2d2m2 = c(
+        "r2d2_R2",
+        if (identical(block$args$decomposition, "dirichlet")) "r2d2_g" else "r2d2_zphi"
+      )
     )
     for (p in c("zb", scale_names)) {
       log_density <- log_density +

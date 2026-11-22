@@ -1,4 +1,4 @@
-# Block priors in the native Stan program (0.21.0, E1 build step 3).
+# Block priors in the native Stan program (0.21.0, E1 build steps 3 and 4).
 #
 # ridge_reml(), group_ridge() and horseshoe() on b(c(...)) are emitted
 # non-centred: b is a transformed parameter, the block's coefficient is its
@@ -20,11 +20,11 @@
 }
 
 .be_ir <- function(prior, d = .be_data(), fixed = y ~ x1 + x2 + x3 + f,
-                   residual = NULL) {
+                   residual = NULL, random = ~g) {
   ir <- if (is.null(residual)) {
-    fb_from_asreml(fixed = fixed, random = ~g, data = d)
+    fb_from_asreml(fixed = fixed, random = random, data = d)
   } else {
-    fb_from_asreml(fixed = fixed, random = ~g, residual = residual, data = d)
+    fb_from_asreml(fixed = fixed, random = random, residual = residual, data = d)
   }
   ir$priors <- prior
   .fb_stan_fa_fill(.fb_stan_cov_fill(ir, d), d)
@@ -304,4 +304,127 @@ test_that("flexybayes() fits a block prior and reports b under its own names", {
   variables <- posterior::variables(posterior::as_draws(fit))
   expect_true(all(fit$extras$model_info$fixed_names %in% variables))
   expect_false(any(grepl("^(zb|sb|hs_)", variables)))
+})
+
+
+# r2d2m2() on the block alone (E1 build step 4) -----------------------------------
+
+.be_r2d2 <- function(decomposition) {
+  fb_prior(
+    sigma ~ half_normal(2),
+    b(c("x1", "x2", "x3")) ~ r2d2m2(
+      mean_R2 = 0.4,
+      prec_R2 = 3,
+      cons_D2 = 0.7,
+      decomposition = decomposition
+    )
+  )
+}
+
+test_that("r2d2m2() is emitted over the block alone, and reads back", {
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition), random = NULL)
+    program <- .fb_emit_stan(ir)
+    expect_true("    real tau2 = r2d2_R2_1 / (1 - r2d2_R2_1);" %in% program)
+    expect_true(
+      "    b[idx_b_1] = zb_1 .* sqrt(phi * tau2) * sigma ./ sdx_1;" %in% program
+    )
+    manifest <- .fb_manifest_stan(ir, program)
+    expect_true(manifest$readback_complete, label = decomposition)
+    expect_false(any(manifest$slots$source == "unexpected"), label = decomposition)
+  }
+  ln <- .fb_emit_stan(.be_ir(.be_r2d2("logistic_normal"), random = NULL))
+  expect_true("  vector[K_b_1 - 1] r2d2_zphi_1;" %in% ln)
+  expect_true("    vector[K_b_1] phi = softmax(append_row(r2d2_zphi_1, 0));" %in% ln)
+  # sqrt(2 * trigamma(0.7)), Aguilar and Bürkner (2025), eq. 13.
+  expect_true("  target += normal_lpdf(r2d2_zphi_1 | 0, 2.3807768298161);" %in% ln)
+})
+
+test_that("r2d2m2() over a model with random terms is refused until their shares are stated", {
+  err <- .be_refusal(.fb_emit_stan(.be_ir(.be_r2d2("dirichlet"))))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(conditionMessage(err), "over a model with random terms")
+})
+
+test_that("the r2d2m2() reference divides R2 / (1 - R2) among the block", {
+  # With every standardised coefficient at 1, the squared coefficients on
+  # the standardised scale are phi * tau2, so they sum to tau2 = R2 / (1 -
+  # R2), whatever the shares (Aguilar and Bürkner 2023, eq. 5).
+  d <- .be_data()
+  ref <- list(X = fb_fixed_design(y ~ x1 + x2 + x3 + f, d)$X, frame = d)
+  sd_x <- unname(apply(ref$X[, 2:4], 2L, stats::sd))
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition), d, random = NULL)
+    theta <- list(b_fix = rep(0, 4), zb_1 = rep(1, 3), r2d2_R2_1 = 0.3)
+    if (decomposition == "dirichlet") {
+      theta$r2d2_g_1 <- c(0.2, 1.5, 0.4)
+      phi <- theta$r2d2_g_1 / sum(theta$r2d2_g_1)
+    } else {
+      theta$r2d2_zphi_1 <- c(-0.5, 1.1)
+      phi <- exp(c(-0.5, 1.1, 0)) / sum(exp(c(-0.5, 1.1, 0)))
+    }
+    fixed <- .fb_stan_reference_fixed(ir, theta, sigma = 1.7, ref)
+    standardised <- fixed$b[2:4] * sd_x / 1.7
+    expect_equal(sum(standardised^2), 0.3 / 0.7, tolerance = 1e-12)
+    expect_equal(standardised^2 / sum(standardised^2), phi, tolerance = 1e-12)
+  }
+})
+
+test_that("the native log density matches the reference for r2d2m2()", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data()
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition), d, random = NULL)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = decomposition)
+  }
+})
+
+test_that("the gate fails on each planted defect in r2d2m2()", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data()
+
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = NULL)
+  program <- .fb_emit_stan(ir)
+  # R2 taken as tau2.
+  planted <- .be_plant(program, "r2d2_R2_1 / (1 - r2d2_R2_1)", "r2d2_R2_1")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The gammas not normalised into shares.
+  planted <- .be_plant(program, "r2d2_g_1 / sum(r2d2_g_1)", "r2d2_g_1")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The variance share taken as a standard deviation.
+  planted <- .be_plant(program, "sqrt(phi * tau2)", "phi * tau2")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+
+  ir <- .be_ir(.be_r2d2("logistic_normal"), d, random = NULL)
+  program <- .fb_emit_stan(ir)
+  # The reference log-ratio fixed at 1 rather than 0.
+  planted <- .be_plant(program, "append_row(r2d2_zphi_1, 0)", "append_row(r2d2_zphi_1, 1)")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+})
+
+test_that("flexybayes() fits r2d2m2() on the block and reports b under its own names", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  fit <- suppressMessages(flexybayes(
+    y ~ x1 + x2 + x3 + f,
+    data = .be_data(),
+    prior = .be_r2d2("logistic_normal"),
+    backend = "stan",
+    chains = 1,
+    warmup = 200,
+    n_samples = 200,
+    seed = 7L,
+    verbose = FALSE
+  ))
+  expect_s3_class(fit, "flexybayes_stan")
+  expect_true(fit$extras$manifest$readback_complete)
+  variables <- posterior::variables(posterior::as_draws(fit))
+  expect_true(all(fit$extras$model_info$fixed_names %in% variables))
+  expect_false(any(grepl("^(zb|r2d2_)", variables)))
 })

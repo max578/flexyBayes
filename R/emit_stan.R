@@ -303,10 +303,18 @@
 #'   `zb_j .* lambda_tilde * tau`, `tau = tau0 * hs_global_j`,
 #'   `c^2 = slab_scale^2 * hs_slab_j` and `lambda_tilde^2 = c^2 lambda^2 /
 #'   (c^2 + tau^2 lambda^2)` with `lambda = hs_local_j`.
+#' * `r2d2m2()` on the block alone (Aguilar and Bürkner 2023, the R2D2
+#'   prior with C_k = var(x_k)): `zb_j .* sqrt(phi * tau2)`, `tau2 = R2 /
+#'   (1 - R2)` with `R2 = r2d2_R2_j`, and the shares `phi` from
+#'   `r2d2_g_j / sum(r2d2_g_j)` (Dirichlet) or `softmax(append_row(
+#'   r2d2_zphi_j, 0))` (logistic-normal, Aguilar and Bürkner 2025, eq. 13
+#'   with the correlations dropped, and eq. 14).
 #'
 #' Draws keep the name `b[k]`. The scaling by sigma needs one residual
 #' standard deviation, so a block prior under a nugget-free or sectioned
-#' residual is refused, as is `r2d2m2()`, which build step 4 lowers.
+#' residual is refused. `r2d2m2()` over a model with random terms is
+#' refused too: their standard deviations are shares of the same budget,
+#' which build step 5 states.
 #'
 #' @param ir An `fb_terms` object.
 #' @return A list of fragments, as a module's `lower()` returns, with
@@ -325,12 +333,19 @@
   }
   labels <- .fb_block_prior_labels(ir)
   families <- vapply(specs, function(s) s$spec$family, character(1))
-  if (any(families == "r2d2m2")) {
+  if (any(families == "r2d2m2") &&
+    any(.fb_stan_ir_prior_slots(ir)$distribution == "fb_r2d2m2_share")) {
     .fb_stan_not_lowered(
-      paste0("the block prior `", labels[families == "r2d2m2"][[1L]], "`"),
+      paste0(
+        "the block prior `",
+        labels[families == "r2d2m2"][[1L]],
+        "` over a model with random terms"
+      ),
       instead = paste0(
-        "r2d2m2() reads and writes its slots, but the program does not ",
-        "yet state it. Use ridge_reml(), group_ridge() or horseshoe()."
+        "r2d2m2() reads and writes the random-term shares of its budget, ",
+        "but the program states it over the block alone so far. Fit ",
+        "without random terms, or use ridge_reml(), group_ridge() or ",
+        "horseshoe()."
       )
     )
   }
@@ -457,6 +472,50 @@
           "  }"
         )
         scale_names <- c(v("hs_local"), v("hs_global"), v("hs_slab"))
+      },
+      r2d2m2 = {
+        # The shares phi on the simplex: normalised gammas (exactly
+        # Dirichlet), or the inverse additive log-ratio of K_b - 1 normals,
+        # the last log-ratio fixed at 0 (Aguilar and Bürkner 2025, eq. 14).
+        dirichlet <- identical(a$decomposition, "dirichlet")
+        parameters <- c(
+          parameters,
+          sprintf("  real<lower=0, upper=1> %s;", v("r2d2_R2")),
+          if (dirichlet) {
+            sprintf("  vector<lower=0>[%s] %s;", v("K_b"), v("r2d2_g"))
+          } else {
+            sprintf("  vector[%s - 1] %s;", v("K_b"), v("r2d2_zphi"))
+          }
+        )
+        transformed <- c(
+          transformed,
+          "  {",
+          sprintf(
+            "    vector[%s] phi = %s;",
+            v("K_b"),
+            if (dirichlet) {
+              sprintf("%s / sum(%s)", v("r2d2_g"), v("r2d2_g"))
+            } else {
+              sprintf("softmax(append_row(%s, 0))", v("r2d2_zphi"))
+            }
+          ),
+          sprintf(
+            "    real tau2 = %s / (1 - %s);",
+            v("r2d2_R2"),
+            v("r2d2_R2")
+          ),
+          sprintf(
+            "    b[%s] = %s .* sqrt(phi * tau2)%s",
+            v("idx_b"),
+            v("zb"),
+            unscale
+          ),
+          "  }"
+        )
+        scale_names <- c(
+          v("r2d2_R2"),
+          v(if (dirichlet) "r2d2_g" else "r2d2_zphi")
+        )
       }
     )
     priors <- c(

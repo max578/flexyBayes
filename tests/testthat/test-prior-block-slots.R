@@ -5,8 +5,8 @@
 # parameter the program will declare for it, with numeric arguments; under
 # r2d2m2() every random-term standard deviation becomes a share of the R2
 # budget, a slot with no prior line. The manifest reads the statements back
-# and compares them with these rows. The program does not yet state a block
-# prior, so emission refuses by name.
+# and compares them with these rows. Emission of r2d2m2() over random terms
+# is refused by name until build step 5 states their shares.
 
 .bs_data <- function() {
   set.seed(20261123L)
@@ -388,7 +388,7 @@ test_that("a share has no reference density of its own", {
 
 # Emission ---------------------------------------------------------------------------
 
-test_that("the program refuses r2d2m2() by name until it states it", {
+test_that("the program refuses r2d2m2() by name over random terms until it states their shares", {
   ir <- .bs_ir(fb_prior(
     sigma ~ half_normal(2),
     b(c("x1", "x2")) ~ r2d2m2()
@@ -396,4 +396,5 @@ test_that("the program refuses r2d2m2() by name until it states it", {
   err <- .bs_refusal(.fb_emit_stan(ir))
   expect_identical(err$reason_code, "native_stan_not_lowered")
   expect_match(conditionMessage(err), "b(c(\"x1\", \"x2\")) ~ r2d2m2", fixed = TRUE)
+  expect_match(conditionMessage(err), "over a model with random terms", fixed = TRUE)
 })
