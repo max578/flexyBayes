@@ -187,18 +187,24 @@
     .fb_stan_block(lines, "parameters")
   )
   model <- .fb_stan_block(lines, "model")
+  # A statement with no arguments, std_normal_lpdf(z), has no bar.
   pattern <- paste0(
     "^target \\+= ([A-Za-z][A-Za-z0-9_]*)_lpdf\\(",
-    "([A-Za-z][A-Za-z0-9_]*) \\| (.*)\\);$"
+    "([A-Za-z][A-Za-z0-9_]*)( \\| (.*))?\\);$"
   )
   statements <- model[grepl(pattern, model)]
   parameter <- sub(pattern, "\\2", statements)
-  keep <- parameter %in% declared
+  # A module's latent effects, z_<i> and miss_<i>, carry a density with no
+  # arguments (std_normal or fb_id) as part of its lowering, not a prior. A
+  # block's zb_<j> is a prior slot and is read.
+  latent <- grepl("^(z|miss)_[0-9]+$", parameter) &
+    !grepl(" | ", statements, fixed = TRUE)
+  keep <- parameter %in% declared & !latent
   statements <- statements[keep]
   data.frame(
     parameter = parameter[keep],
     distribution = sub(pattern, "\\1", statements),
-    arguments = sub(pattern, "\\3", statements),
+    arguments = sub(pattern, "\\4", statements),
     statement = statements,
     stringsAsFactors = FALSE
   )
@@ -242,7 +248,9 @@
     rbind,
     c(
       list(.fb_stan_empty_slots()),
-      lapply(which(own), function(i) modules[[i]]$prior_slots(ir, i))
+      lapply(which(own), function(i) {
+        .fb_stan_slot_columns(modules[[i]]$prior_slots(ir, i))
+      })
     )
   )
   # Own standard deviations the model's variance prior fills.
@@ -268,6 +276,7 @@
       if (is.null(.fb_stan_residual_by(ir))) "units" else "at_units",
       types
     ),
+    df = NA_real_,
     stringsAsFactors = FALSE
   )
   # Under the nugget-free residual the field is the whole residual, and
@@ -302,8 +311,33 @@
     .fb_stan_not_lowered("a prior other than fb_prior() or the scalar pair")
   }
 
+  # Block priors on b(c(...)): their own slots, and under r2d2m2() the
+  # standard deviations the R2 budget sets, which take no prior of their own.
+  blocks <- .fb_block_prior_specs(prior)
+  prior$specs <- Filter(
+    function(s) !(s$spec$family %||% "") %in% .fb_block_prior_families(),
+    prior$specs
+  )
+  block_slots <- .fb_stan_block_slots(ir, blocks)
+  r2d2 <- Filter(function(s) identical(s$spec$family, "r2d2m2"), blocks)
+  share_keys <- character(0)
+  if (length(r2d2) > 0L) {
+    .fb_stan_budget_check(ir, modules)
+    share_keys <- c(
+      slots$target_key[slots$section == "random"],
+      own_slots$target_key[fill]
+    )
+  }
+  if (length(blocks) > 0L) {
+    # The coefficients outside every block keep the fixed-effect prior.
+    slots$parameter[[1L]] <- "b_fix"
+  }
+
   # An fb_prior(): one half-normal per variance slot -------------------------
-  sd_keys <- c(slots$target_key[-1L], own_slots$target_key[fill])
+  sd_keys <- setdiff(
+    c(slots$target_key[-1L], own_slots$target_key[fill]),
+    share_keys
+  )
   keys <- vapply(prior$specs, .fb_manifest_spec_key, character(1))
   # The package default names an fa term's inner factor, the key its
   # specific variances take on INLA. Here the fa module states that term's
@@ -332,6 +366,19 @@
   for (spec in prior$specs) {
     type <- spec$target$type %||% ""
     key <- .fb_manifest_spec_key(spec)
+    if (type == "sd" && key %in% share_keys) {
+      .fb_stan_not_lowered(
+        paste0(
+          "the prior on ",
+          .fb_manifest_spec_input_id(spec),
+          ", a standard deviation the r2d2m2() budget sets"
+        ),
+        instead = paste0(
+          "Drop that row: under r2d2m2() each random-term standard ",
+          "deviation is its share of the R2 budget."
+        )
+      )
+    }
     if (!type %in% c("sigma", "sd") || !key %in% sd_keys) {
       .fb_stan_not_lowered(paste0(
         "the prior on ",
@@ -365,17 +412,47 @@
       instead = "State a half_normal() prior on it in fb_prior()."
     )
   }
-  spec_of <- prior$specs[match(slots$target_key[-1L], keys)]
-  slots$input_id <- c(
-    NA_character_,
-    vapply(spec_of, .fb_manifest_spec_input_id, character(1))
-  )
-  slots$distribution <- c("flat", rep("fb_half_normal", n_sd))
+  # A standard deviation takes its stated half-normal, or, when the r2d2m2()
+  # budget sets it, the share row: no prior line, the budget's input.
+  share_id <- if (length(r2d2) > 0L) {
+    .fb_manifest_spec_input_id(r2d2[[1L]])
+  } else {
+    NA_character_
+  }
+  sd_fill <- function(target_keys) {
+    share <- target_keys %in% share_keys
+    spec_of <- prior$specs[match(target_keys, keys)]
+    list(
+      input_id = ifelse(
+        share,
+        share_id,
+        vapply(
+          spec_of,
+          function(s) {
+            if (is.null(s)) NA_character_ else .fb_manifest_spec_input_id(s)
+          },
+          character(1)
+        )
+      ),
+      distribution = ifelse(share, "fb_r2d2m2_share", "fb_half_normal"),
+      scale = ifelse(
+        share,
+        NA_real_,
+        vapply(
+          spec_of,
+          function(s) {
+            if (is.null(s)) NA_real_ else as.numeric(s$spec$args$scale)
+          },
+          numeric(1)
+        )
+      )
+    )
+  }
+  sd_rows <- sd_fill(slots$target_key[-1L])
+  slots$input_id <- c(NA_character_, sd_rows$input_id)
+  slots$distribution <- c("flat", sd_rows$distribution)
   slots$location <- NA_real_
-  slots$scale <- c(
-    NA_real_,
-    vapply(spec_of, function(s) as.numeric(s$spec$args$scale), numeric(1))
-  )
+  slots$scale <- c(NA_real_, sd_rows$scale)
   # A `prior_fixed_sd` the call supplies is normal(0, prior_fixed_sd) on
   # every fixed effect, as on the other engines. Left unsupplied, the fixed
   # effects stay flat.
@@ -385,23 +462,17 @@
     slots$location[[1L]] <- 0
     slots$scale[[1L]] <- .fb_prior_scalar_value(ir, "fixed_sd")
   }
-  own_of <- prior$specs[match(own_slots$target_key[fill], keys)]
-  own_slots$input_id[fill] <- vapply(
-    own_of,
-    .fb_manifest_spec_input_id,
-    character(1)
-  )
-  own_slots$distribution[fill] <- "fb_half_normal"
-  own_slots$scale[fill] <- vapply(
-    own_of,
-    function(s) as.numeric(s$spec$args$scale),
-    numeric(1)
-  )
-  rbind(slots, own_slots)
+  own_rows <- sd_fill(own_slots$target_key[fill])
+  own_slots$input_id[fill] <- own_rows$input_id
+  own_slots$distribution[fill] <- own_rows$distribution
+  own_slots$scale[fill] <- own_rows$scale
+  rbind(slots, own_slots, block_slots)
 }
 
 
-# The columns of the slot table, with no rows.
+# The columns of the slot table, with no rows. `df` is the leading
+# degrees-of-freedom argument of a Student-t; it is NA for every other
+# distribution.
 .fb_stan_empty_slots <- function() {
   data.frame(
     parameter = character(0),
@@ -410,10 +481,225 @@
     structure = character(0),
     input_id = character(0),
     distribution = character(0),
+    df = numeric(0),
     location = numeric(0),
     scale = numeric(0),
     stringsAsFactors = FALSE
   )
+}
+
+# A module's slot rows in the table's columns: a module that states its own
+# slots writes no `df`, since none of its distributions has one.
+.fb_stan_slot_columns <- function(rows) {
+  if (is.null(rows$df)) {
+    rows$df <- rep(NA_real_, nrow(rows))
+  }
+  rows[names(.fb_stan_empty_slots())]
+}
+
+
+#' The slot rows of the block priors
+#'
+#' Each block prior on `b(c(...))` is non-centred: `zb_<j>` holds the
+#' standardised coefficients, and the coefficient is
+#' `zb_<j> * (the block's scale) * sigma / sd(x)`, so every prior below is
+#' stated on the standardised coefficient and has numeric arguments. The
+#' blocks are numbered in the order they are written.
+#'
+#' * `ridge_reml()`: `sb_<j>`, one scale, half-t(df, 0, scale).
+#' * `group_ridge()`: `sb_<j>`, one scale per term in the set (a factor's
+#'   contrast columns share theirs), each half-t(df, 0, scale).
+#' * `horseshoe()`, in brms 2.23's form (Piironen and Vehtari 2017,
+#'   Appendix C): local scales `hs_local_<j>` half-t(1, 0, 1); the global
+#'   scale `hs_global_<j>` half-t(1, 0, 1), multiplied by
+#'   `tau0 = p0 / (K - p0) / sqrt(N)` in the program, which equals a
+#'   half-t(1, 0, tau0) on the global scale itself; the slab `hs_slab_<j>`
+#'   inv-gamma(slab_df / 2, slab_df / 2), with `c^2 = slab_scale^2 *
+#'   hs_slab_<j>`.
+#' * `r2d2m2()` (Aguilar and Bürkner 2023): `r2d2_R2_<j>`
+#'   beta(mean_R2 * prec_R2, (1 - mean_R2) * prec_R2). Under the Dirichlet
+#'   decomposition, `r2d2_g_<j>` gamma(cons_D2, 1), normalised in the
+#'   program into the shares. Under the logistic-normal one, `r2d2_zphi_<j>`
+#'   normal(0, sqrt(2 * trigamma(cons_D2))), the log-ratio form of Aguilar
+#'   and Bürkner (2025, eq. 13).
+#'
+#' For beta, gamma and inv-gamma, `location` and `scale` hold the first and
+#' second arguments in Stan's order.
+#'
+#' @param ir An `fb_terms` object.
+#' @param blocks The block-prior rows of its `fb_prior()`.
+#' @return Slot rows in the columns of [.fb_stan_ir_prior_slots()],
+#'   section `"block"`, possibly none.
+#' @noRd
+#' @keywords internal
+.fb_stan_block_slots <- function(ir, blocks) {
+  labels <- vapply(ir$fixed_terms, `[[`, character(1), "label")
+  seen <- character(0)
+  n_r2d2 <- 0L
+  rows <- list(.fb_stan_empty_slots())
+  for (j in seq_along(blocks)) {
+    s <- blocks[[j]]
+    names <- s$target$name
+    written <- paste0(.format_prior_target(s$target), " ~ ", s$spec$family, "()")
+    unknown <- setdiff(names, labels)
+    if (length(unknown) > 0L) {
+      stop(.fb_refusal_condition(
+        reason_code = "prior_target_unsupported",
+        message = paste0(
+          "`",
+          written,
+          "` names ",
+          paste0("\"", unknown, "\"", collapse = ", "),
+          ", which ",
+          if (length(unknown) == 1L) "is not a" else "are not",
+          " fixed-formula term",
+          if (length(unknown) == 1L) "" else "s",
+          ". A block names the fixed terms as the formula writes them: ",
+          if (length(labels) > 0L) {
+            paste0("\"", labels, "\"", collapse = ", ")
+          } else {
+            "this model has none"
+          },
+          "."
+        )
+      ))
+    }
+    again <- intersect(names, seen)
+    if (length(again) > 0L) {
+      stop(.fb_refusal_condition(
+        reason_code = "prior_target_unsupported",
+        message = paste0(
+          "`",
+          written,
+          "` puts ",
+          paste0("\"", again, "\"", collapse = ", "),
+          " in a second block prior. A coefficient takes one prior, so ",
+          "each term sits in one block."
+        )
+      ))
+    }
+    seen <- c(seen, names)
+    a <- s$spec$args
+    family <- s$spec$family
+    if (identical(family, "r2d2m2")) {
+      n_r2d2 <- n_r2d2 + 1L
+      if (n_r2d2 > 1L) {
+        stop(.fb_refusal_condition(
+          reason_code = "prior_target_unsupported",
+          message = paste0(
+            "`",
+            written,
+            "` is a second r2d2m2() block. r2d2m2() divides one R2 among ",
+            "the whole model's terms, so a model takes one: put the terms ",
+            "in one set."
+          )
+        ))
+      }
+    }
+    row <- function(parameter, distribution, df = NA_real_,
+                    location = NA_real_, scale = NA_real_) {
+      data.frame(
+        parameter = sprintf("%s_%d", parameter, j),
+        section = "block",
+        target_key = .fb_manifest_spec_key(s),
+        structure = family,
+        input_id = .fb_manifest_spec_input_id(s),
+        distribution = distribution,
+        df = as.numeric(df),
+        location = as.numeric(location),
+        scale = as.numeric(scale),
+        stringsAsFactors = FALSE
+      )
+    }
+    rows[[length(rows) + 1L]] <- row("zb", "std_normal")
+    rows[[length(rows) + 1L]] <- switch(
+      family,
+      ridge_reml = ,
+      group_ridge = row("sb", "fb_half_student_t", a$df, scale = a$scale),
+      horseshoe = rbind(
+        row("hs_local", "fb_half_student_t", 1, scale = 1),
+        row("hs_global", "fb_half_student_t", 1, scale = 1),
+        row("hs_slab", "inv_gamma", location = a$slab_df / 2, scale = a$slab_df / 2)
+      ),
+      r2d2m2 = rbind(
+        row(
+          "r2d2_R2",
+          "beta",
+          location = a$mean_R2 * a$prec_R2,
+          scale = (1 - a$mean_R2) * a$prec_R2
+        ),
+        if (identical(a$decomposition, "dirichlet")) {
+          row("r2d2_g", "gamma", location = a$cons_D2, scale = 1)
+        } else {
+          row(
+            "r2d2_zphi",
+            "normal",
+            location = 0,
+            scale = sqrt(2 * trigamma(a$cons_D2))
+          )
+        }
+      )
+    )
+  }
+  do.call(rbind, rows)
+}
+
+
+#' Refuse an r2d2m2() budget over a part it cannot divide
+#'
+#' The budget gives one share to each variance parameter of a term that adds
+#' to the linear predictor. An fa() term's loadings are not variances; a
+#' banded chol() term's standard deviation is not its marginal one; the
+#' nugget-free residual has no sigma to scale the budget by; and no source
+#' defines R2 under a residual sectioned by dsum(~ units | g).
+#'
+#' @param ir An `fb_terms` object.
+#' @param modules The module of each random term, in term order.
+#' @return `invisible(NULL)`, or a `native_stan_not_lowered` refusal.
+#' @noRd
+#' @keywords internal
+.fb_stan_budget_check <- function(ir, modules) {
+  instead <- paste0(
+    "Drop r2d2m2(), or use a block prior without a budget: ridge_reml(), ",
+    "group_ridge() or horseshoe()."
+  )
+  ids <- vapply(modules, function(m) m$id %||% "", character(1))
+  why <- c(
+    fa_k1 = "whose loadings are not variances",
+    fa_k2 = "whose loadings are not variances",
+    chol_banded = "whose standard deviation is not the marginal one"
+  )
+  bad <- which(ids %in% names(why))
+  if (length(bad) > 0L) {
+    i <- bad[[1L]]
+    .fb_stan_not_lowered(
+      paste0(
+        "an r2d2m2() budget over the term on ",
+        ir$random_terms[[i]]$var,
+        ", ",
+        why[[ids[[i]]]]
+      ),
+      instead = instead
+    )
+  }
+  if (.fb_stan_nugget_free(ir)) {
+    .fb_stan_not_lowered(
+      "an r2d2m2() budget with a nugget-free residual, which has no sigma",
+      instead = instead
+    )
+  }
+  by <- .fb_stan_residual_by(ir)
+  if (!is.null(by)) {
+    .fb_stan_not_lowered(
+      paste0(
+        "an r2d2m2() budget under the residual dsum(~ units | ",
+        by$var,
+        "), where R2 has no single residual variance to stand against"
+      ),
+      instead = instead
+    )
+  }
+  invisible(NULL)
 }
 
 
@@ -427,9 +713,11 @@
 .fb_stan_prior_line <- function(ir, parameter) {
   slots <- .fb_stan_ir_prior_slots(ir)
   s <- slots[slots$parameter == parameter, ]
-  args <- c(s$location, s$scale)
+  args <- c(s$df, s$location, s$scale)
   args <- args[!is.na(args)]
-  if (identical(s$distribution, "flat")) {
+  # A flat slot has no statement, nor does a standard deviation the
+  # r2d2m2() budget sets: the program computes it from its share.
+  if (any(s$distribution %in% c("flat", "fb_r2d2m2_share"))) {
     return(character(0))
   }
   # A uniform's interval is written as the parameter's bounds are, so the
@@ -438,6 +726,9 @@
     .fb_stan_bound_text
   } else {
     .fmt_num
+  }
+  if (length(args) == 0L) {
+    return(sprintf("  target += %s_lpdf(%s);", s$distribution, parameter))
   }
   sprintf(
     "  target += %s_lpdf(%s | %s);",
@@ -464,7 +755,17 @@
   sum(switch(
     s$distribution,
     flat = 0,
+    std_normal = stats::dnorm(value, log = TRUE),
     normal = stats::dnorm(value, s$location, s$scale, log = TRUE),
+    fb_half_student_t = log(2) +
+      stats::dt(value / s$scale, s$df, log = TRUE) -
+      log(s$scale),
+    beta = stats::dbeta(value, s$location, s$scale, log = TRUE),
+    gamma = stats::dgamma(value, s$location, rate = s$scale, log = TRUE),
+    inv_gamma = s$location * log(s$scale) -
+      lgamma(s$location) -
+      (s$location + 1) * log(value) -
+      s$scale / value,
     lognormal = stats::dlnorm(value, s$location, s$scale, log = TRUE),
     fb_half_normal = log(2) + stats::dnorm(value, 0, s$scale, log = TRUE),
     fb_uniform = ifelse(
@@ -472,7 +773,15 @@
       -log(s$scale - s$location),
       -Inf
     ),
-    fb_lkj_corr_cholesky = .fb_stan_reference_lkj(value, s$scale)
+    fb_lkj_corr_cholesky = .fb_stan_reference_lkj(value, s$scale),
+    stop(
+      "No reference density for the slot `",
+      parameter,
+      "` (",
+      s$distribution,
+      ").",
+      call. = FALSE
+    )
   ))
 }
 
@@ -512,10 +821,11 @@
     w <- wanted[k, ]
     hit <- which(readback$parameter == w$parameter)
     found <- length(hit) == 1L
-    args <- c(w$location, w$scale)
+    args <- c(w$df, w$location, w$scale)
     args <- args[!is.na(args)]
-    # A flat slot agrees when the program states no prior on it.
-    agrees <- if (identical(w$distribution, "flat")) {
+    # A flat slot agrees when the program states no prior on it, as does a
+    # standard deviation the r2d2m2() budget sets.
+    agrees <- if (w$distribution %in% c("flat", "fb_r2d2m2_share")) {
       length(hit) == 0L
     } else {
       found &&

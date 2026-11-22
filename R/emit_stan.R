@@ -286,6 +286,16 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_fixed_fragments <- function(ir) {
+  blocks <- .fb_block_prior_labels(ir)
+  if (length(blocks) > 0L) {
+    .fb_stan_not_lowered(
+      paste0("the block prior `", blocks[[1L]], "`"),
+      instead = paste0(
+        "Block priors read and write their slots, but the program does not ",
+        "yet state them. Fit without the block prior."
+      )
+    )
+  }
   list(
     data = c("  int<lower=0> K;", "  matrix[N, K] X;"),
     parameters = "  vector[K] b;",
