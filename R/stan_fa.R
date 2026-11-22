@@ -481,8 +481,14 @@
       "  vector<lower=0>[fa_nfree_%d] psi_%d;"
     )),
     transformed = s(c(
-      "  matrix[fa_p_%d, fa_k_%d] Lambda_%d = to_matrix(lambda_%d, fa_p_%d, fa_k_%d);",
-      "  vector[fa_np_%d] psi_full_%d = fa_psi_full(psi_%d, fa_free_%d, fa_np_%d);"
+      paste0(
+        "  matrix[fa_p_%d, fa_k_%d] Lambda_%d = ",
+        "to_matrix(lambda_%d, fa_p_%d, fa_k_%d);"
+      ),
+      paste0(
+        "  vector[fa_np_%d] psi_full_%d = ",
+        "fa_psi_full(psi_%d, fa_free_%d, fa_np_%d);"
+      )
     )),
     priors = c(
       .fb_stan_prior_line(ir, s("lambda_%d")),
@@ -982,7 +988,9 @@
   )
   rot <- .fb_fa_rotate(arr_l)$R
   turn <- function(arr) {
+    # nolint start: commas_linter. Air writes the empty indices as [,,
     out <- arr[,, seq_len(k), drop = FALSE]
+    # nolint end
     for (i1 in seq_len(S)) {
       out[i1, , ] <- matrix(arr[i1, , seq_len(k)], n, k) %*%
         matrix(rot[i1, , ], k, k)
@@ -990,8 +998,10 @@
     out
   }
   list(
+    # nolint start: commas_linter. Air writes the empty indices as [,,
     u_mean = cond_mean[,, k + seq_len(p), drop = FALSE],
     u_draw = cond_draw[,, k + seq_len(p), drop = FALSE],
+    # nolint end
     f_mean = turn(cond_mean),
     f_draw = turn(cond_draw)
   )

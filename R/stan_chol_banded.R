@@ -100,7 +100,10 @@
     )),
     transformed = c(
       s(c(
-        "  matrix[W_%d, W_%d] U_%d = fb_chol_banded_unit(lband_%d, W_%d, B_%d);",
+        paste0(
+          "  matrix[W_%d, W_%d] U_%d = ",
+          "fb_chol_banded_unit(lband_%d, W_%d, B_%d);"
+        ),
         "  vector[W_%d] D_%d = square(sd_%d);"
       )),
       .fb_stan_compose(i, factors$outer, factors$inner)

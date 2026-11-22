@@ -113,9 +113,15 @@
   "Ordinal response, continuation ratio" =
     "engine default: the thresholds keep each engine's intercept prior",
   "Temporal AR1 on the random side" =
-    "one-to-one: the field SD takes the shared default, and its correlation a uniform prior on (-1, 1)",
+    paste0(
+      "one-to-one: the field SD takes the shared default, ",
+      "and its correlation a uniform prior on (-1, 1)"
+    ),
   "Separable residual AR1 x AR1" =
-    "one-to-one: the field SD takes the shared default, and each correlation a uniform prior on (-1, 1)",
+    paste0(
+      "one-to-one: the field SD takes the shared default, ",
+      "and each correlation a uniform prior on (-1, 1)"
+    ),
   "Random term on selected levels of a factor" =
     "one-to-many: one field per named level",
   "Separable AR1 field per level of a factor" =
@@ -730,7 +736,10 @@
       anchor = "test-translation-registry.R"
     ),
     list(
-      structure = "One variance and one correlation shared by every pair of levels",
+      structure = paste(
+        "One variance and one correlation shared by every pair",
+        "of levels"
+      ),
       spelling = "`cor(f):g`",
       vintage = "ASReml 4",
       engine = "inla, brms",

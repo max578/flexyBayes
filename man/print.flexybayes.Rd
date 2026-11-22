@@ -32,5 +32,6 @@ The header closes with three lines read from
 \code{fit$extras$reproducibility}: the R, flexyBayes and engine versions. The
 thread settings (INLA's \code{num.threads}, or the chains, cores and threads
 per chain on brms, with \code{OMP_NUM_THREADS}). And the seed supplied, with
-the seed Stan ran with on brms. \code{\link[=summary.flexybayes]{summary.flexybayes()}} opens with the same header.
+the seed Stan ran with on brms. \code{\link[=summary.flexybayes]{summary.flexybayes()}} opens with the same
+header.
 }

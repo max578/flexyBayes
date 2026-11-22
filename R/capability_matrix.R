@@ -135,8 +135,8 @@
         them. brms takes `(x | g)` as written and reports `sd_<g>`,
         `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes does not fit
         estimated correlation matrices on INLA, and `backend = \"auto\"`
-        sends this one to brms. On INLA the structure was one iid2d field under a
-        joint Wishart prior. Paired against ASReml 4.2 and lme4 on
+        sends this one to brms. On INLA the structure was one iid2d field
+        under a joint Wishart prior. Paired against ASReml 4.2 and lme4 on
         `lme4::sleepstudy` it gave a slope variance of 46.4 at the posterior
         mode, against 35.08 and 35.07, and rescaling the response by ten
         moved the intercept-slope correlation from 0.02 to 0.969, where
@@ -176,15 +176,15 @@
       note = "Written `(0 + f | g)` on brms. flexyBayes does not fit
         estimated correlation matrices on INLA. `backend = \"auto\"` sends
         `us(f):g` to brms, and the native Stan route fits it with
-        `backend = \"stan\"`. On INLA the structure was one iidKd field under a joint
-        Wishart prior. On `agridat::besag.met` it gave a genetic correlation
-        of 0.142 where ASReml gives 0.930, and eight identical calls on the
-        response rescaled by ten did not converge and returned correlations
-        from -0.894 to +0.686. The structure has k(k+1)/2 parameters against
-        the k of `diag()`. With one observation per cell the residual
-        variance is confounded with the diagonal of the covariance, and a
-        longer chain does not separate them: replicate within cells, or put
-        an informative prior on the residual.",
+        `backend = \"stan\"`. On INLA the structure was one iidKd field under
+        a joint Wishart prior. On `agridat::besag.met` it gave a genetic
+        correlation of 0.142 where ASReml gives 0.930, and eight identical
+        calls on the response rescaled by ten did not converge and returned
+        correlations from -0.894 to +0.686. The structure has k(k+1)/2
+        parameters against the k of `diag()`. With one observation per cell
+        the residual variance is confounded with the diagonal of the
+        covariance, and a longer chain does not separate them: replicate
+        within cells, or put an informative prior on the residual.",
       anchor = "test-heterogeneous-variance.R",
       inla_basis = "flexyBayes"
     ),

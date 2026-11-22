@@ -1140,8 +1140,8 @@
           } else if (multi_trait) {
             paste0(
               "flexyBayes has no lowering for a multi-trait covariance, ",
-              "us(trait):vm(gen), on INLA or brms. Fit it with brms directly, as ",
-              "(0 + trait | gr(gen, cov = K)), or fit each trait separately."
+              "us(trait):vm(gen), on INLA or brms. Fit it with brms directly, ",
+              "as (0 + trait | gr(gen, cov = K)), or fit each trait separately."
             )
           } else {
             "Write the structure as one of these."

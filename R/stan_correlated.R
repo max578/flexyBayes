@@ -365,7 +365,10 @@
       .fb_stan_compose(i, factors$outer, factors$inner),
       if (identical(kind, "us") && !.fb_stan_cc_is_chol(term)) {
         s(
-          "  matrix[W_%d, W_%d] Omega_%d = multiply_lower_tri_self_transpose(Lcorr_%d);"
+          paste0(
+            "  matrix[W_%d, W_%d] Omega_%d = ",
+            "multiply_lower_tri_self_transpose(Lcorr_%d);"
+          )
         )
       },
       if (.fb_stan_cc_is_chol(term)) {

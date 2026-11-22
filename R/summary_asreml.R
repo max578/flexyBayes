@@ -2162,8 +2162,8 @@
 #' which is what [prior_summary()] reports and what the two are compared
 #' on.
 #'
-#' @param x A `summary.flexybayes` object, as returned by [summary.flexybayes()] on
-#'   a fitted model.
+#' @param x A `summary.flexybayes` object, as returned by
+#'   [summary.flexybayes()] on a fitted model.
 #' @param digits Number of significant digits for the printed tables,
 #'   including the scales inside the `prior` cell.
 #' @param ... Ignored, present for compatibility with the generic.

@@ -17,7 +17,8 @@
 #' `fit$extras$reproducibility`: the R, flexyBayes and engine versions. The
 #' thread settings (INLA's `num.threads`, or the chains, cores and threads
 #' per chain on brms, with `OMP_NUM_THREADS`). And the seed supplied, with
-#' the seed Stan ran with on brms. [summary.flexybayes()] opens with the same header.
+#' the seed Stan ran with on brms. [summary.flexybayes()] opens with the same
+#' header.
 #'
 #' @param x A fitted `flexybayes` object of any backend.
 #' @param ... Ignored, present for compatibility with the generic.

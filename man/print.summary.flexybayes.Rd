@@ -7,8 +7,8 @@
 \method{print}{summary.flexybayes}(x, digits = 4L, ...)
 }
 \arguments{
-\item{x}{A \code{summary.flexybayes} object, as returned by \code{\link[=summary.flexybayes]{summary.flexybayes()}} on
-a fitted model.}
+\item{x}{A \code{summary.flexybayes} object, as returned by
+\code{\link[=summary.flexybayes]{summary.flexybayes()}} on a fitted model.}
 
 \item{digits}{Number of significant digits for the printed tables,
 including the scales inside the \code{prior} cell.}

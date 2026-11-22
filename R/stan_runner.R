@@ -294,7 +294,9 @@
     max_treedepth = 1L,
     diagnostics = NULL
   )
+  # nolint start: commas_linter. Air writes the empty indices as [,,
   steps <- sum(probe$sampler_diagnostics()[,, "n_leapfrog__"])
+  # nolint end
   seconds <- sum(probe$time()$chains$sampling)
   per_gradient <- seconds / max(steps, 1)
 
