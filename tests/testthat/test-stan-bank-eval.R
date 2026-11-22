@@ -2,7 +2,7 @@
 # program, evaluated at ASReml's banked variance
 # parameters with its latent block integrated out and the REML term
 # computed in R, gives ASReml's restricted log-likelihood within 1e-4, on
-# two banked data sets per row. The machinery and the rows (spelling, data
+# two banked data sets per row (chol(f, k): one simulated set, two orders). The machinery and the rows (spelling, data
 # set, banked fit, parameter map, dense V) are in helper-stan-bank.R, with
 # the referees and the verdict of the referee rule for the rows whose ASReml report
 # lies off its own banked parameters. The live gate takes about ten minutes
@@ -11,16 +11,18 @@
 # The banked values are transcribed here at 17 significant digits from
 # `fit$varcomp$component` and `fit$loglik` of the ASReml-R 4.2.0.482 fits of
 # the ASReml bank built for the native route, an earlier structures bank
-# (33_d07_us, 35_metsim_us) and the stored oracle scenarios 03, 04 and 05
-# (inst/validation/asreml-4.2, ASReml-R 4.2.0.392). Each frame the helper
-# builds was checked against the digest its bank stored.
+# (33_d07_us, 35_metsim_us), the stored oracle scenarios 03, 04 and 05
+# (inst/validation/asreml-4.2, ASReml-R 4.2.0.392) and the re-bank of
+# chol(env, k):gen on a simulated set (chol1_cholsim at a tight criterion,
+# chol2_cholsim at ASReml's own convergence, ASReml-R 4.2.0.482). Each frame
+# the helper builds was checked against the digest its bank stored.
 #
 # Rows read through another spelling, as the native route lowers them:
 # idv(rep) through id(rep); rep:block and env:rep through one pasted factor
 # (the same iid model); diag() and at() through idh()'s banked fits as well
 # as their own; the nugget-free ar1(colf):ar1(rowf) residual on nin at the
 # ar1v() fit's values, ar1v() being that model with ASReml's scale R fixed
-# at 1. str(), corgh() and chol() are not in the gate yet.
+# at 1. str(), corgh() and the full-order chol() are not in the gate yet.
 
 .be_bank <- list(
   `id_john` = list(
@@ -293,6 +295,39 @@
       `env_C5!R` = 210.69601030208861,
       `env_C6!R` = 709.11931441780189
     )
+  ),
+  `chol1_cholsim` = list(
+    loglik = -432.84692026187184,
+    vc = c(
+      `env:gen!env_E1:E1` = 1.7460000455902873,
+      `env:gen!env_E2:E1` = 0.76258154845230353,
+      `env:gen!env_E2:E2` = 1.477237177701094,
+      `env:gen!env_E3:E2` = -0.39733016006359562,
+      `env:gen!env_E3:E3` = 1.8790713776102255,
+      `env:gen!env_E4:E3` = 0.72310489212152695,
+      `env:gen!env_E4:E4` = 0.69807752034811621,
+      `env:gen!env_E5:E4` = 0.62364851824068701,
+      `env:gen!env_E5:E5` = 1.5595405761653984,
+      `units!R` = 0.52240112014356355
+    )
+  ),
+  `chol2_cholsim` = list(
+    loglik = -431.3315376062115,
+    vc = c(
+      `env:gen!env_E1:E1` = 1.7460000367018165,
+      `env:gen!env_E2:E1` = 0.83592053770078545,
+      `env:gen!env_E2:E2` = 1.425136618812834,
+      `env:gen!env_E3:E1` = -0.212862634939083,
+      `env:gen!env_E3:E2` = -0.39522403722419042,
+      `env:gen!env_E3:E3` = 1.8775251050417052,
+      `env:gen!env_E4:E2` = -0.07114787918347093,
+      `env:gen!env_E4:E3` = 0.73958441240621964,
+      `env:gen!env_E4:E4` = 0.6611418665146872,
+      `env:gen!env_E5:E3` = 0.06072200192568733,
+      `env:gen!env_E5:E4` = 0.59073296390982122,
+      `env:gen!env_E5:E5` = 1.593410687092341,
+      `units!R` = 0.52240187516130976
+    )
   )
 )
 
@@ -368,7 +403,13 @@ test_that("each row of the gate reads a transcribed fit on two data sets", {
   data_sets <- tapply(vapply(specs, `[[`, "", "data"), rows, function(x) {
     length(unique(x))
   })
-  expect_true(all(data_sets >= 2L))
+  # chol(f, k) is read on one simulated data set at two orders, k = 1 and
+  # k = 2 (cairn 2026-11-22 chol-k-bank-gate-on-cholsim): on the real sets
+  # the banded REML maximum needs a negative D.
+  one_set <- "chol(f,k)"
+  expect_true(all(data_sets[setdiff(names(data_sets), one_set)] >= 2L))
+  expect_identical(unname(data_sets[[one_set]]), 1L)
+  expect_identical(sum(rows == one_set), 2L)
   plants <- .sb_plants(specs)
   expect_true(all(
     vapply(plants, function(p) p$key %in% vapply(specs, .sb_key, ""), TRUE)

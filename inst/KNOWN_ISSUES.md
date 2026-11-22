@@ -586,6 +586,25 @@ has priority.
     posterior median of a weakly informed correlation near 1 sits below its
     REML value. *What is open*: a correlation prior that follows a strong
     correlation without that cost.
+31. **The banded `chol(f, k):g` on the native Stan route is checked against
+    ASReml on simulated data only.** On the real data tried, ASReml's REML
+    estimate of the banded model has a negative diagonal entry of D, where
+    G = U D U'. On `agridat::dasilva.maize` restricted to environments E1
+    to E4, with `random = ~ chol(env, 1):gen + env:rep`, ASReml 4.2 reports
+    D for E2 at -0.120, with the E3:E2 band entry still changing by 3.1% per
+    iteration, and every refit at a tighter convergence criterion aborts.
+    The same model on a simulated three-environment set ends with two of
+    its three D entries at their bound and does not converge. The native
+    module keeps every D positive, since each is the square of a standard
+    deviation, so it cannot reach such a point, and its fit there has not
+    been compared with ASReml. On a set simulated from the banded model
+    with every D positive (five environments, 80 genotypes, two
+    replicates), the program evaluated at ASReml's estimates gives ASReml's
+    REML log-likelihood within 1e-4 for `chol(env, 1)` and `chol(env, 2)`.
+    *Workaround*: where ASReml reports a negative D for a banded fit, fit
+    the full order, `us(env):gen` or `chol(env):gen`, and compare.
+    *What is open*: a real data set whose banded REML estimate has every D
+    positive.
 
 ## Closed since the previous revision
 
