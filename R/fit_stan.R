@@ -73,7 +73,23 @@
   }
 
   out <- list(N = length(y), y = y, K = ncol(X), X = X)
-  family <- .fb_stan_modules()[[.fb_stan_lowering_plan(ir)$family]]
+  # Block priors: the columns outside every block, and each block's columns
+  # (and, under group_ridge(), each column's term within the set).
+  block_design <- .fb_stan_block_design(ir, data)
+  if (!is.null(block_design)) {
+    out$K_fix <- length(block_design$fix)
+    out$idx_fix <- block_design$fix
+    for (j in seq_along(block_design$blocks)) {
+      block <- block_design$blocks[[j]]
+      out[[paste0("K_b_", j)]] <- length(block$idx)
+      out[[paste0("idx_b_", j)]] <- block$idx
+      if (identical(block$family, "group_ridge")) {
+        out[[paste0("G_b_", j)]] <- length(unique(block$group))
+        out[[paste0("grp_b_", j)]] <- block$group
+      }
+    }
+  }
+  family <-.fb_stan_modules()[[.fb_stan_lowering_plan(ir)$family]]
   if (!is.null(family$stan_data)) {
     out <- c(out, family$stan_data(ir, data))
   }

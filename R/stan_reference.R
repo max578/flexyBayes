@@ -24,7 +24,7 @@
     kind = "fixed",
     module = NULL,
     i = NULL,
-    layout = list(b = list(size = ncol(data$X), lower = -Inf))
+    layout = .fb_stan_reference_fixed_layout(ir, data)
   )
   terms <- lapply(seq_along(plan$terms), function(i) {
     module <- modules[[plan$terms[[i]]]]
@@ -109,9 +109,9 @@
       })
 
       # Densities -------------------------------------------------------------
-      b <- thetas[[1L]]$b
-      eta <- drop(ref$X %*% b)
-      log_density <- .fb_stan_reference_prior(fb, "b", b)
+      fixed <- .fb_stan_reference_fixed(fb, thetas[[1L]], thetas[[2L]]$sigma, ref)
+      eta <- drop(ref$X %*% fixed$b)
+      log_density <- fixed$log_density
       marginal <- vapply(
         parts,
         function(p) isTRUE(p$module$marginal),
@@ -158,6 +158,109 @@
     },
     numeric(1)
   )
+}
+
+
+#' The fixed effects' parameters, in declaration order
+#'
+#' @param ir An `fb_terms` object.
+#' @param data The reference data: `y`, `X` and `frame`.
+#' @return A layout: `b` alone without a block prior; otherwise `b_fix`,
+#'   then per block its standardised coefficients `zb_<j>` and its scales.
+#' @noRd
+#' @keywords internal
+.fb_stan_reference_fixed_layout <- function(ir, data) {
+  block_design <- .fb_stan_block_design(ir, data$frame)
+  if (is.null(block_design)) {
+    return(list(b = list(size = ncol(data$X), lower = -Inf)))
+  }
+  layout <- list(b_fix = list(size = length(block_design$fix), lower = -Inf))
+  for (j in seq_along(block_design$blocks)) {
+    block <- block_design$blocks[[j]]
+    n <- length(block$idx)
+    scales <- switch(
+      block$family,
+      ridge_reml = list(sb = list(size = 1L, lower = 0)),
+      group_ridge = list(sb = list(size = max(block$group), lower = 0)),
+      horseshoe = list(
+        hs_local = list(size = n, lower = 0),
+        hs_global = list(size = 1L, lower = 0),
+        hs_slab = list(size = 1L, lower = 0)
+      )
+    )
+    part <- c(list(zb = list(size = n, lower = -Inf)), scales)
+    names(part) <- paste0(names(part), "_", j)
+    layout <- c(layout, part)
+  }
+  lapply(layout, function(par) {
+    par$size <- as.integer(par$size)
+    par
+  })
+}
+
+
+#' The fixed effects and their prior density, from the model
+#'
+#' Each block's coefficient is its standardised coefficient times
+#' sigma / sd(x). Written from the sources, not from the Stan text:
+#' ridge_reml() and group_ridge() scale a standard normal by the block's or
+#' the term's scale; the regularised horseshoe (Piironen and Vehtari 2017,
+#' eq. 2.8) is z * tau * lambda_tilde with lambda_tilde^2 = c^2 lambda^2 /
+#' (c^2 + tau^2 lambda^2), tau = tau0 * (global scale), tau0 = p0 / (D -
+#' p0) / sqrt(n) on the standardised scale, and c^2 = slab_scale^2 *
+#' (slab variable).
+#'
+#' @param ir An `fb_terms` object.
+#' @param theta The fixed part's constrained parameters, by layout name.
+#' @param sigma The residual standard deviation.
+#' @param data The reference data: `y`, `X` and `frame`.
+#' @return A list: `b`, the coefficients in design order, and
+#'   `log_density`, the summed prior density of the fixed part.
+#' @noRd
+#' @keywords internal
+.fb_stan_reference_fixed <- function(ir, theta, sigma, data) {
+  block_design <- .fb_stan_block_design(ir, data$frame)
+  if (is.null(block_design)) {
+    return(list(
+      b = theta$b,
+      log_density = .fb_stan_reference_prior(ir, "b", theta$b)
+    ))
+  }
+  b <- numeric(ncol(data$X))
+  b[block_design$fix] <- theta$b_fix
+  log_density <- .fb_stan_reference_prior(ir, "b_fix", theta$b_fix)
+  n_obs <- nrow(data$X)
+  for (j in seq_along(block_design$blocks)) {
+    block <- block_design$blocks[[j]]
+    at <- function(name) theta[[paste0(name, "_", j)]]
+    z <- at("zb")
+    sd_x <- apply(data$X[, block$idx, drop = FALSE], 2L, stats::sd)
+    standardised <- switch(
+      block$family,
+      ridge_reml = z * at("sb"),
+      group_ridge = z * at("sb")[block$group],
+      horseshoe = {
+        D <- length(block$idx)
+        tau <- block$args$p0 / (D - block$args$p0) / sqrt(n_obs) *
+          at("hs_global")
+        c_sq <- block$args$slab_scale^2 * at("hs_slab")
+        lambda <- at("hs_local")
+        z * tau * sqrt(c_sq * lambda^2 / (c_sq + tau^2 * lambda^2))
+      }
+    )
+    b[block$idx] <- standardised * sigma / sd_x
+    scale_names <- switch(
+      block$family,
+      ridge_reml = ,
+      group_ridge = "sb",
+      horseshoe = c("hs_local", "hs_global", "hs_slab")
+    )
+    for (p in c("zb", scale_names)) {
+      log_density <- log_density +
+        .fb_stan_reference_prior(ir, paste0(p, "_", j), at(p))
+    }
+  }
+  list(b = b, log_density = log_density)
 }
 
 

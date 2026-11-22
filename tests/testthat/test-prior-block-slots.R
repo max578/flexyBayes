@@ -388,13 +388,12 @@ test_that("a share has no reference density of its own", {
 
 # Emission ---------------------------------------------------------------------------
 
-test_that("the program refuses a block prior by name until it states one", {
+test_that("the program refuses r2d2m2() by name until it states it", {
   ir <- .bs_ir(fb_prior(
     sigma ~ half_normal(2),
-    sd(group = "g") ~ half_normal(1),
-    b(c("x1", "x2")) ~ ridge_reml()
+    b(c("x1", "x2")) ~ r2d2m2()
   ))
   err <- .bs_refusal(.fb_emit_stan(ir))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "b(c(\"x1\", \"x2\")) ~ ridge_reml", fixed = TRUE)
+  expect_match(conditionMessage(err), "b(c(\"x1\", \"x2\")) ~ r2d2m2", fixed = TRUE)
 })

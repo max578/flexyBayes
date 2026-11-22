@@ -1,0 +1,307 @@
+# Block priors in the native Stan program (0.21.0, E1 build step 3).
+#
+# ridge_reml(), group_ridge() and horseshoe() on b(c(...)) are emitted
+# non-centred: b is a transformed parameter, the block's coefficient is its
+# standardised coefficient times sigma / sd(x), and sd(x) and the
+# horseshoe's tau0 are computed in transformed data. The point-value gate
+# compares the program's log density with the dense R reference, and each
+# planted defect below must fail it.
+
+.be_data <- function() {
+  set.seed(20261123L)
+  data.frame(
+    y = stats::rnorm(48),
+    x1 = stats::rnorm(48),
+    x2 = stats::rnorm(48, sd = 3),
+    x3 = stats::rnorm(48, mean = 2, sd = 0.5),
+    f = gl(4, 12),
+    g = factor(rep(paste0("u", 1:8), 6))
+  )
+}
+
+.be_ir <- function(prior, d = .be_data(), fixed = y ~ x1 + x2 + x3 + f,
+                   residual = NULL) {
+  ir <- if (is.null(residual)) {
+    fb_from_asreml(fixed = fixed, random = ~g, data = d)
+  } else {
+    fb_from_asreml(fixed = fixed, random = ~g, residual = residual, data = d)
+  }
+  ir$priors <- prior
+  .fb_stan_fa_fill(.fb_stan_cov_fill(ir, d), d)
+}
+
+.be_priors <- list(
+  ridge_reml = fb_prior(
+    sigma ~ half_normal(2),
+    sd(group = "g") ~ half_normal(1),
+    b(c("x1", "x2", "x3")) ~ ridge_reml(df = 4, scale = 0.7)
+  ),
+  group_ridge = fb_prior(
+    sigma ~ half_normal(2),
+    sd(group = "g") ~ half_normal(1),
+    b(c("x3", "f")) ~ group_ridge(df = 5, scale = 0.5)
+  ),
+  horseshoe = fb_prior(
+    sigma ~ half_normal(2),
+    sd(group = "g") ~ half_normal(1),
+    b(c("x1", "x2", "x3")) ~ horseshoe(p0 = 1, slab_df = 6, slab_scale = 3)
+  ),
+  two_blocks = fb_prior(
+    sigma ~ half_normal(2),
+    sd(group = "g") ~ half_normal(1),
+    b(c("x1", "x2")) ~ horseshoe(p0 = 1),
+    b(c("x3", "f")) ~ group_ridge()
+  )
+)
+
+.be_refusal <- function(expr) {
+  tryCatch(
+    {
+      force(expr)
+      NULL
+    },
+    flexybayes_refusal = function(e) e
+  )
+}
+
+# The program's log density and the reference at n points, with the
+# largest relative difference.
+.be_gate <- function(program, ir, d, n = 20L) {
+  model <- .fb_stan_compile(program, model_methods = TRUE)
+  fit <- .fb_stan_sample(
+    model,
+    .fb_stan_data(ir, d, .fb_to_fixed_only_formula(ir)),
+    seed = 5L,
+    chains = 1L,
+    iter_warmup = 20L,
+    iter_sampling = 20L
+  )
+  ref <- list(
+    X = fb_fixed_design(.fb_to_fixed_only_formula(ir), d)$X,
+    frame = d
+  )
+  size <- sum(unlist(lapply(.fb_stan_reference_parts(ir, ref), function(p) {
+    vapply(p$layout, `[[`, integer(1), "size")
+  })))
+  points <- .fb_with_seed(20261124L, {
+    matrix(stats::rnorm(n * size), nrow = n)
+  })
+  native <- .fb_stan_log_density(fit, points, jacobian = TRUE)
+  reference <- .lookup_backend("stan")$point_value(ir, points, d)
+  max(abs(native - reference) / abs(reference))
+}
+
+# A program with one line changed, checked to differ from the original.
+.be_plant <- function(program, from, to) {
+  planted <- sub(from, to, program, fixed = TRUE)
+  expect_false(identical(planted, as.vector(program)), label = from)
+  planted
+}
+
+
+# Engine-free: program text, data, readback --------------------------------------
+
+test_that("each block family is emitted non-centred, and its statements read back", {
+  for (family in names(.be_priors)) {
+    ir <- .be_ir(.be_priors[[family]])
+    program <- .fb_emit_stan(ir)
+    expect_true("transformed data {" %in% program, label = family)
+    expect_true("  vector[K] b;" %in% program, label = family)
+    expect_true("  b[idx_fix] = b_fix;" %in% program, label = family)
+    expect_true("  vector[N] eta = X * b;" %in% program, label = family)
+    expect_false(
+      any(grepl("^  vector\\[K\\] b;$", .fb_stan_block(program, "parameters"))),
+      label = family
+    )
+    manifest <- .fb_manifest_stan(ir, program)
+    expect_true(manifest$readback_complete, label = family)
+    expect_false(any(manifest$slots$source == "unexpected"), label = family)
+  }
+  hs <- .fb_emit_stan(.be_ir(.be_priors$horseshoe))
+  expect_true("  real p0_1 = 1;" %in% hs)
+  expect_true("  real tau0_1 = p0_1 / (K_b_1 - p0_1) / sqrt(N);" %in% hs)
+  expect_true("  target += inv_gamma_lpdf(hs_slab_1 | 3, 3);" %in% hs)
+  expect_true("half_student_t" %in% attr(hs, "modules"))
+})
+
+test_that("the data name each block's columns, and a factor's columns share a group", {
+  d <- .be_data()
+  ir <- .be_ir(.be_priors$two_blocks, d)
+  sd <- .fb_stan_data(ir, d, .fb_to_fixed_only_formula(ir))
+  # Columns: (Intercept), x1, x2, x3, f2, f3, f4.
+  expect_identical(sd$K_fix, 1L)
+  expect_identical(sd$idx_fix, 1L)
+  expect_identical(sd$idx_b_1, 2:3)
+  expect_identical(sd$idx_b_2, 4:7)
+  expect_identical(sd$G_b_2, 2L)
+  expect_identical(sd$grp_b_2, c(1L, 2L, 2L, 2L))
+  expect_null(sd$G_b_1)
+})
+
+test_that("the reference meets the horseshoe's two limits and the ridge's form", {
+  d <- .be_data()
+  X <- fb_fixed_design(y ~ x1 + x2 + x3 + f, d)$X
+  ref <- list(X = matrix(X, nrow = nrow(X)), frame = d)
+  sd_x <- unname(apply(X[, 2:4], 2L, stats::sd))
+  z <- c(0.3, -1.2, 0.8)
+  sigma <- 1.7
+
+  # ridge_reml(): z * s * sigma / sd(x).
+  ir <- .be_ir(.be_priors$ridge_reml, d)
+  got <- .fb_stan_reference_fixed(
+    ir,
+    list(b_fix = c(0.1, 0, 0, 0), zb_1 = z, sb_1 = 0.4),
+    sigma,
+    ref
+  )
+  expect_equal(got$b[2:4], z * 0.4 * sigma / sd_x, tolerance = 1e-12)
+  expect_equal(got$b[c(1L, 5:7)], c(0.1, 0, 0, 0))
+
+  # Horseshoe, tau0 = p0 / (D - p0) / sqrt(n) = 1 / 2 / sqrt(48). With a
+  # slab far wider than tau * lambda, lambda_tilde is lambda (Piironen and
+  # Vehtari 2017, eq. 2.8, c -> infinity).
+  ir <- .be_ir(.be_priors$horseshoe, d)
+  tau <- 1 / 2 / sqrt(48) * 0.9
+  lambda <- c(0.5, 2, 1.3)
+  wide <- .fb_stan_reference_fixed(
+    ir,
+    list(
+      b_fix = numeric(4),
+      zb_1 = z,
+      hs_local_1 = lambda,
+      hs_global_1 = 0.9,
+      hs_slab_1 = 1e12
+    ),
+    sigma,
+    ref
+  )
+  expect_equal(wide$b[2:4], z * tau * lambda * sigma / sd_x, tolerance = 1e-9)
+  # With tau * lambda far above the slab, the coefficient's scale is the
+  # slab's c = slab_scale * sqrt(slab variable).
+  narrow <- .fb_stan_reference_fixed(
+    ir,
+    list(
+      b_fix = numeric(4),
+      zb_1 = z,
+      hs_local_1 = rep(1e9, 3L),
+      hs_global_1 = 0.9,
+      hs_slab_1 = 0.25
+    ),
+    sigma,
+    ref
+  )
+  expect_equal(narrow$b[2:4], z * 3 * 0.5 * sigma / sd_x, tolerance = 1e-9)
+})
+
+test_that("block priors without one residual SD, a constant column, or p0 too large are refused", {
+  d <- .be_data()
+  err <- .be_refusal(.fb_emit_stan(.be_ir(
+    fb_prior(
+      sigma ~ half_normal(2),
+      sd(group = "g") ~ half_normal(1),
+      b(c("x1", "x2")) ~ ridge_reml()
+    ),
+    d,
+    residual = ~ dsum(~ units | f)
+  )))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(conditionMessage(err), "no single standard deviation")
+
+  d$k <- 5
+  ir <- .be_ir(
+    fb_prior(
+      sigma ~ half_normal(2),
+      sd(group = "g") ~ half_normal(1),
+      b(c("x1", "k")) ~ ridge_reml()
+    ),
+    d,
+    fixed = y ~ x1 + k
+  )
+  err <- .be_refusal(.fb_stan_block_design(ir, d))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(conditionMessage(err), "constant column k", fixed = TRUE)
+
+  ir <- .be_ir(
+    fb_prior(
+      sigma ~ half_normal(2),
+      sd(group = "g") ~ half_normal(1),
+      b(c("x1", "x2")) ~ horseshoe(p0 = 2)
+    ),
+    d
+  )
+  err <- .be_refusal(.fb_stan_data(ir, d, .fb_to_fixed_only_formula(ir)))
+  expect_identical(err$reason_code, "prior_hyperparameter_out_of_domain")
+  expect_match(conditionMessage(err), "below the block's number of coefficients, 2")
+})
+
+
+# The gate ----------------------------------------------------------------------
+
+test_that("the native log density matches the reference for each block family", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data()
+  for (family in names(.be_priors)) {
+    ir <- .be_ir(.be_priors[[family]], d)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = family)
+  }
+})
+
+test_that("the gate fails on each planted defect in a block", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data()
+
+  ir <- .be_ir(.be_priors$ridge_reml, d)
+  program <- .fb_emit_stan(ir)
+  # The coefficient not scaled by sigma.
+  planted <- .be_plant(program, "sb_1 * sigma ./ sdx_1", "sb_1 ./ sdx_1")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # sd(x) taken as the variance.
+  planted <- .be_plant(program, "sd(X[:, idx_b_1[k]])", "variance(X[:, idx_b_1[k]])")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+
+  ir <- .be_ir(.be_priors$group_ridge, d)
+  program <- .fb_emit_stan(ir)
+  # Every column on the first term's scale.
+  planted <- .be_plant(program, "sb_1[grp_b_1]", "sb_1[1]")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+
+  ir <- .be_ir(.be_priors$horseshoe, d)
+  program <- .fb_emit_stan(ir)
+  # The slab scale not squared.
+  planted <- .be_plant(program, "square(3) * hs_slab_1", "3 * hs_slab_1")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # p0 as an integer: p0 / (K - p0) is integer division, and tau0 is 0.
+  planted <- .be_plant(program, "  real p0_1 = 1;", "  int p0_1 = 1;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The half-t missing its fold.
+  planted <- .be_plant(program, " + rows(x) * log2()", "")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+})
+
+test_that("flexybayes() fits a block prior and reports b under its own names", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  fit <- suppressMessages(flexybayes(
+    y ~ x1 + x2 + x3 + f,
+    random = ~g,
+    data = .be_data(),
+    prior = .be_priors$two_blocks,
+    backend = "stan",
+    chains = 1,
+    warmup = 200,
+    n_samples = 200,
+    seed = 7L,
+    verbose = FALSE
+  ))
+  expect_s3_class(fit, "flexybayes_stan")
+  expect_true(fit$extras$manifest$readback_complete)
+  variables <- posterior::variables(posterior::as_draws(fit))
+  expect_true(all(fit$extras$model_info$fixed_names %in% variables))
+  expect_false(any(grepl("^(zb|sb|hs_)", variables)))
+})

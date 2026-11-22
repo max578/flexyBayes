@@ -169,6 +169,14 @@
       file = "prior_half_normal.stan",
       distribution = "fb_half_normal"
     ),
+    half_student_t = list(
+      id = "half_student_t",
+      kind = "prior",
+      version = "1",
+      stan_floor = "2.40.0",
+      file = "prior_half_student_t.stan",
+      distribution = "fb_half_student_t"
+    ),
     lkj_corr_cholesky = list(
       id = "lkj_corr_cholesky",
       kind = "prior",
@@ -281,27 +289,257 @@
 
 #' The fixed effects' program fragments
 #'
+#' Without a block prior the fixed effects are one `vector[K] b`. With
+#' block priors on `b(c(...))`, `b` is a transformed parameter: the
+#' columns outside every block are the parameter `b_fix`, and block j's
+#' columns are non-centred, `b = (standardised coefficient) * sigma /
+#' sd(x)`, with `sd(x)` of each column and the horseshoe's
+#' `tau0 = p0 / (K_j - p0) / sqrt(N)` computed once in transformed data. The
+#' standardised coefficient of each family:
+#'
+#' * `ridge_reml()`: `zb_j * sb_j`, one scale for the block.
+#' * `group_ridge()`: `zb_j .* sb_j[group]`, one scale per term of the set.
+#' * `horseshoe()` (Piironen and Vehtari 2017, eq. 2.8 and Appendix C):
+#'   `zb_j .* lambda_tilde * tau`, `tau = tau0 * hs_global_j`,
+#'   `c^2 = slab_scale^2 * hs_slab_j` and `lambda_tilde^2 = c^2 lambda^2 /
+#'   (c^2 + tau^2 lambda^2)` with `lambda = hs_local_j`.
+#'
+#' Draws keep the name `b[k]`. The scaling by sigma needs one residual
+#' standard deviation, so a block prior under a nugget-free or sectioned
+#' residual is refused, as is `r2d2m2()`, which build step 4 lowers.
+#'
 #' @param ir An `fb_terms` object.
-#' @return A list of fragments, as a module's `lower()` returns.
+#' @return A list of fragments, as a module's `lower()` returns, with
+#'   `transformed_data` besides.
 #' @noRd
 #' @keywords internal
 .fb_stan_fixed_fragments <- function(ir) {
-  blocks <- .fb_block_prior_labels(ir)
-  if (length(blocks) > 0L) {
+  specs <- .fb_block_prior_specs(ir$priors)
+  if (length(specs) == 0L) {
+    return(list(
+      data = c("  int<lower=0> K;", "  matrix[N, K] X;"),
+      parameters = "  vector[K] b;",
+      eta = "  vector[N] eta = X * b;",
+      priors = .fb_stan_prior_line(ir, "b")
+    ))
+  }
+  labels <- .fb_block_prior_labels(ir)
+  families <- vapply(specs, function(s) s$spec$family, character(1))
+  if (any(families == "r2d2m2")) {
     .fb_stan_not_lowered(
-      paste0("the block prior `", blocks[[1L]], "`"),
+      paste0("the block prior `", labels[families == "r2d2m2"][[1L]], "`"),
       instead = paste0(
-        "Block priors read and write their slots, but the program does not ",
-        "yet state them. Fit without the block prior."
+        "r2d2m2() reads and writes its slots, but the program does not ",
+        "yet state it. Use ridge_reml(), group_ridge() or horseshoe()."
       )
     )
   }
-  list(
-    data = c("  int<lower=0> K;", "  matrix[N, K] X;"),
-    parameters = "  vector[K] b;",
-    eta = "  vector[N] eta = X * b;",
-    priors = .fb_stan_prior_line(ir, "b")
+  if (.fb_stan_nugget_free(ir) || !is.null(.fb_stan_residual_by(ir))) {
+    .fb_stan_not_lowered(
+      paste0(
+        "the block prior `",
+        labels[[1L]],
+        "` under a residual with no single standard deviation"
+      ),
+      instead = paste0(
+        "A block prior is stated on the coefficient times sd(x) / sigma, so ",
+        "it needs one residual standard deviation: use residual = ~ units."
+      )
+    )
+  }
+
+  data <- c(
+    "  int<lower=0> K;",
+    "  matrix[N, K] X;",
+    "  int<lower=0> K_fix;",
+    "  array[K_fix] int<lower=1, upper=K> idx_fix;"
   )
+  transformed_data <- character(0)
+  parameters <- "  vector[K_fix] b_fix;"
+  transformed <- c("  vector[K] b;", "  b[idx_fix] = b_fix;")
+  priors <- .fb_stan_prior_line(ir, "b_fix")
+  for (j in seq_along(specs)) {
+    a <- specs[[j]]$spec$args
+    v <- function(name) sprintf("%s_%d", name, j)
+    data <- c(
+      data,
+      sprintf("  int<lower=1> %s;", v("K_b")),
+      sprintf("  array[%s] int<lower=1, upper=K> %s;", v("K_b"), v("idx_b"))
+    )
+    transformed_data <- c(
+      transformed_data,
+      sprintf("  vector[%s] %s;", v("K_b"), v("sdx")),
+      sprintf("  for (k in 1:%s) {", v("K_b")),
+      sprintf("    %s[k] = sd(X[:, %s[k]]);", v("sdx"), v("idx_b")),
+      "  }"
+    )
+    parameters <- c(parameters, sprintf("  vector[%s] %s;", v("K_b"), v("zb")))
+    # The block's scale on the standardised coefficient, then the
+    # coefficient on the original scale.
+    unscale <- sprintf(" * sigma ./ %s;", v("sdx"))
+    switch(
+      families[[j]],
+      ridge_reml = {
+        parameters <- c(parameters, sprintf("  real<lower=0> %s;", v("sb")))
+        transformed <- c(
+          transformed,
+          sprintf("  b[%s] = %s * %s%s", v("idx_b"), v("zb"), v("sb"), unscale)
+        )
+        scale_names <- v("sb")
+      },
+      group_ridge = {
+        data <- c(
+          data,
+          sprintf("  int<lower=1> %s;", v("G_b")),
+          sprintf(
+            "  array[%s] int<lower=1, upper=%s> %s;",
+            v("K_b"),
+            v("G_b"),
+            v("grp_b")
+          )
+        )
+        parameters <- c(
+          parameters,
+          sprintf("  vector<lower=0>[%s] %s;", v("G_b"), v("sb"))
+        )
+        transformed <- c(
+          transformed,
+          sprintf(
+            "  b[%s] = %s .* %s[%s]%s",
+            v("idx_b"),
+            v("zb"),
+            v("sb"),
+            v("grp_b"),
+            unscale
+          )
+        )
+        scale_names <- v("sb")
+      },
+      horseshoe = {
+        # p0 is declared real, so that p0 / (K - p0) is not integer division.
+        transformed_data <- c(
+          transformed_data,
+          sprintf("  real %s = %s;", v("p0"), .fmt_num(a$p0)),
+          sprintf(
+            "  real %s = %s / (%s - %s) / sqrt(N);",
+            v("tau0"),
+            v("p0"),
+            v("K_b"),
+            v("p0")
+          )
+        )
+        parameters <- c(
+          parameters,
+          sprintf("  vector<lower=0>[%s] %s;", v("K_b"), v("hs_local")),
+          sprintf("  real<lower=0> %s;", v("hs_global")),
+          sprintf("  real<lower=0> %s;", v("hs_slab"))
+        )
+        transformed <- c(
+          transformed,
+          "  {",
+          sprintf("    real tau = %s * %s;", v("tau0"), v("hs_global")),
+          sprintf(
+            "    real c2 = square(%s) * %s;",
+            .fmt_num(a$slab_scale),
+            v("hs_slab")
+          ),
+          sprintf(
+            "    vector[%s] lambda2 = square(%s);",
+            v("K_b"),
+            v("hs_local")
+          ),
+          sprintf(
+            "    b[%s] = %s .* sqrt(c2 * lambda2 ./ (c2 + square(tau) * lambda2)) * tau%s",
+            v("idx_b"),
+            v("zb"),
+            unscale
+          ),
+          "  }"
+        )
+        scale_names <- c(v("hs_local"), v("hs_global"), v("hs_slab"))
+      }
+    )
+    priors <- c(
+      priors,
+      unlist(lapply(c(v("zb"), scale_names), function(p) {
+        .fb_stan_prior_line(ir, p)
+      }))
+    )
+  }
+  list(
+    data = data,
+    transformed_data = transformed_data,
+    parameters = parameters,
+    transformed = transformed,
+    eta = "  vector[N] eta = X * b;",
+    priors = priors
+  )
+}
+
+
+#' The columns of each block prior in the fixed design
+#'
+#' @param ir An `fb_terms` object.
+#' @param frame The analysis data.
+#' @return `NULL` without a block prior; otherwise a list: `fix`, the
+#'   columns outside every block, and `blocks`, one entry per block in the
+#'   order written, with `family`, `args`, `idx` (its columns), `group`
+#'   (the position of each column's term among the block's names) and
+#'   `sdx` (each column's standard deviation). A block column that is
+#'   constant, or a horseshoe whose `p0` is not below the block's number of
+#'   columns, is refused.
+#' @noRd
+#' @keywords internal
+.fb_stan_block_design <- function(ir, frame) {
+  specs <- .fb_block_prior_specs(ir$priors)
+  if (length(specs) == 0L) {
+    return(NULL)
+  }
+  design <- fb_fixed_design(.fb_to_fixed_only_formula(ir), frame)
+  labels <- .fb_block_prior_labels(ir)
+  blocks <- lapply(seq_along(specs), function(j) {
+    names <- specs[[j]]$target$name
+    idx <- which(design$column_terms %in% names)
+    sdx <- apply(design$X[, idx, drop = FALSE], 2L, stats::sd)
+    if (any(!(sdx > 0))) {
+      .fb_stan_not_lowered(
+        paste0(
+          "the block prior `",
+          labels[[j]],
+          "` over the constant column ",
+          colnames(design$X)[idx][!(sdx > 0)][[1L]]
+        ),
+        instead = paste0(
+          "A block prior is stated on the coefficient times sd(x), which is ",
+          "zero there: leave that column out of the block."
+        )
+      )
+    }
+    args <- specs[[j]]$spec$args
+    if (identical(specs[[j]]$spec$family, "horseshoe") && args$p0 >= length(idx)) {
+      stop(.fb_refusal_condition(
+        reason_code = "prior_hyperparameter_out_of_domain",
+        message = paste0(
+          "`p0` in `",
+          labels[[j]],
+          "` must be below the block's number of coefficients, ",
+          length(idx),
+          ". Got ",
+          format(args$p0),
+          "."
+        )
+      ))
+    }
+    list(
+      family = specs[[j]]$spec$family,
+      args = args,
+      idx = idx,
+      group = match(design$column_terms[idx], names),
+      sdx = unname(sdx)
+    )
+  })
+  in_block <- unlist(lapply(blocks, `[[`, "idx"))
+  list(fix = setdiff(seq_len(ncol(design$X)), in_block), blocks = blocks)
 }
 
 
@@ -680,6 +918,7 @@
     use.names = FALSE
   )
 
+  transformed_data <- collect("transformed_data")
   transformed <- collect("transformed")
   generated <- if (isTRUE(blups)) {
     c(
@@ -702,6 +941,9 @@
     collect("data", c(list(family, fixed), terms)),
     if (isTRUE(blups)) collect("blup_data", terms),
     "}",
+    if (length(transformed_data) > 0L) {
+      c("transformed data {", transformed_data, "}")
+    },
     "parameters {",
     collect("parameters"),
     "}",
