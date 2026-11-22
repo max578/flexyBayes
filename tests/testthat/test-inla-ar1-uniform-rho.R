@@ -87,13 +87,21 @@ test_that("the residual spelling and the per-trial fields write it too", {
   expect_identical(unname(n[["rho"]]), 2L)
 
   skip_if_not_installed("INLA")
-  ref <- readRDS(testthat::test_path(
-    "..",
-    "..",
-    "inst",
+  ref_path <- system.file(
     "extdata",
-    "at_ar1_reference.rds"
-  ))
+    "at_ar1_reference.rds",
+    package = "flexyBayes"
+  )
+  if (!nzchar(ref_path)) {
+    ref_path <- testthat::test_path(
+      "..",
+      "..",
+      "inst",
+      "extdata",
+      "at_ar1_reference.rds"
+    )
+  }
+  ref <- readRDS(ref_path)
   for (spec in list(
     list(
       random = ~ at(TRIAL, c("T1", "T3")):ar1(ROW):ar1(RANGE),
