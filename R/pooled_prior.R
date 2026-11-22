@@ -15,7 +15,10 @@
 # Distributions a pooling SD can take: every SD-scale density the brms
 # translation carries.
 .fb_pooled_scale_families <- function() {
-  setdiff(.fb_prior_supported_families(), c("lkj", "pooled"))
+  setdiff(
+    .fb_prior_supported_families(),
+    c("lkj", "pooled", .fb_block_prior_families())
+  )
 }
 
 # pooled(scale = <prior>), the scale prior parsed as a distribution of its

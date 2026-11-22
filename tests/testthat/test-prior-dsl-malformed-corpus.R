@@ -240,10 +240,24 @@ test_that("the family parameter table is the only list of prior families", {
     expect_true(
       all(
         entry$domain %in%
-          c("positive", "nonnegative", "real", "unit_open", "distribution")
+          c(
+            "positive",
+            "nonnegative",
+            "real",
+            "unit_open",
+            "distribution",
+            "choice"
+          )
       ),
       info = fam
     )
+    # A choice argument lists its options, and a default is a parameter
+    # that lies in its own domain.
+    for (nm in names(entry$domain)[entry$domain == "choice"]) {
+      expect_true(length(entry$choices[[nm]]) > 0L, info = paste(fam, nm))
+    }
+    expect_true(all(names(entry$defaults) %in% entry$params), info = fam)
+    expect_length(intersect(names(entry$defaults), entry$required), 0L)
   }
 })
 
@@ -458,8 +472,11 @@ test_that("the fit-entry controls reach a completed fit", {
 # tidy-select targets need a typed term resolver, so they are refused.
 
 test_that("b() refuses a target that is not one coefficient name", {
+  # b(c("x", "z")) is a set of names for a block prior since 0.21.0
+  # (test-prior-block-dsl.R). A set with a repeated or empty name is not.
   malformed <- list(
-    quote(b(c("x", "z"))),
+    quote(b(c("x", "x"))),
+    quote(b(c("x", ""))),
     quote(b(starts_with("x"))),
     quote(b(all_of(c("x", "z")))),
     quote(b(1)),

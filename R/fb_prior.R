@@ -10,6 +10,7 @@
 #   sigma             - residual standard deviation
 #   sd(group = name)  - random-effect standard deviation
 #   b("name")         - fixed-effect coefficient
+#   b(c("x1", "x2"))  - a set of coefficients, for a block prior (0.21.0)
 #   cor(group = name) - correlation parameter
 #   smooth(var)       - smoother variance (rw1/rw2)
 #   loading(group = name) - fa(f, k):name loadings on INLA, each the ratio
@@ -29,6 +30,9 @@
 #                                Sits outside the PC interlingua so cross-
 #                                engine compilation is engine-direct, not
 #                                via the PC translation table.
+#   ridge_reml, group_ridge, horseshoe, r2d2m2
+#                              - block priors on b(c(...)), native Stan
+#                                route only (0.21.0).
 #
 # All specifications are stored verbatim with their parsed args.
 # The emit_*() functions translate to backend-specific syntax at
@@ -79,7 +83,9 @@
 #'
 #' Supported distribution families: `pc`, `half_normal`, `half_cauchy`,
 #' `student_t`, `normal`, `exponential`, `lkj`, `cauchy`, `gamma`,
-#' `uniform`, and `pooled` (see "Partially pooled SDs" below). `uniform()` on
+#' `uniform`, `pooled` (see "Partially pooled SDs" below), and the block
+#' priors `ridge_reml`, `group_ridge`, `horseshoe` and `r2d2m2` (see "Block
+#' priors" below). `uniform()` on
 #' a variance component sits outside the PC-canonical interlingua, but both
 #' active backends represent it faithfully on the SD scale: the INLA backend
 #' via an expression-prior on the log-precision, and brms as a bounded
@@ -161,6 +167,33 @@
 #' "per-trial SDs partially pooled", with the `by` factor's name in place
 #' of "trial".
 #'
+#' @section Block priors:
+#'
+#' A block prior puts one prior on a set of fixed-effect coefficients,
+#' named by their fixed-formula term labels in `b()`:
+#'
+#' * `b(c("x1", "x2", "x3")) ~ ridge_reml(df = 3, scale = 1)`
+#' * `b(c("x1", "f")) ~ group_ridge(df = 3, scale = 1)`
+#' * `b(c("x1", "x2", "x3")) ~ horseshoe(p0 = 1)`
+#' * `b(c("x1", "x2", "x3")) ~ r2d2m2(mean_R2 = 0.5, prec_R2 = 2,
+#'   cons_D2 = 0.5, decomposition = "dirichlet")`
+#'
+#' Each is stated on the standardised coefficient `b_j * sd(x_j) / sigma`,
+#' so the prior does not depend on the units of `x_j`, and the fit reports
+#' the coefficients on their original scale. A factor term in the set
+#' stands for its contrast columns, which `group_ridge()` shrinks as one
+#' group. `horseshoe()` requires `p0`, the prior guess at the number of
+#' non-zero coefficients in the set. The other arguments have the defaults
+#' shown, and `decomposition` is `"dirichlet"` or `"logistic_normal"`.
+#' Coefficients outside every block keep the fixed-effect prior they would
+#' otherwise have. The intercept cannot be in a block.
+#'
+#' Only the native Stan route fits a block prior: `backend = "auto"` sends
+#' the model there, and `backend = "inla"` or `"brms"` refuses with
+#' `prior_block_native_stan_only`. A set of names with any other
+#' distribution is refused, since `normal()` and `student_t()` state one
+#' coefficient's own prior.
+#'
 #' @returns An `fb_prior` object, an S3 class inheriting from list,
 #'   whose `$specs` element carries the parsed `target` and `spec`
 #'   pairs.
@@ -223,6 +256,7 @@ fb_prior <- function(...) {
       spec = .parse_prior_distribution(a[[3]], envir = environment(a))
     )
     .check_prior_pooled_pairing(specs[[i]], a)
+    .check_prior_block_pairing(specs[[i]], a)
   }
 
   obj <- list(specs = specs)
@@ -292,19 +326,39 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
           )
         ))
       }
-      # One coefficient, named by a string or a bare symbol. Anything else
-      # used to reach as.character() on the unevaluated argument, which
-      # deparses a call head-first: b(c("x", "z")) became the three names
-      # c("c", "x", "z") and b(starts_with("x")) became c("starts_with", "x").
-      # Neither was refused. The phantom head survived fb_plan() and the
-      # length-3 target then failed inside the emitter with the base error
-      # "the condition has length > 1", an R internals message about a
-      # formula the user wrote. Vector and tidy-select targets are a real
-      # feature and need a typed term resolver, not a coercion, until that
-      # exists the refusal names what was written and what b() takes.
+      # One coefficient, named by a string or a bare symbol, or a set of
+      # them for a block prior: c("x", "z") written in the call, or a
+      # character vector spliced into it (bquote(b(.(names)))). The set is
+      # read element by element, never with as.character() on the
+      # unevaluated argument, which deparses a call head-first:
+      # b(c("x", "z")) became the three names c("c", "x", "z") and
+      # b(starts_with("x")) became c("starts_with", "x"), and the phantom
+      # head failed inside the emitter with "the condition has length > 1".
+      # Tidy-select helpers still need a typed term resolver and are refused.
+      # Whether a set may carry the row's distribution is checked once both
+      # sides are parsed (.check_prior_block_pairing()).
       raw <- args_list[[1]]
+      if (is.call(raw) && identical(raw[[1]], as.name("c"))) {
+        parts <- as.list(raw[-1])
+        if (
+          length(parts) > 0L &&
+            all(vapply(
+              parts,
+              function(p) {
+                is.symbol(p) || (is.character(p) && length(p) == 1L)
+              },
+              logical(1)
+            ))
+        ) {
+          raw <- vapply(parts, as.character, character(1))
+        }
+      }
       ok <- is.symbol(raw) ||
-        (is.character(raw) && length(raw) == 1L && !is.na(raw))
+        (is.character(raw) &&
+          length(raw) >= 1L &&
+          !anyNA(raw) &&
+          all(nzchar(raw)) &&
+          !anyDuplicated(raw))
       if (!ok) {
         stop(.fb_refusal_condition(
           reason_code = "prior_target_not_a_single_name",
@@ -312,11 +366,11 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
             "`b(",
             paste(deparse(raw), collapse = ""),
             ")` does not name one ",
-            "coefficient. b() takes a single coefficient name, written as a ",
-            "string, b(\"treatment\"), or as a bare symbol, ",
-            "b(treatment).",
-            "\nA vector or a tidy-select helper is not yet supported: give ",
-            "each coefficient its own row in fb_prior()."
+            "coefficient or a set of distinct ones. b() takes a coefficient ",
+            "name, written as a string, b(\"treatment\"), or as a bare ",
+            "symbol, b(treatment), or, for a block prior, a set of distinct ",
+            "names, b(c(\"x1\", \"x2\")).",
+            "\nA tidy-select helper is not yet supported: write the names out."
           )
         ))
       }
@@ -486,8 +540,122 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
       params = "scale",
       required = "scale",
       domain = c(scale = "distribution")
+    ),
+    # Block priors (0.21.0): one prior on a set of fixed-effect
+    # coefficients, b(c(...)), each stated on the standardised coefficient
+    # b_j * sd(x_j) / sigma. `defaults` are applied when the argument is not
+    # written: ridge and group ridge take a half-t(3, 0, 1) on their scale,
+    # the horseshoe slab is t(4) with scale 2, and the R2D2M2 values are
+    # brms 2.23 R2D2()'s. horseshoe() has no default for `p0`, the prior
+    # guess at the number of non-zero coefficients, which no default can
+    # know.
+    ridge_reml = list(
+      params = c("df", "scale"),
+      required = character(0),
+      domain = c(df = "positive", scale = "positive"),
+      defaults = list(df = 3, scale = 1)
+    ),
+    group_ridge = list(
+      params = c("df", "scale"),
+      required = character(0),
+      domain = c(df = "positive", scale = "positive"),
+      defaults = list(df = 3, scale = 1)
+    ),
+    horseshoe = list(
+      params = c("p0", "slab_df", "slab_scale"),
+      required = "p0",
+      domain = c(p0 = "positive", slab_df = "positive", slab_scale = "positive"),
+      defaults = list(slab_df = 4, slab_scale = 2)
+    ),
+    r2d2m2 = list(
+      params = c("mean_R2", "prec_R2", "cons_D2", "decomposition"),
+      required = character(0),
+      domain = c(
+        mean_R2 = "unit_open",
+        prec_R2 = "positive",
+        cons_D2 = "positive",
+        decomposition = "choice"
+      ),
+      defaults = list(
+        mean_R2 = 0.5,
+        prec_R2 = 2,
+        cons_D2 = 0.5,
+        decomposition = "dirichlet"
+      ),
+      choices = list(decomposition = c("dirichlet", "logistic_normal"))
     )
   )
+}
+
+# The block-prior families: those that put one prior on a set of
+# fixed-effect coefficients. Only the native Stan route carries them.
+.fb_block_prior_families <- function() {
+  c("ridge_reml", "group_ridge", "horseshoe", "r2d2m2")
+}
+
+# The block-prior rows of an fb_prior, possibly none.
+.fb_block_prior_specs <- function(prior) {
+  if (!inherits(prior, "fb_prior")) {
+    return(list())
+  }
+  Filter(
+    function(s) (s$spec$family %||% "") %in% .fb_block_prior_families(),
+    prior$specs
+  )
+}
+
+# A block prior sits on b(), and a set of names needs a block prior: a
+# normal() or student_t() row states one coefficient's own prior. The
+# intercept is never in a block, since shrinking it toward zero shrinks the
+# mean of the response.
+.check_prior_block_pairing <- function(spec, formula) {
+  is_block <- (spec$spec$family %||% "") %in% .fb_block_prior_families()
+  is_b <- identical(spec$target$type, "b")
+  if (is_block && !is_b) {
+    stop(.fb_refusal_condition(
+      reason_code = "prior_target_unsupported",
+      message = paste0(
+        "`",
+        .fb_prior_deparse(formula),
+        "` puts the block prior ",
+        spec$spec$family,
+        "() on a target other than b(). A block prior is stated on a set ",
+        "of fixed-effect coefficients, for example b(c(\"x1\", \"x2\")) ~ ",
+        spec$spec$family,
+        "(...)."
+      )
+    ))
+  }
+  if (is_b && !is_block && length(spec$target$name) > 1L) {
+    stop(.fb_refusal_condition(
+      reason_code = "prior_target_not_a_single_name",
+      message = paste0(
+        "`",
+        .fb_prior_deparse(formula),
+        "` names more than one ",
+        "coefficient for a ",
+        spec$spec$family,
+        "() prior, which states one coefficient's own prior. Give each ",
+        "coefficient its own row, or use a block prior: ",
+        paste0(.fb_block_prior_families(), "()", collapse = ", "),
+        "."
+      )
+    ))
+  }
+  if (is_block && any(spec$target$name %in% c("Intercept", "(Intercept)"))) {
+    stop(.fb_refusal_condition(
+      reason_code = "prior_target_unsupported",
+      message = paste0(
+        "`",
+        .fb_prior_deparse(formula),
+        "` puts the intercept in ",
+        "a block prior. A block prior shrinks its coefficients toward zero, ",
+        "and the intercept is the mean of the response. Drop it from the ",
+        "set."
+      )
+    ))
+  }
+  invisible(NULL)
 }
 
 # The supported distribution names, read off the one table instead of
@@ -619,6 +787,10 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     if (!nzchar(nm)) {
       next
     }
+    if (identical(entry$domain[[nm]], "choice")) {
+      .check_prior_choice(args[[nm]], nm, entry$choices[[nm]], fn, expr)
+      next
+    }
     .check_prior_hyperparameter(
       value = args[[nm]],
       name = nm,
@@ -628,6 +800,32 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     )
   }
   invisible(NULL)
+}
+
+# A hyperparameter that names an option: one string among `choices`.
+.check_prior_choice <- function(value, name, choices, fn, expr) {
+  if (
+    is.character(value) &&
+      length(value) == 1L &&
+      !is.na(value) &&
+      value %in% choices
+  ) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "prior_hyperparameter_out_of_domain",
+    message = paste0(
+      "`",
+      name,
+      "` in ",
+      .fb_prior_deparse(expr),
+      " must be one of ",
+      paste0("\"", choices, "\"", collapse = ", "),
+      ". Got ",
+      paste(deparse(value), collapse = " "),
+      "."
+    )
+  ))
 }
 
 # One hyperparameter: a finite numeric scalar, then the family's domain.
@@ -764,6 +962,16 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
   # before the shared check so a bare `uniform(upper = 5)` is complete.
   if (fn == "uniform" && is.null(args$lower)) {
     args$lower <- 0
+  }
+  # The block priors state their defaults in the family table.
+  defaults <- .fb_prior_family_table()[[fn]]$defaults
+  if (length(defaults)) {
+    for (nm in setdiff(names(defaults), names(args))) {
+      args[[nm]] <- defaults[[nm]]
+    }
+    # In the table's order, so a spec reads the same however it was written.
+    params <- .fb_prior_family_table()[[fn]]$params
+    args <- args[c(intersect(params, names(args)), setdiff(names(args), params))]
   }
 
   # Required arguments, scalar-ness, and the per-argument domain.
@@ -1566,7 +1774,11 @@ print.fb_prior <- function(x, ...) {
       if (nzchar(by)) paste0(", ", by),
       ")"
     ),
-    "b" = paste0("b(\"", target$name, "\")"),
+    "b" = if (length(target$name) > 1L) {
+      paste0("b(c(", paste0("\"", target$name, "\"", collapse = ", "), "))")
+    } else {
+      paste0("b(\"", target$name, "\")")
+    },
     "cor" = paste0("cor(group = \"", target$group, "\")"),
     "loading" = paste0("loading(group = \"", target$group, "\")"),
     "smooth" = paste0(

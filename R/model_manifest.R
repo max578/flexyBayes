@@ -123,7 +123,8 @@
     sigma = "sigma",
     sd = target[["group"]],
     cor = target[["group"]],
-    b = target[["name"]],
+    # A block prior's set of coefficients is one key, "x1+x2".
+    b = paste(target[["name"]], collapse = "+"),
     name = target[["name"]],
     smooth = target[["var"]],
     loading = target[["group"]],

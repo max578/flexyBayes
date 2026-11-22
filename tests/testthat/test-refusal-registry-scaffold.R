@@ -648,7 +648,8 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("structure_native_stan_only" %in% entries)
   expect_true("native_stan_known_matrix_invalid" %in% entries)
   expect_true("native_stan_us_without_inner_factor" %in% entries)
-  expect_equal(length(entries), 208L)
+  expect_true("prior_block_native_stan_only" %in% entries)
+  expect_equal(length(entries), 209L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -693,8 +694,11 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # route cannot read as a symmetric positive-definite covariance over the
   # levels (= 207). The us module adds native_stan_us_without_inner_factor,
   # a us(), corgh() or chol() term written with no inner factor (= 208).
+  # The 0.21.0 block priors add prior_block_native_stan_only, a
+  # ridge_reml(), group_ridge(), horseshoe() or r2d2m2() row sent to INLA
+  # or brms (= 209).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 208L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 209L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)

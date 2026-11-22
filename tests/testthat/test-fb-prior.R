@@ -92,10 +92,14 @@ test_that("fb_prior() accepts the v0.1 distribution families", {
     cauchy = quote(cauchy(location = 0, scale = 1)),
     gamma = quote(gamma(shape = 1, rate = 0.01))
   )
-  # pooled() needs a `by =` target. test-model-c-pooled.R covers it.
+  # pooled() needs a `by =` target. test-model-c-pooled.R covers it. The
+  # block priors sit on b(c(...)), and test-prior-block-dsl.R covers them.
   expect_setequal(
     names(calls),
-    setdiff(flexyBayes:::.fb_prior_supported_families(), c("uniform", "pooled"))
+    setdiff(
+      flexyBayes:::.fb_prior_supported_families(),
+      c("uniform", "pooled", flexyBayes:::.fb_block_prior_families())
+    )
   )
   for (fam in names(calls)) {
     f <- stats::as.formula(paste0("sigma ~ ", deparse(calls[[fam]])))

@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=208
+      .refusal_registry: locked=TRUE n_keys=209
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -244,6 +244,7 @@
         prior_argument_duplicated
         prior_argument_missing
         prior_argument_unknown
+        prior_block_native_stan_only
         prior_distribution_not_a_call
         prior_distribution_unknown
         prior_family_has_no_residual_scale

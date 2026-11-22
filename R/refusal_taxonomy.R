@@ -1022,6 +1022,19 @@
     since_version = "0.20.0"
   )
   .register_refusal(
+    reason_code = "prior_block_native_stan_only",
+    description = paste0(
+      "A block prior, ridge_reml(), group_ridge(), horseshoe() or r2d2m2() ",
+      "on b(c(...)), sent to INLA or brms. flexyBayes fits block priors on ",
+      "the native Stan route only, so the other engines refuse it by name ",
+      "instead of fitting another prior in its place."
+    ),
+    message_template = "%s",
+    registered_in_adr = "0.21.0 selection priors (E1 plan v0.2)",
+    plan_field = "rejected_routes",
+    since_version = "0.21.0"
+  )
+  .register_refusal(
     reason_code = "smooth_variable_not_in_data",
     description = paste0(
       "The variable inside a smooth term s(x) is not a column of ",

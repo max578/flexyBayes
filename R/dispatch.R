@@ -254,7 +254,12 @@
     candidates <- .auto_route_order()
     for (cand in setdiff(candidates, chosen)) {
       cand_reason <- if (identical(chosen, "stan") && native_only) {
-        "structure_native_stan_only"
+        # A model can be native-only through its block priors alone.
+        if (length(.fb_native_only_terms(fb)) > 0L) {
+          "structure_native_stan_only"
+        } else {
+          "prior_block_native_stan_only"
+        }
       } else {
         switch(
           cand,
@@ -863,7 +868,52 @@
 #' @noRd
 #' @keywords internal
 .fb_model_native_only <- function(fb) {
-  length(.fb_native_only_terms(fb)) > 0L
+  length(.fb_native_only_terms(fb)) > 0L ||
+    length(.fb_block_prior_specs(fb$priors)) > 0L
+}
+
+#' Refuse a block prior on an engine that does not carry it
+#'
+#' ridge_reml(), group_ridge(), horseshoe() and r2d2m2() on b(c(...)) are
+#' carried by the native Stan route only. INLA states a Gaussian prior per
+#' coefficient and brms has no prior shared by a chosen set of coefficients
+#' with the scaling the native route states, so every other route refuses
+#' by name instead of fitting another prior under this one's name.
+#'
+#' @param fb An `fb_terms` object.
+#' @return `invisible(NULL)` when the model has no block prior; otherwise
+#'   raises `prior_block_native_stan_only`.
+#' @noRd
+#' @keywords internal
+.fb_refuse_block_priors <- function(fb) {
+  rows <- .fb_block_prior_labels(fb)
+  if (length(rows) == 0L) {
+    return(invisible(NULL))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "prior_block_native_stan_only",
+    message = paste0(
+      paste0("`", rows, "`", collapse = " and "),
+      if (length(rows) == 1L) " is a block prior" else " are block priors",
+      ", which flexyBayes fits on the native Stan route only. INLA and brms ",
+      "have no lowering for it. Pass backend = \"stan\"."
+    )
+  ))
+}
+
+# Each block-prior row, as written.
+.fb_block_prior_labels <- function(fb) {
+  vapply(
+    .fb_block_prior_specs(fb$priors),
+    function(s) {
+      paste0(
+        .format_prior_target(s$target),
+        " ~ ",
+        .format_prior_distribution(s$spec)
+      )
+    },
+    character(1L)
+  )
 }
 
 #' The routing reason for a model sent to native Stan by `auto`
@@ -888,6 +938,7 @@
     },
     character(1L)
   ))
+  labels <- c(labels, .fb_block_prior_labels(fb))
   paste0(
     "auto routed to the native Stan route: ",
     paste0("`", labels, "`", collapse = " and "),
@@ -955,6 +1006,7 @@
   # every other route, before the loop below can name a plainer structure.
   if (!identical(backend, "stan")) {
     .fb_refuse_native_only(fb)
+    .fb_refuse_block_priors(fb)
   }
 
   # cor(), corh(f):g and str() are refused below on INLA and brms, and pass

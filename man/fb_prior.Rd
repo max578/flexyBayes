@@ -22,7 +22,9 @@ Examples:
 
 Supported distribution families: \code{pc}, \code{half_normal}, \code{half_cauchy},
 \code{student_t}, \code{normal}, \code{exponential}, \code{lkj}, \code{cauchy}, \code{gamma},
-\code{uniform}, and \code{pooled} (see "Partially pooled SDs" below). \code{uniform()} on
+\code{uniform}, \code{pooled} (see "Partially pooled SDs" below), and the block
+priors \code{ridge_reml}, \code{group_ridge}, \code{horseshoe} and \code{r2d2m2} (see "Block
+priors" below). \code{uniform()} on
 a variance component sits outside the PC-canonical interlingua, but both
 active backends represent it faithfully on the SD scale: the INLA backend
 via an expression-prior on the log-precision, and brms as a bounded
@@ -141,6 +143,35 @@ because INLA cannot put a shared prior on separate variance parameters:
 \code{backend = "auto"} uses brms. Printed output labels the fit
 "per-trial SDs partially pooled", with the \code{by} factor's name in place
 of "trial".
+}
+
+\section{Block priors}{
+
+
+A block prior puts one prior on a set of fixed-effect coefficients,
+named by their fixed-formula term labels in \code{b()}:
+\itemize{
+\item \code{b(c("x1", "x2", "x3")) ~ ridge_reml(df = 3, scale = 1)}
+\item \code{b(c("x1", "f")) ~ group_ridge(df = 3, scale = 1)}
+\item \code{b(c("x1", "x2", "x3")) ~ horseshoe(p0 = 1)}
+\item \code{b(c("x1", "x2", "x3")) ~ r2d2m2(mean_R2 = 0.5, prec_R2 = 2, cons_D2 = 0.5, decomposition = "dirichlet")}
+}
+
+Each is stated on the standardised coefficient \code{b_j * sd(x_j) / sigma},
+so the prior does not depend on the units of \code{x_j}, and the fit reports
+the coefficients on their original scale. A factor term in the set
+stands for its contrast columns, which \code{group_ridge()} shrinks as one
+group. \code{horseshoe()} requires \code{p0}, the prior guess at the number of
+non-zero coefficients in the set. The other arguments have the defaults
+shown, and \code{decomposition} is \code{"dirichlet"} or \code{"logistic_normal"}.
+Coefficients outside every block keep the fixed-effect prior they would
+otherwise have. The intercept cannot be in a block.
+
+Only the native Stan route fits a block prior: \code{backend = "auto"} sends
+the model there, and \code{backend = "inla"} or \code{"brms"} refuses with
+\code{prior_block_native_stan_only}. A set of names with any other
+distribution is refused, since \code{normal()} and \code{student_t()} state one
+coefficient's own prior.
 }
 
 \examples{
