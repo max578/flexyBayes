@@ -651,8 +651,8 @@
 .fb_stan_kron_inner <- function(term, i) {
   s <- function(fmt) gsub("%d", i, fmt, fixed = TRUE)
   switch(
-    .fb_stan_kron_class(.fb_stan_kron_sides(term)$inner),
-    A = .fb_stan_factor("identity", s("Q_%d")),
+    EXPR = .fb_stan_kron_class(.fb_stan_kron_sides(term)$inner),
+    A =.fb_stan_factor("identity", s("Q_%d")),
     D = .fb_stan_factor("dense", s("Q_%d"), s("LKin_%d")),
     E = .fb_stan_factor("dense", s("Q_%d"), s("fb_ar1_factor(rhoin_%d, Q_%d)"))
   )
