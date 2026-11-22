@@ -348,7 +348,7 @@
     return(NULL)
   }
   switch(
-    .fb_stan_kron_class(sides$outer),
+    EXPR = .fb_stan_kron_class(sides$outer),
     A = paste(sides$written, collapse = ":"),
     E = "spatial",
     sides$inner$var
@@ -652,7 +652,7 @@
   s <- function(fmt) gsub("%d", i, fmt, fixed = TRUE)
   switch(
     EXPR = .fb_stan_kron_class(.fb_stan_kron_sides(term)$inner),
-    A =.fb_stan_factor("identity", s("Q_%d")),
+    A = .fb_stan_factor("identity", s("Q_%d")),
     D = .fb_stan_factor("dense", s("Q_%d"), s("LKin_%d")),
     E = .fb_stan_factor("dense", s("Q_%d"), s("fb_ar1_factor(rhoin_%d, Q_%d)"))
   )
