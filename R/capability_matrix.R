@@ -38,8 +38,7 @@
 #
 # A note that says INLA or brms cannot do something, on a row that refuses,
 # fails test-capability-matrix.R unless that engine's basis names such a
-# block. The rule exists because the 0.10.0 review found refusals that
-# described an engine limitation nobody had checked, and three were false.
+# block.
 
 # --- the table ----------------------------------------------------- #
 

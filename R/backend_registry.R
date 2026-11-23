@@ -16,7 +16,6 @@
 # registered later joins under a new name. parent = emptyenv() so a key miss
 # cannot fall through to the package namespace.
 #
-# DISPATCH ROLE (v0.5.0).
 # The registry is the single source of truth for backend *facts*:
 # legitimate names, per-backend capability_predicate, auto-membership
 # (default_in_auto), availability (available_pkg), and the emit
@@ -27,20 +26,13 @@
 # the registry predicates (the predicates delegate to the same authorities,
 # so refusal semantics cannot drift).
 #
-# What stays EXPLICIT, by design: the per-paradigm routing ORDER and
-# fallback policy (INLA Laplace fast-path, brms/Stan compile-latency
-# opt-out from auto) is genuine policy, not
-# mechanical iteration, so dispatch keeps it as code instead of deriving
-# it. Consequence, and the limit of the extensibility claim: a new
-# same-paradigm
-# formula engine is added by registration plus an emit hookup. A new
-# inference paradigm additionally needs an orchestration step.
+# The per-paradigm routing order and fallback policy stay in dispatch as
+# code, so a new same-paradigm formula engine is registration plus an emit
+# hookup, and a new inference paradigm also needs an orchestration step.
 #
-# NAMING. brms is the engine label, so the backend axis stays consistent
-# (inla / brms are both front-ends). The Stan/HMC sampler is recorded as
-# the paradigm attribute (paradigm = "hmc_nuts") so the backend-independence
-# registry grades pairs on what the engines actually share.
-# `rename_to` is therefore NA for every backend.
+# brms is the engine label. The Stan/HMC sampler is recorded as the paradigm
+# attribute (paradigm = "hmc_nuts"), so the backend-independence registry
+# grades pairs on what the engines share. `rename_to` is NA for every backend.
 #
 # Internal: not exported.
 
@@ -90,7 +82,7 @@
 #   rename_to       chr(1)  reserved for a future user-facing rename. NA
 #                           for every backend today.
 #   registered_in_adr chr(1)
-# The engine socket (0.20.0). Each hook is a function or NULL; NULL means
+# The engine socket. Each hook is a function or NULL; NULL means
 # the engine still runs through its `engine` emit function:
 #   emit(fb, data, settings)          IR to an engine program or object.
 #   run(program, data, settings)      the engine call.
