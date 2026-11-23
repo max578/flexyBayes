@@ -3,7 +3,9 @@
 # against a known truth or an ASReml reference.
 .fa_fit_past_refusal <- function(fixed, random, data, residual = NULL) {
   testthat::local_mocked_bindings(
-    .refuse_unrepresentable_structures = function(fb, backend = NULL) invisible(NULL),
+    .refuse_unrepresentable_structures = function(fb, backend = NULL) {
+      invisible(NULL)
+    },
     .package = "flexyBayes"
   )
   args <- list(

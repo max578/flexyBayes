@@ -180,7 +180,9 @@ fit_fa <- function(d, k, sectioned) {
   levs <- levels(d$env)
   prefix <- paste0("fa(env, ", k, "):gen!")
   mat_l <- matrix(
-    0, length(levs), k,
+    0,
+    length(levs),
+    k,
     dimnames = list(levs, paste0("fa", seq_len(k)))
   )
   vec_psi <- stats::setNames(numeric(length(levs)), levs)
@@ -242,10 +244,15 @@ for (nm in names(designs)) {
   )
   saveRDS(record, file.path(out_dir, paste0(nm, ".rds")))
   print(paste0(
-    nm, ": fa1 converged = ", record$fits$fa1$converged,
-    ", loglik = ", round(record$fits$fa1$loglik, 3),
-    "; fa2 converged = ", record$fits$fa2$converged,
-    ", loglik = ", round(record$fits$fa2$loglik, 3)
+    nm,
+    ": fa1 converged = ",
+    record$fits$fa1$converged,
+    ", loglik = ",
+    round(record$fits$fa1$loglik, 3),
+    "; fa2 converged = ",
+    record$fits$fa2$converged,
+    ", loglik = ",
+    round(record$fits$fa2$loglik, 3)
   ))
 }
 print(paste0("source ", source_sha, ", dirty = ", dirty))

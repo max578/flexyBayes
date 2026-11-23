@@ -168,8 +168,12 @@ test_that("SECURITY.md's table supports exactly the current minor line", {
 
   minor <- sub("^([0-9]+\\.[0-9]+)\\..*$", "\\1.x", .vc_release_line())
   lines <- readLines(path, warn = FALSE)
-  yes_rows <- grep("^\\|[^|]*\\|[[:space:]]*yes[[:space:]]*\\|", lines,
-                   value = TRUE, ignore.case = TRUE)
+  yes_rows <- grep(
+    "^\\|[^|]*\\|[[:space:]]*yes[[:space:]]*\\|",
+    lines,
+    value = TRUE,
+    ignore.case = TRUE
+  )
   versions <- trimws(sub("^\\|([^|]*)\\|.*$", "\\1", yes_rows))
   expect_identical(versions, minor)
 })

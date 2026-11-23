@@ -33,8 +33,12 @@ fit_ratio <- function(n, k, sd_g, seed) {
   y <- as.numeric(u[as.integer(g)]) + rnorm(n)
   d <- data.frame(y = y, g = as.integer(g))
   r <- try(
-    INLA::inla(y ~ 1 + f(g, model = "iid"), family = "gaussian",
-               data = d, control.compute = list(return.marginals = FALSE)),
+    INLA::inla(
+      y ~ 1 + f(g, model = "iid"),
+      family = "gaussian",
+      data = d,
+      control.compute = list(return.marginals = FALSE)
+    ),
     silent = TRUE
   )
   if (inherits(r, "try-error")) {
@@ -61,23 +65,38 @@ grid <- grid[grid$k * 3L <= grid$n, ]
 grid$ratio <- NA_real_
 for (i in seq_len(nrow(grid))) {
   grid$ratio[i] <- fit_ratio(
-    grid$n[i], grid$k[i],
+    grid$n[i],
+    grid$k[i],
     if (grid$arm[i] == "null") 0 else 0.8,
     grid$seed[i] * 1000L + i
   )
 }
 
-grid <- grid[order(grid$arm, grid$n, grid$k, grid$seed),
-             c("arm", "n", "k", "seed", "ratio")]
+grid <- grid[
+  order(grid$arm, grid$n, grid$k, grid$seed),
+  c("arm", "n", "k", "seed", "ratio")
+]
 grid$ratio <- signif(grid$ratio, 6)
 out <- "inst/validation/boundary_calibration.csv"
 write.csv(grid, out, row.names = FALSE)
 
 nu <- grid[grid$arm == "null" & is.finite(grid$ratio), ]
 re <- grid[grid$arm == "real" & is.finite(grid$ratio), ]
-cat(sprintf("wrote %s: %d rows (%d null, %d real)\n",
-            out, nrow(grid), nrow(nu), nrow(re)))
-cat(sprintf("null floor: min %.4g, 5th pct %.4g, median %.4g\n",
-            min(nu$ratio), quantile(nu$ratio, 0.05), median(nu$ratio)))
-cat(sprintf("real arm  : min %.4g, median %.4g\n",
-            min(re$ratio), median(re$ratio)))
+cat(sprintf(
+  "wrote %s: %d rows (%d null, %d real)\n",
+  out,
+  nrow(grid),
+  nrow(nu),
+  nrow(re)
+))
+cat(sprintf(
+  "null floor: min %.4g, 5th pct %.4g, median %.4g\n",
+  min(nu$ratio),
+  quantile(nu$ratio, 0.05),
+  median(nu$ratio)
+))
+cat(sprintf(
+  "real arm  : min %.4g, median %.4g\n",
+  min(re$ratio),
+  median(re$ratio)
+))

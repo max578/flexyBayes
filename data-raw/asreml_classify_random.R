@@ -86,7 +86,7 @@ m_met_gap <- asreml(
 # include gen:county in predict(classify = "gen"), averaged over county.
 m_met_fixed <- asreml(
   yield ~ gen + county + county:rep,
-  random = ~gen:county,
+  random = ~ gen:county,
   data = met,
   trace = FALSE
 )

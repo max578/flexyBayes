@@ -381,6 +381,11 @@ test_that("a prior pooled over a factor's levels is refused by name", {
     err <- tryCatch(.fb_stan_ir_prior_slots(ir), error = identity)
     expect_s3_class(err, "error")
     expect_identical(err$reason_code, "native_stan_not_lowered", label = case)
-    expect_match(conditionMessage(err), "pooled prior", fixed = TRUE, label = case)
+    expect_match(
+      conditionMessage(err),
+      "pooled prior",
+      fixed = TRUE,
+      label = case
+    )
   }
 })

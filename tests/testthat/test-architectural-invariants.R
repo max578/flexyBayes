@@ -137,7 +137,10 @@ test_that("the constructor schemas are stable (snapshot)", {
 .fb_registry_locked <- function(r, reg) {
   if (identical(r, ".backend_registry")) {
     keys <- ls(reg, all.names = TRUE)
-    return(length(keys) > 0L && all(vapply(keys, bindingIsLocked, logical(1L), env = reg)))
+    return(
+      length(keys) > 0L &&
+        all(vapply(keys, bindingIsLocked, logical(1L), env = reg))
+    )
   }
   environmentIsLocked(reg)
 }
@@ -155,7 +158,11 @@ test_that("all five registries are locked after .onLoad()", {
 test_that("a locked registry refuses user-side binding injection", {
   for (r in .FB_REGISTRIES) {
     reg <- get(r, envir = asNamespace("flexyBayes"))
-    key <- if (identical(r, ".backend_registry")) "inla" else "user_injected_key"
+    key <- if (identical(r, ".backend_registry")) {
+      "inla"
+    } else {
+      "user_injected_key"
+    }
     expect_error(assign(key, 1L, envir = reg), info = r)
   }
 })

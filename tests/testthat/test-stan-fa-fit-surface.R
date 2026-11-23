@@ -30,7 +30,7 @@ fafs_raw <- function(p, k, n_free, n_iter = 3L, n_chain = 2L, seed = 3) {
     )
     if (n_free > 0L) {
       psi <- vars[startsWith(vars, "psi_")]
-      arr[, , psi] <- abs(arr[, , psi])
+      arr[,, psi] <- abs(arr[,, psi])
     }
   })
   posterior::as_draws_array(arr)
@@ -73,11 +73,15 @@ test_that("each derived draw is computed from the same draw of the loadings", {
       )
       # The aligned loadings carry the same common part as the sampled ones.
       La <- matrix(
-        as.numeric(out[it, ch, sprintf(
-          "loading_g__fa%d_ee%d",
-          rep(1:2, each = 5),
-          rep(1:5, 2)
-        )]),
+        as.numeric(out[
+          it,
+          ch,
+          sprintf(
+            "loading_g__fa%d_ee%d",
+            rep(1:2, each = 5),
+            rep(1:5, 2)
+          )
+        ]),
         p,
         k
       )
@@ -107,12 +111,12 @@ test_that("rr() and zero = derive no specific SD where none is sampled", {
   )
   # The second sampled SD belongs to the third level.
   expect_equal(
-    as.numeric(out[, , "specific_g__ee3"]),
-    as.numeric(raw[, , "psi_1[2]"])
+    as.numeric(out[,, "specific_g__ee3"]),
+    as.numeric(raw[,, "psi_1[2]"])
   )
   expect_equal(
-    as.numeric(out[, , "var_g__ee2"]),
-    as.numeric(raw[, , "lambda_1[2]"])^2
+    as.numeric(out[,, "var_g__ee2"]),
+    as.numeric(raw[,, "lambda_1[2]"])^2
   )
 })
 
@@ -160,8 +164,14 @@ test_that("a native fa fit reports G and refuses row-by-row methods by name", {
   vc <- fit$extras$variance_comps
   expect_identical(vc$component[[1L]], "sigma")
   expect_true(all(
-    c("var_g__ee1", "cov_g__ee1__ee2", "cor_g__ee1__ee2", "specific_g__ee1",
-      "loading_g__fa1_ee5") %in% vc$component
+    c(
+      "var_g__ee1",
+      "cov_g__ee1__ee2",
+      "cor_g__ee1__ee2",
+      "specific_g__ee1",
+      "loading_g__fa1_ee5"
+    ) %in%
+      vc$component
   ))
   expect_true(all(vc$estimate[startsWith(vc$component, "var_")] > 0))
   draws <- posterior::as_draws(fit)

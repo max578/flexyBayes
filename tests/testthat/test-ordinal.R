@@ -42,8 +42,10 @@ test_that("category probabilities equal brms's own density functions", {
   set.seed(1)
   eta <- rnorm(7)
   tau <- sort(rnorm(4))
-  links <- list(cumulative = c("logit", "probit"),
-    cratio = c("logit", "probit", "cloglog"))
+  links <- list(
+    cumulative = c("logit", "probit"),
+    cratio = c("logit", "probit", "cloglog")
+  )
   dens <- list(
     cumulative = get("dcumulative", envir = asNamespace("brms")),
     cratio = get("dcratio", envir = asNamespace("brms"))
@@ -57,8 +59,12 @@ test_that("category probabilities equal brms's own density functions", {
         thres = matrix(tau, nrow = 7L, ncol = 4L, byrow = TRUE),
         link = lk
       )
-      expect_equal(unname(ours), unname(theirs), tolerance = 1e-10,
-        info = paste(fam, lk))
+      expect_equal(
+        unname(ours),
+        unname(theirs),
+        tolerance = 1e-10,
+        info = paste(fam, lk)
+      )
       expect_equal(rowSums(ours), rep(1, 7L), tolerance = 1e-12)
     }
   }
@@ -80,8 +86,11 @@ test_that("category probabilities equal a written-out reference", {
 test_that("Gauss-Hermite integration over a random effect matches Monte Carlo", {
   rule <- .fb_gauss_hermite()
   # The rule integrates x^2 exp(-x^2) exactly: sqrt(pi) / 2.
-  expect_equal(sum(rule$weights * rule$nodes^2), sqrt(pi) / 2,
-    tolerance = 1e-12)
+  expect_equal(
+    sum(rule$weights * rule$nodes^2),
+    sqrt(pi) / 2,
+    tolerance = 1e-12
+  )
   set.seed(3)
   tau <- c(-1, 0.3, 1.6)
   u <- rnorm(1e6, sd = sqrt(0.8))
@@ -101,8 +110,11 @@ test_that("Gauss-Hermite integration over a random effect matches Monte Carlo", 
 
 test_that("the categories are the levels observed, and an unused level is dropped", {
   d <- data.frame(
-    y = factor(c("b", "d", "a", "b"), levels = c("a", "b", "c", "d"),
-      ordered = TRUE),
+    y = factor(
+      c("b", "d", "a", "b"),
+      levels = c("a", "b", "c", "d"),
+      ordered = TRUE
+    ),
     x = 1:4
   )
   fb <- list(family = "cumulative", response = "y")
@@ -118,8 +130,10 @@ test_that("the categories are the levels observed, and an unused level is droppe
   d$y[2L] <- NA
   expect_identical(.fb_ordinal_codes(fb, d), c(1L, NA, 1L, 3L))
   d$y[2L] <- 25
-  expect_error(.fb_ordinal_codes(fb, d),
-    class = "flexybayes_refusal_ordinal_response_category_unknown")
+  expect_error(
+    .fb_ordinal_codes(fb, d),
+    class = "flexybayes_refusal_ordinal_response_category_unknown"
+  )
 })
 
 test_that("a response that does not state an order is refused by name", {
@@ -144,8 +158,11 @@ test_that("a response that does not state an order is refused by name", {
 
 test_that("the continuation-ratio expansion writes one row per boundary reached", {
   d <- data.frame(
-    y = factor(c("a", "c", "d", NA, "b"), levels = c("a", "b", "c", "d"),
-      ordered = TRUE),
+    y = factor(
+      c("a", "c", "d", NA, "b"),
+      levels = c("a", "b", "c", "d"),
+      ordered = TRUE
+    ),
     x = 1:5
   )
   fb <- list(
@@ -161,8 +178,10 @@ test_that("the continuation-ratio expansion writes one row per boundary reached"
     setup$data[[.FB_ORDINAL_RESPONSE]],
     c(0L, 1L, 1L, 0L, 1L, 1L, 1L, NA, 1L, 0L)
   )
-  expect_identical(as.integer(setup$data[[.FB_ORDINAL_CUT]]),
-    c(1L, 1L, 2L, 3L, 1L, 2L, 3L, 1L, 1L, 2L))
+  expect_identical(
+    as.integer(setup$data[[.FB_ORDINAL_CUT]]),
+    c(1L, 1L, 2L, 3L, 1L, 2L, 3L, 1L, 1L, 2L)
+  )
   expect_identical(setup$user_rows, c(1L, 2L, 5L, 8L, 9L))
   expect_false(setup$fb$intercept)
   expect_identical(setup$fb$fixed_terms[[1L]]$var, .FB_ORDINAL_CUT)
@@ -176,7 +195,8 @@ test_that("the continuation-ratio expansion writes one row per boundary reached"
   keep <- !is.na(y)
   categorical <- sum(log(
     .fb_ordinal_probs(eta[keep], tau, "cratio", "logit")[
-      cbind(seq_len(sum(keep)), y[keep])]
+      cbind(seq_len(sum(keep)), y[keep])
+    ]
   ))
   expect_equal(bernoulli, categorical, tolerance = 1e-12)
 })
@@ -198,12 +218,18 @@ test_that("INLA's cumulative thresholds read through the engine's declared trans
 
 test_that("the ordinal refusal codes are registered", {
   codes <- c(
-    "ordinal_response_unordered", "ordinal_response_not_integer",
-    "ordinal_response_too_few_categories", "ordinal_response_category_unknown",
-    "ordinal_fixed_without_intercept", "ordinal_offset_not_supported",
-    "ordinal_method_not_supported", "ordinal_draws_unavailable",
-    "kfold_family_not_supported", "kfold_folds_invalid",
-    "kfold_response_not_a_column", "kfold_category_missing_in_training"
+    "ordinal_response_unordered",
+    "ordinal_response_not_integer",
+    "ordinal_response_too_few_categories",
+    "ordinal_response_category_unknown",
+    "ordinal_fixed_without_intercept",
+    "ordinal_offset_not_supported",
+    "ordinal_method_not_supported",
+    "ordinal_draws_unavailable",
+    "kfold_family_not_supported",
+    "kfold_folds_invalid",
+    "kfold_response_not_a_column",
+    "kfold_category_missing_in_training"
   )
   for (code in codes) {
     expect_false(is.null(.lookup_refusal(code)), info = code)
@@ -226,8 +252,10 @@ test_that("both families fit the split-plot model with the AR1 x AR1 field on IN
     expect_identical(names(tau), paste0("threshold[Z", 1:5, "|Z", 2:6, "]"))
     expect_true(all(diff(tau) > 0), info = fam)
     vc <- summary(fit)$varcomp$component
-    expect_setequal(vc, c("sd_rep", "sd_rep:depth", "sd_spatial", "rho_row",
-      "rho_col", "sd_plot"))
+    expect_setequal(
+      vc,
+      c("sd_rep", "sd_rep:depth", "sd_spatial", "rho_row", "rho_col", "sd_plot")
+    )
     expect_identical(dim(vcov(fit)), c(2L, 2L))
     expect_identical(rownames(confint(fit)), c("depth80", "depth120"))
     td <- tidy(fit)
@@ -238,8 +266,11 @@ test_that("both families fit the split-plot model with the AR1 x AR1 field on IN
       th1 <- fit$inla$all.hyper$family[[1L]]$hyper$theta1
       expect_identical(as.character(th1$prior), "dirichlet")
       expect_identical(as.numeric(th1$param), 1)
-      expect_match(fit$extras$ordinal$threshold_prior, "Dirichlet(1)",
-        fixed = TRUE)
+      expect_match(
+        fit$extras$ordinal$threshold_prior,
+        "Dirichlet(1)",
+        fixed = TRUE
+      )
       # prior_summary() lists the slot as the package's, read back as sent.
       ps <- prior_summary(fit)
       slot <- ps$slots[ps$slots$engine_slot == "family INLA.Data1 theta1", ]
@@ -252,11 +283,17 @@ test_that("both families fit the split-plot model with the AR1 x AR1 field on IN
       inp <- ps$inputs[ps$inputs$input_id == "threshold:INLA.Data1", ]
       expect_identical(inp$source, "structure_default")
       expect_identical(inp$n_slots, 1L)
-      expect_match(ps$fixed_sd_engine_default, "intercept is pinned at zero",
-        fixed = TRUE)
+      expect_match(
+        ps$fixed_sd_engine_default,
+        "intercept is pinned at zero",
+        fixed = TRUE
+      )
     } else {
-      expect_match(prior_summary(fit)$fixed_sd_engine_default,
-        "on each threshold row", fixed = TRUE)
+      expect_match(
+        prior_summary(fit)$fixed_sd_engine_default,
+        "on each threshold row",
+        fixed = TRUE
+      )
     }
   }
 })
@@ -297,15 +334,25 @@ test_that("fitted() and predict() return category probabilities", {
     expect_identical(p, fitted(fit, n_draws = 200L, seed = 1L))
     nd <- data.frame(depth = factor(c(30, 80, 120)))
     zero <- predict(fit, newdata = nd, n_draws = 300L, seed = 2L)
-    marg <- predict(fit, newdata = nd, marginal = TRUE, n_draws = 300L,
-      seed = 2L)
+    marg <- predict(
+      fit,
+      newdata = nd,
+      marginal = TRUE,
+      n_draws = 300L,
+      seed = 2L
+    )
     expect_equal(rowSums(marg), rep(1, 3L), tolerance = 1e-10)
     # Integrating over the random effects moves mass to the extremes.
     expect_true(all(marg[, 1L] + marg[, 6L] > zero[, 1L] + zero[, 6L]))
     # Deeper sowing raises the stage, the sign of the simulated effect.
     expect_gt(sum(zero[3L, 4:6]), sum(zero[1L, 4:6]))
-    draws <- predict(fit, newdata = nd, n_draws = 50L, seed = 2L,
-      summary = FALSE)
+    draws <- predict(
+      fit,
+      newdata = nd,
+      n_draws = 50L,
+      seed = 2L,
+      summary = FALSE
+    )
     expect_identical(dim(draws), c(50L, 3L, 6L))
   }
 })
@@ -315,8 +362,12 @@ test_that("predict() at zero random effects follows the coefficients and thresho
   skip_on_cran()
   fit <- .ord_field_fit("cumulative")
   dr <- .fb_ordinal_draws(fit, 400L, 3L)
-  p <- predict(fit, newdata = data.frame(depth = factor(120)), n_draws = 400L,
-    seed = 3L)
+  p <- predict(
+    fit,
+    newdata = data.frame(depth = factor(120)),
+    n_draws = 400L,
+    seed = 3L
+  )
   by_hand <- 0
   for (s in seq_len(400L)) {
     by_hand <- by_hand +
@@ -339,8 +390,11 @@ test_that("methods that read a mean response refuse by name", {
   expect_error(get_predict.flexybayes_ordinal(fit), class = cls)
   for (arg in c("type", "se.fit", "classify", "allow_new_levels")) {
     args <- stats::setNames(list(fit, TRUE), c("object", arg))
-    expect_error(do.call(predict, args),
-      class = "flexybayes_refusal_method_argument_not_supported", info = arg)
+    expect_error(
+      do.call(predict, args),
+      class = "flexybayes_refusal_method_argument_not_supported",
+      info = arg
+    )
   }
 })
 
@@ -357,13 +411,19 @@ test_that("an ordinal model the routes do not fit is refused by name", {
       verbose = FALSE
     ))
   }
-  expect_error(fit_inla(stage ~ 0 + depth, random = ~rep),
-    class = "flexybayes_refusal_ordinal_fixed_without_intercept")
+  expect_error(
+    fit_inla(stage ~ 0 + depth, random = ~rep),
+    class = "flexybayes_refusal_ordinal_fixed_without_intercept"
+  )
   d$off <- 0.1
-  expect_error(fit_inla(stage ~ depth + offset(off), random = ~rep),
-    class = "flexybayes_refusal_ordinal_offset_not_supported")
-  expect_error(fit_inla(stage ~ depth, random = ~rep, link = "probit"),
-    class = "flexybayes_refusal_inla_gate_refused")
+  expect_error(
+    fit_inla(stage ~ depth + offset(off), random = ~rep),
+    class = "flexybayes_refusal_ordinal_offset_not_supported"
+  )
+  expect_error(
+    fit_inla(stage ~ depth, random = ~rep, link = "probit"),
+    class = "flexybayes_refusal_inla_gate_refused"
+  )
   expect_error(
     fit_inla(stage ~ depth, random = ~rep, residual = ~ dsum(~ units | rep)),
     class = "flexybayes_refusal_heterogeneous_residual_family_has_no_sigma"
@@ -373,12 +433,20 @@ test_that("an ordinal model the routes do not fit is refused by name", {
     class = "flexybayes_refusal_ar1_residual_not_representable"
   )
   set.seed(10)
-  expect_error(fit_inla(stage ~ depth, random = ~rep, weights = runif(nrow(d))),
-    class = "flexybayes_refusal_weights_requires_gaussian")
+  expect_error(
+    fit_inla(stage ~ depth, random = ~rep, weights = runif(nrow(d))),
+    class = "flexybayes_refusal_weights_requires_gaussian"
+  )
   d$many <- rep(seq_len(12L), length.out = nrow(d))
   expect_error(
-    .ord_quiet(flexybayes(many ~ depth, random = ~rep, data = d,
-      family = "cumulative", backend = "inla", verbose = FALSE)),
+    .ord_quiet(flexybayes(
+      many ~ depth,
+      random = ~rep,
+      data = d,
+      family = "cumulative",
+      backend = "inla",
+      verbose = FALSE
+    )),
     class = "flexybayes_refusal_inla_gate_refused"
   )
 })
@@ -418,13 +486,21 @@ test_that("with fixed effects only, INLA agrees with the maximum likelihood fit"
   for (fam in c("cumulative", "cratio")) {
     p <- .ord_probs_reference(eta, tau, fam)
     d$y <- 1L + rowSums(runif(n) > t(apply(p, 1L, cumsum))[, -4L])
-    fit <- .ord_quiet(flexybayes(y ~ x + g, data = d, family = fam,
-      backend = "inla", verbose = FALSE))
+    fit <- .ord_quiet(flexybayes(
+      y ~ x + g,
+      data = d,
+      family = fam,
+      backend = "inla",
+      verbose = FALSE
+    ))
     # The likelihood written out from the reference probabilities,
     # maximised with optim(): parameters tau_1..3, beta_x, beta_gb.
     nll <- function(par) {
-      pr <- .ord_probs_reference(par[4L] * d$x + par[5L] * (d$g == "b"),
-        par[1:3], fam)[cbind(seq_len(n), d$y)]
+      pr <- .ord_probs_reference(
+        par[4L] * d$x + par[5L] * (d$g == "b"),
+        par[1:3],
+        fam
+      )[cbind(seq_len(n), d$y)]
       # Thresholds out of order give the cumulative family a negative
       # probability; the optimiser is turned back from there.
       if (any(pr <= 0)) {
@@ -432,17 +508,28 @@ test_that("with fixed effects only, INLA agrees with the maximum likelihood fit"
       }
       -sum(log(pr))
     }
-    mle <- stats::optim(c(-1, 0, 1, 0, 0), nll, method = "BFGS",
-      control = list(reltol = 1e-12))$par
+    mle <- stats::optim(
+      c(-1, 0, 1, 0, 0),
+      nll,
+      method = "BFGS",
+      control = list(reltol = 1e-12)
+    )$par
     td <- tidy(fit)
-    est <- td$estimate[match(c(paste0("threshold[", 1:3, "|", 2:4, "]"),
-      "x", "gb"), td$term)]
-    se <- td$std.error[match(c(paste0("threshold[", 1:3, "|", 2:4, "]"),
-      "x", "gb"), td$term)]
+    est <- td$estimate[match(
+      c(paste0("threshold[", 1:3, "|", 2:4, "]"), "x", "gb"),
+      td$term
+    )]
+    se <- td$std.error[match(
+      c(paste0("threshold[", 1:3, "|", 2:4, "]"), "x", "gb"),
+      td$term
+    )]
     expect_lt(max(abs(est - mle) / se), 0.15, label = fam)
     if (identical(fam, "cumulative")) {
-      polr <- MASS::polr(factor(y, ordered = TRUE) ~ x + g, data = d,
-        method = "logistic")
+      polr <- MASS::polr(
+        factor(y, ordered = TRUE) ~ x + g,
+        data = d,
+        method = "logistic"
+      )
       expect_equal(unname(c(polr$zeta, coef(polr))), mle, tolerance = 1e-4)
     }
   }
@@ -455,31 +542,56 @@ test_that("fb_kfold() scores groups jointly and refuses folds it cannot use", {
   skip_if_not_installed("INLA")
   skip_on_cran()
   d <- .ord_sim_trial(17L, "cumulative", field = FALSE, n_plant = 4L)
-  fit <- .ord_quiet(flexybayes(stage ~ depth, random = ~ rep + plot, data = d,
-    family = "cumulative", backend = "inla", verbose = FALSE))
+  fit <- .ord_quiet(flexybayes(
+    stage ~ depth,
+    random = ~ rep + plot,
+    data = d,
+    family = "cumulative",
+    backend = "inla",
+    verbose = FALSE
+  ))
   plot_fold <- rep(1:3, length.out = 90L)
   folds <- plot_fold[as.integer(d$plot)]
-  kf <- .ord_quiet(fb_kfold(fit, folds, group = "plot", n_draws = 300L,
-    seed = 1L))
+  kf <- .ord_quiet(fb_kfold(
+    fit,
+    folds,
+    group = "plot",
+    n_draws = 300L,
+    seed = 1L
+  ))
   expect_s3_class(kf, "fb_kfold")
   expect_identical(nrow(kf$pointwise), 90L)
   expect_true(all(kf$pointwise$n_rows == 4L))
   expect_equal(kf$estimates$elpd, sum(kf$pointwise$elpd))
   expect_true(all(is.finite(kf$pointwise$elpd)))
   expect_output(print(kf), "groups of `plot` scored jointly")
-  expect_error(fb_kfold(fit, folds[-1L]),
-    class = "flexybayes_refusal_kfold_folds_invalid")
-  expect_error(fb_kfold(fit, rep(1L, nrow(d))),
-    class = "flexybayes_refusal_kfold_folds_invalid")
-  expect_error(fb_kfold(fit, rep(1:2, length.out = nrow(d)), group = "plot"),
-    class = "flexybayes_refusal_kfold_folds_invalid")
+  expect_error(
+    fb_kfold(fit, folds[-1L]),
+    class = "flexybayes_refusal_kfold_folds_invalid"
+  )
+  expect_error(
+    fb_kfold(fit, rep(1L, nrow(d))),
+    class = "flexybayes_refusal_kfold_folds_invalid"
+  )
+  expect_error(
+    fb_kfold(fit, rep(1:2, length.out = nrow(d)), group = "plot"),
+    class = "flexybayes_refusal_kfold_folds_invalid"
+  )
   rare <- ifelse(d$stage == "Z6", 1L, 2L)
-  expect_error(fb_kfold(fit, rare),
-    class = "flexybayes_refusal_kfold_category_missing_in_training")
-  g <- .ord_quiet(flexybayes(x ~ 1, data = data.frame(x = rnorm(20)),
-    backend = "inla", verbose = FALSE))
-  expect_error(fb_kfold(g, rep(1:2, 10L)),
-    class = "flexybayes_refusal_kfold_family_not_supported")
+  expect_error(
+    fb_kfold(fit, rare),
+    class = "flexybayes_refusal_kfold_category_missing_in_training"
+  )
+  g <- .ord_quiet(flexybayes(
+    x ~ 1,
+    data = data.frame(x = rnorm(20)),
+    backend = "inla",
+    verbose = FALSE
+  ))
+  expect_error(
+    fb_kfold(g, rep(1:2, 10L)),
+    class = "flexybayes_refusal_kfold_family_not_supported"
+  )
 })
 
 
@@ -490,23 +602,37 @@ test_that("the cumulative family carries INLA's threshold prior on brms", {
   skip_on_cran()
   d <- .ord_sim_trial(41L, "cumulative", field = FALSE, n_plant = 4L)
   code_of <- function(formula, ...) {
-    .ord_quiet(flexybayes(formula, random = ~ rep + plot, data = d,
-      family = "cumulative", backend = "brms", return_code = TRUE,
-      verbose = FALSE, ...))
+    .ord_quiet(flexybayes(
+      formula,
+      random = ~ rep + plot,
+      data = d,
+      family = "cumulative",
+      backend = "brms",
+      return_code = TRUE,
+      verbose = FALSE,
+      ...
+    ))
   }
   # Dirichlet(1) on the category probabilities at a linear predictor of zero
   # is the link's density on each ordered threshold, taken where brms
   # reports b_Intercept: its centred thresholds shifted back.
   logit <- code_of(stage ~ depth)
-  expect_match(logit,
+  expect_match(
+    logit,
     "target += logistic_lpdf(Intercept + dot_product(means_X, b) | 0, 1);",
-    fixed = TRUE)
+    fixed = TRUE
+  )
   expect_no_match(logit, "student_t_lpdf(Intercept", fixed = TRUE)
-  expect_match(code_of(stage ~ depth, link = "probit"),
+  expect_match(
+    code_of(stage ~ depth, link = "probit"),
     "target += std_normal_lpdf(Intercept + dot_product(means_X, b));",
-    fixed = TRUE)
-  expect_match(code_of(stage ~ 1),
-    "target += logistic_lpdf(Intercept | 0, 1);", fixed = TRUE)
+    fixed = TRUE
+  )
+  expect_match(
+    code_of(stage ~ 1),
+    "target += logistic_lpdf(Intercept | 0, 1);",
+    fixed = TRUE
+  )
   # prior_fixed_sd reaches the coefficients and leaves the thresholds alone,
   # as on INLA, where the intercept is pinned.
   scaled <- code_of(stage ~ depth, prior_fixed_sd = 1)
@@ -523,12 +649,28 @@ test_that("both families fit on brms, and agree with INLA without the field", {
   for (fam in c("cumulative", "cratio")) {
     d <- .ord_sim_trial(41L, fam, field = FALSE)
     random <- ~ rep + rep:depth + plot
-    fb <- .ord_quiet(flexybayes(stage ~ depth, random = random, data = d,
-      family = fam, backend = "brms", verbose = FALSE, mcmc_verbose = FALSE,
-      chains = 2L, n_samples = 2000L, warmup = 1000L, seed = 1L,
-      control = list(adapt_delta = 0.999)))
-    fi <- .ord_quiet(flexybayes(stage ~ depth, random = random, data = d,
-      family = fam, backend = "inla", verbose = FALSE))
+    fb <- .ord_quiet(flexybayes(
+      stage ~ depth,
+      random = random,
+      data = d,
+      family = fam,
+      backend = "brms",
+      verbose = FALSE,
+      mcmc_verbose = FALSE,
+      chains = 2L,
+      n_samples = 2000L,
+      warmup = 1000L,
+      seed = 1L,
+      control = list(adapt_delta = 0.999)
+    ))
+    fi <- .ord_quiet(flexybayes(
+      stage ~ depth,
+      random = random,
+      data = d,
+      family = fam,
+      backend = "inla",
+      verbose = FALSE
+    ))
     # The brms fit is the reference the agreement below is read against, so
     # a reference that did not mix fails the block.
     dg <- .fb_brms_diagnostics(fb)
@@ -548,17 +690,24 @@ test_that("both families fit on brms, and agree with INLA without the field", {
     expect_identical(dim(p), c(900L, 6L))
     nd <- data.frame(depth = factor(c(30, 120)))
     expect_lt(
-      max(abs(predict(fb, newdata = nd, marginal = TRUE, seed = 1L) -
-        predict(fi, newdata = nd, marginal = TRUE, seed = 1L))),
+      max(abs(
+        predict(fb, newdata = nd, marginal = TRUE, seed = 1L) -
+          predict(fi, newdata = nd, marginal = TRUE, seed = 1L)
+      )),
       0.03,
       label = fam
     )
-    expect_error(residuals(fb),
-      class = "flexybayes_refusal_ordinal_method_not_supported")
+    expect_error(
+      residuals(fb),
+      class = "flexybayes_refusal_ordinal_method_not_supported"
+    )
     if (identical(fam, "cumulative")) {
       # The statement is read back from the program brms compiled.
-      expect_match(fb$extras$ordinal$threshold_prior, "Dirichlet(1)",
-        fixed = TRUE)
+      expect_match(
+        fb$extras$ordinal$threshold_prior,
+        "Dirichlet(1)",
+        fixed = TRUE
+      )
       ps <- prior_summary(fb)
       slot <- ps$slots[ps$slots$slot_id == "stan:threshold:Intercept", ]
       expect_identical(nrow(slot), 1L)

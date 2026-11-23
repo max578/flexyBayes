@@ -98,7 +98,8 @@ dir.create(work_dir, recursive = TRUE, showWarnings = FALSE)
     )
   }
   cat(
-    "[build-parity] .Rbuildignore: ", length(keep),
+    "[build-parity] .Rbuildignore: ",
+    length(keep),
     " pattern(s), all compile.\n",
     sep = ""
   )
@@ -144,16 +145,25 @@ setwd(owd)
 head_sha <- system2("git", c("rev-parse", "--short", "HEAD"), stdout = TRUE)
 cat("[build-parity] HEAD ", head_sha, "\n", sep = "")
 cat(
-  "[build-parity] working tree: ", length(wt_files), " files; ",
-  "git archive: ", length(ga_files), " files\n",
+  "[build-parity] working tree: ",
+  length(wt_files),
+  " files; ",
+  "git archive: ",
+  length(ga_files),
+  " files\n",
   sep = ""
 )
 
-dirty <- system2("git", c("status", "--porcelain", "--untracked-files=no"),
-                 stdout = TRUE)
+dirty <- system2(
+  "git",
+  c("status", "--porcelain", "--untracked-files=no"),
+  stdout = TRUE
+)
 if (length(dirty)) {
   cat(
-    "[build-parity] note: ", length(dirty), " tracked path(s) modified in ",
+    "[build-parity] note: ",
+    length(dirty),
+    " tracked path(s) modified in ",
     "the working tree; the gate compares file LISTS, so this is not a ",
     "failure.\n",
     sep = ""

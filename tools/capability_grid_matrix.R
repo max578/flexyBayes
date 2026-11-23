@@ -94,20 +94,28 @@
     ),
     list(
       model_class = "Heterogeneous residual by factor level",
-      inla = paste0('flexybayes(y ~ env, random = ~ gen, ',
-                    'residual = ~ dsum(~ units | env), data = d_cap)'),
-      brms = paste0('flexybayes(y ~ env, random = ~ gen, ',
-                    'residual = ~ dsum(~ units | env), data = d_cap)')
+      inla = paste0(
+        'flexybayes(y ~ env, random = ~ gen, ',
+        'residual = ~ dsum(~ units | env), data = d_cap)'
+      ),
+      brms = paste0(
+        'flexybayes(y ~ env, random = ~ gen, ',
+        'residual = ~ dsum(~ units | env), data = d_cap)'
+      )
     ),
     list(
       model_class = paste(
         "Baseline heteroscedastic MET: iid genotype, iid",
         "genotype-by-environment and a sectioned residual"
       ),
-      inla = paste0('flexybayes(y ~ env, random = ~ gen + gen:env, ',
-                    'residual = ~ dsum(~ units | env), data = d_cap)'),
-      brms = paste0('flexybayes(y ~ env, random = ~ gen + gen:env, ',
-                    'residual = ~ dsum(~ units | env), data = d_cap)')
+      inla = paste0(
+        'flexybayes(y ~ env, random = ~ gen + gen:env, ',
+        'residual = ~ dsum(~ units | env), data = d_cap)'
+      ),
+      brms = paste0(
+        'flexybayes(y ~ env, random = ~ gen + gen:env, ',
+        'residual = ~ dsum(~ units | env), data = d_cap)'
+      )
     ),
     list(
       model_class = "Factor-analytic genotype-by-environment covariance",
@@ -116,20 +124,28 @@
     ),
     list(
       model_class = "Multi-trait covariance",
-      inla = paste0('flexybayes(y ~ env, random = ~ us(trait):vm(gen, K), ',
-                    'data = d_cap, known_matrices = list(K = k_cap))'),
-      brms = paste0('flexybayes(y ~ env, random = ~ us(trait):vm(gen, K), ',
-                    'data = d_cap, known_matrices = list(K = k_cap))')
+      inla = paste0(
+        'flexybayes(y ~ env, random = ~ us(trait):vm(gen, K), ',
+        'data = d_cap, known_matrices = list(K = k_cap))'
+      ),
+      brms = paste0(
+        'flexybayes(y ~ env, random = ~ us(trait):vm(gen, K), ',
+        'data = d_cap, known_matrices = list(K = k_cap))'
+      )
     ),
     list(
       # The row's own note splits the carriers: INLA takes the sparse
       # precision, brms the dense covariance.
       model_class = "Known-covariance genomic / pedigree random effect",
-      inla = paste0('flexybayes(y ~ env, ',
-                    'random = ~ vm(gen, cov = fb_cov(Q, type = "precision")), ',
-                    'data = d_cap, known_matrices = list(Q = q_cap))'),
-      brms = paste0('flexybayes(y ~ env, random = ~ vm(gen, K), ',
-                    'data = d_cap, known_matrices = list(K = k_cap))')
+      inla = paste0(
+        'flexybayes(y ~ env, ',
+        'random = ~ vm(gen, cov = fb_cov(Q, type = "precision")), ',
+        'data = d_cap, known_matrices = list(Q = q_cap))'
+      ),
+      brms = paste0(
+        'flexybayes(y ~ env, random = ~ vm(gen, K), ',
+        'data = d_cap, known_matrices = list(K = k_cap))'
+      )
     ),
     list(
       # `ped()` and `vm()` are two spellings of one known-covariance term
@@ -141,11 +157,15 @@
       # INLA the sparse precision, brms the dense covariance.
       model_class = "Known-covariance genomic / pedigree random effect",
       spelling_variant = "ped",
-      inla = paste0('flexybayes(y ~ env, ',
-                    'random = ~ ped(gen, cov = fb_cov(Q, type = "precision")), ',
-                    'data = d_cap, known_matrices = list(Q = q_cap))'),
-      brms = paste0('flexybayes(y ~ env, random = ~ ped(gen, K), ',
-                    'data = d_cap, known_matrices = list(K = k_cap))')
+      inla = paste0(
+        'flexybayes(y ~ env, ',
+        'random = ~ ped(gen, cov = fb_cov(Q, type = "precision")), ',
+        'data = d_cap, known_matrices = list(Q = q_cap))'
+      ),
+      brms = paste0(
+        'flexybayes(y ~ env, random = ~ ped(gen, K), ',
+        'data = d_cap, known_matrices = list(K = k_cap))'
+      )
     ),
     list(
       model_class = "Separable AR1 spatial field",
@@ -164,24 +184,36 @@
     ),
     list(
       model_class = "Exact sufficient-statistic aggregation (binomial, Poisson)",
-      inla = paste0('flexybayes(cnt ~ env, random = ~ gen, data = d_agg, ',
-                    'aggregate = TRUE, family = "poisson")'),
-      brms = paste0('flexybayes(cnt ~ env, random = ~ gen, data = d_agg, ',
-                    'aggregate = TRUE, family = "poisson")')
+      inla = paste0(
+        'flexybayes(cnt ~ env, random = ~ gen, data = d_agg, ',
+        'aggregate = TRUE, family = "poisson")'
+      ),
+      brms = paste0(
+        'flexybayes(cnt ~ env, random = ~ gen, data = d_agg, ',
+        'aggregate = TRUE, family = "poisson")'
+      )
     ),
     list(
       model_class = "Exact sufficient-statistic aggregation (Gaussian)",
-      inla = paste0('flexybayes(y ~ env, random = ~ gen, data = d_agg, ',
-                    'aggregate = TRUE)'),
-      brms = paste0('flexybayes(y ~ env, random = ~ gen, data = d_agg, ',
-                    'aggregate = TRUE)')
+      inla = paste0(
+        'flexybayes(y ~ env, random = ~ gen, data = d_agg, ',
+        'aggregate = TRUE)'
+      ),
+      brms = paste0(
+        'flexybayes(y ~ env, random = ~ gen, data = d_agg, ',
+        'aggregate = TRUE)'
+      )
     ),
     list(
       model_class = "Per-trial separable AR1 field",
-      inla = paste0('flexybayes(y ~ 1, random = ~ id(trial):ar1(row):ar1(col), ',
-                    'data = d_ar1_at_trial)'),
-      brms = paste0('flexybayes(y ~ 1, random = ~ id(trial):ar1(row):ar1(col), ',
-                    'data = d_ar1_at_trial)')
+      inla = paste0(
+        'flexybayes(y ~ 1, random = ~ id(trial):ar1(row):ar1(col), ',
+        'data = d_ar1_at_trial)'
+      ),
+      brms = paste0(
+        'flexybayes(y ~ 1, random = ~ id(trial):ar1(row):ar1(col), ',
+        'data = d_ar1_at_trial)'
+      )
     ),
     list(
       model_class = "Grouped temporal AR1 field",
@@ -207,12 +239,18 @@
     stop(
       "The capability matrix and the grid's M section have drifted apart.\n",
       if (length(missing) > 0L) {
-        paste0("  matrix rows with no grid cell: ",
-               paste(missing, collapse = " | "), "\n")
+        paste0(
+          "  matrix rows with no grid cell: ",
+          paste(missing, collapse = " | "),
+          "\n"
+        )
       },
       if (length(extra) > 0L) {
-        paste0("  grid cells naming no matrix row: ",
-               paste(extra, collapse = " | "), "\n")
+        paste0(
+          "  grid cells naming no matrix row: ",
+          paste(extra, collapse = " | "),
+          "\n"
+        )
       },
       "Every capability cell is executed, or the execution gate fails.",
       call. = FALSE
@@ -223,23 +261,30 @@
 
 .fb_capability_grid_cells <- function(cap, m_calls) {
   cells <- data.frame(
-    cell = character(0), model_class = character(0),
-    spelling = character(0), backend = character(0),
-    verdict = character(0), stringsAsFactors = FALSE
+    cell = character(0),
+    model_class = character(0),
+    spelling = character(0),
+    backend = character(0),
+    verdict = character(0),
+    stringsAsFactors = FALSE
   )
   for (spec in m_calls) {
     row <- cap[cap$model_class == spec$model_class, , drop = FALSE]
     for (be in c("inla", "brms")) {
-      key <- paste0("cap-", .fb_capability_grid_slug(spec$model_class), "-",
-                    be)
-      if (!key %in% cells$cell) cells <- rbind(cells, data.frame(
-        cell = key,
-        model_class = spec$model_class,
-        spelling = row$spelling,
-        backend = be,
-        verdict = row[[be]],
-        stringsAsFactors = FALSE
-      ))
+      key <- paste0("cap-", .fb_capability_grid_slug(spec$model_class), "-", be)
+      if (!key %in% cells$cell) {
+        cells <- rbind(
+          cells,
+          data.frame(
+            cell = key,
+            model_class = spec$model_class,
+            spelling = row$spelling,
+            backend = be,
+            verdict = row[[be]],
+            stringsAsFactors = FALSE
+          )
+        )
+      }
     }
   }
   cells

@@ -3,7 +3,6 @@
 # the loadings, and moment starting values for the loadings and specific
 # SDs. None of them reads an engine.
 
-
 # .fb_fa_cell_moments(): per level of `outer`, the cell means of `inner`
 # and the moment estimate of the genetic variance.
 #

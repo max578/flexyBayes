@@ -434,9 +434,13 @@
     pairs <- chol_band(lev, k)
     name <- function(a, b) paste0("env:gen!env_", lev[a], ":", lev[b])
     U <- diag(length(lev))
-    U[pairs] <- vapply(seq_len(nrow(pairs)), function(i) {
-      vc[[name(pairs[i, 1L], pairs[i, 2L])]]
-    }, numeric(1))
+    U[pairs] <- vapply(
+      seq_len(nrow(pairs)),
+      function(i) {
+        vc[[name(pairs[i, 1L], pairs[i, 2L])]]
+      },
+      numeric(1)
+    )
     D <- vapply(seq_along(lev), function(a) vc[[name(a, a)]], numeric(1))
     list(lev = lev, U = U, D = D, band = U[pairs])
   }

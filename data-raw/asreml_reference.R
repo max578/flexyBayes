@@ -49,31 +49,42 @@ wald <- function(x) {
 data(john.alpha, package = "agridat")
 
 alpha_row <- function(label, d) {
-  m <- asreml(yield ~ rep, random = ~ rep:block + gen, data = d,
-              trace = FALSE)
+  m <- asreml(yield ~ rep, random = ~ rep:block + gen, data = d, trace = FALSE)
   h <- vpredict(m, h2 ~ V2 / (V2 + V3))
   w <- wald(h)
   data.frame(
-    design = label, n = nrow(d),
-    h2 = h$Estimate, se = h$SE,
-    lower = unname(w[["lower"]]), upper = unname(w[["upper"]]),
+    design = label,
+    n = nrow(d),
+    h2 = h$Estimate,
+    se = h$SE,
+    lower = unname(w[["lower"]]),
+    upper = unname(w[["upper"]]),
     stringsAsFactors = FALSE
   )
 }
 
 alpha <- rbind(
   alpha_row("24 genotypes, 3 reps (whole)", john.alpha),
-  do.call(rbind, lapply(c(12L, 8L, 6L), function(g) {
-    keep <- levels(john.alpha$gen)[seq_len(g)]
-    alpha_row(paste0(g, " genotypes, 3 reps"),
-              droplevels(subset(john.alpha, gen %in% keep)))
-  })),
-  do.call(rbind, lapply(c(0.25, 0.50, 0.65), function(frac) {
-    set.seed(2026)
-    d <- droplevels(john.alpha[-sample(nrow(john.alpha),
-                                       round(frac * nrow(john.alpha))), ])
-    alpha_row(paste0(100 * frac, "% of plots dropped at random"), d)
-  }))
+  do.call(
+    rbind,
+    lapply(c(12L, 8L, 6L), function(g) {
+      keep <- levels(john.alpha$gen)[seq_len(g)]
+      alpha_row(
+        paste0(g, " genotypes, 3 reps"),
+        droplevels(subset(john.alpha, gen %in% keep))
+      )
+    })
+  ),
+  do.call(
+    rbind,
+    lapply(c(0.25, 0.50, 0.65), function(frac) {
+      set.seed(2026)
+      d <- droplevels(john.alpha[
+        -sample(nrow(john.alpha), round(frac * nrow(john.alpha))),
+      ])
+      alpha_row(paste0(100 * frac, "% of plots dropped at random"), d)
+    })
+  )
 )
 
 # --- 2. dasilva.maize: the factor-analytic multi-environment trial ------ #
@@ -81,15 +92,23 @@ alpha <- rbind(
 data(dasilva.maize, package = "agridat")
 d <- dasilva.maize[order(dasilva.maize$env, dasilva.maize$gen), ]
 
-met_fit <- asreml(yield ~ env, random = ~ fa(env, 1):gen,
-                  residual = ~ dsum(~ units | env), data = d,
-                  trace = FALSE, maxit = 40)
+met_fit <- asreml(
+  yield ~ env,
+  random = ~ fa(env, 1):gen,
+  residual = ~ dsum(~ units | env),
+  data = d,
+  trace = FALSE,
+  maxit = 40
+)
 stopifnot(isTRUE(met_fit$converge))
 
 vc <- summary(met_fit)$varcomp
 met_varcomp <- data.frame(
-  term = rownames(vc), component = vc$component, se = vc$std.error,
-  z = vc$z.ratio, stringsAsFactors = FALSE
+  term = rownames(vc),
+  component = vc$component,
+  se = vc$std.error,
+  z = vc$z.ratio,
+  stringsAsFactors = FALSE
 )
 
 # Components 1-9 are the environment-specific variances, 10-18 the
@@ -97,9 +116,14 @@ met_varcomp <- data.frame(
 met_functional <- function(label, form) {
   x <- vpredict(met_fit, form)
   w <- wald(x)
-  data.frame(functional = label, estimate = x$Estimate, se = x$SE,
-             lower = unname(w[["lower"]]), upper = unname(w[["upper"]]),
-             stringsAsFactors = FALSE)
+  data.frame(
+    functional = label,
+    estimate = x$Estimate,
+    se = x$SE,
+    lower = unname(w[["lower"]]),
+    upper = unname(w[["upper"]]),
+    stringsAsFactors = FALSE
+  )
 }
 
 met_derived <- rbind(
@@ -109,8 +133,10 @@ met_derived <- rbind(
 )
 
 asreml_reference <- list(
-  stamp = stamp, alpha = alpha,
-  met_varcomp = met_varcomp, met_derived = met_derived
+  stamp = stamp,
+  alpha = alpha,
+  met_varcomp = met_varcomp,
+  met_derived = met_derived
 )
 
 saveRDS(asreml_reference, "inst/extdata/asreml_reference.rds")

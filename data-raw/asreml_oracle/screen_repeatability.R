@@ -18,8 +18,11 @@
 # deterministic and small movement is expected; a component that doubles
 # between identical calls is not small movement.
 
-.libPaths(path.expand(c(Sys.getenv("FB_LIB"),
-                        "~/Library/R/arm64/4.5/library", .libPaths())))
+.libPaths(path.expand(c(
+  Sys.getenv("FB_LIB"),
+  "~/Library/R/arm64/4.5/library",
+  .libPaths()
+)))
 suppressMessages(library(flexyBayes))
 options(flexyBayes.silence_default_prior_note = TRUE)
 
@@ -35,8 +38,12 @@ met <- function(n_env = NULL, n_gen = NULL) {
   d$gen <- factor(d$gen)
   d$rep <- factor(d$rep)
   d <- d[!is.na(d$yield), ]
-  if (!is.null(n_env)) d <- d[d$env %in% levels(d$env)[seq_len(n_env)], ]
-  if (!is.null(n_gen)) d <- d[d$gen %in% levels(d$gen)[seq_len(n_gen)], ]
+  if (!is.null(n_env)) {
+    d <- d[d$env %in% levels(d$env)[seq_len(n_env)], ]
+  }
+  if (!is.null(n_gen)) {
+    d <- d[d$gen %in% levels(d$gen)[seq_len(n_gen)], ]
+  }
   d$env <- droplevels(d$env)
   d$gen <- droplevels(d$gen)
   d <- d[order(d$env, d$gen), ]
@@ -59,8 +66,11 @@ structures <- list(
     d = function() met(),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ gen,
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~gen,
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -68,8 +78,11 @@ structures <- list(
     d = function() met(),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ env:rep,
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~ env:rep,
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -77,8 +90,11 @@ structures <- list(
     d = function() met(),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ diag(env):gen,
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~ diag(env):gen,
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -86,8 +102,12 @@ structures <- list(
     d = function() met(),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ gen, residual = ~ dsum(~ units | env),
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~gen,
+        residual = ~ dsum(~ units | env),
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -95,8 +115,12 @@ structures <- list(
     d = function() met(),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ diag(env):gen, residual = ~ dsum(~ units | env),
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~ diag(env):gen,
+        residual = ~ dsum(~ units | env),
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -104,8 +128,11 @@ structures <- list(
     d = function() met(n_env = 2L),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ us(env):gen,
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~ us(env):gen,
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -113,8 +140,11 @@ structures <- list(
     d = function() met(n_env = 3L),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ us(env):gen,
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~ us(env):gen,
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -122,8 +152,11 @@ structures <- list(
     d = function() met(n_gen = 30L),
     f = function(d) {
       flexybayes(
-        yield ~ env, random = ~ fa(env, 1):gen,
-        data = d, backend = "inla", verbose = FALSE
+        yield ~ env,
+        random = ~ fa(env, 1):gen,
+        data = d,
+        backend = "inla",
+        verbose = FALSE
       )
     }
   ),
@@ -144,15 +177,20 @@ structures <- list(
 id <- Sys.getenv("FB_STRUCT")
 out <- Sys.getenv("FB_SCREEN_OUT")
 st <- structures[[id]]
-if (is.null(st)) stop("unknown structure: ", id, call. = FALSE)
+if (is.null(st)) {
+  stop("unknown structure: ", id, call. = FALSE)
+}
 
 d <- st$d()
 runs <- list()
 for (i in seq_len(N_RUNS)) {
   f <- tryCatch(suppressWarnings(st$f(d)), error = function(e) e)
   if (inherits(f, "error")) {
-    cat(sprintf("%s\tERROR\t%s\n", id, substr(conditionMessage(f), 1, 90)),
-        file = out, append = TRUE)
+    cat(
+      sprintf("%s\tERROR\t%s\n", id, substr(conditionMessage(f), 1, 90)),
+      file = out,
+      append = TRUE
+    )
     quit(save = "no", status = 0)
   }
   v <- summary(f)$varcomp
@@ -162,17 +200,23 @@ for (i in seq_len(N_RUNS)) {
 
 comps <- Reduce(intersect, lapply(runs, names))
 comps <- comps[!startsWith(comps, "cor_") & !startsWith(comps, "rho_")]
-resid <- vapply(runs, function(r) {
-  s <- r[names(r) == "sigma"]
-  if (length(s)) unname(s[[1]]) else stats::median(r, na.rm = TRUE)
-}, numeric(1))
+resid <- vapply(
+  runs,
+  function(r) {
+    s <- r[names(r) == "sigma"]
+    if (length(s)) unname(s[[1]]) else stats::median(r, na.rm = TRUE)
+  },
+  numeric(1)
+)
 
 flip <- FALSE
 ratio_max <- 1
 for (cm in setdiff(comps, "sigma")) {
   vals <- vapply(runs, function(r) unname(r[[cm]]), numeric(1))
   collapsed <- vals < COLLAPSE_FRACTION * resid
-  if (any(collapsed) && !all(collapsed)) flip <- TRUE
+  if (any(collapsed) && !all(collapsed)) {
+    flip <- TRUE
+  }
   live <- vals[!collapsed]
   if (length(live) > 1 && min(live) > 0) {
     ratio_max <- max(ratio_max, max(live) / min(live))
@@ -215,10 +259,25 @@ probe_txt <- if (is.null(probe)) {
     probe$delta
   )
 }
+cat(
+  sprintf(
+    "%s\t%s\tn_comp=%d\tmax_ratio=%.2f\tcollapse_flip=%s\t%s\truns=%d\n",
+    id,
+    verdict,
+    length(comps),
+    ratio_max,
+    flip,
+    probe_txt,
+    N_RUNS
+  ),
+  file = out,
+  append = TRUE
+)
 cat(sprintf(
-      "%s\t%s\tn_comp=%d\tmax_ratio=%.2f\tcollapse_flip=%s\t%s\truns=%d\n",
-      id, verdict, length(comps), ratio_max, flip, probe_txt, N_RUNS
-    ),
-    file = out, append = TRUE)
-cat(sprintf("%-16s %-14s max_ratio=%6.2f flip=%-5s %s\n",
-            id, verdict, ratio_max, flip, probe_txt))
+  "%-16s %-14s max_ratio=%6.2f flip=%-5s %s\n",
+  id,
+  verdict,
+  ratio_max,
+  flip,
+  probe_txt
+))

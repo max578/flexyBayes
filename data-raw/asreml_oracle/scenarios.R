@@ -8,7 +8,6 @@ SEED <- 20260911L
 
 scenario_registry <- function() {
   list(
-
     # ---- 01 fixed effects + one iid random intercept -------------------- #
     "01_iid_intercept" = list(
       label = "Fixed genotype effects with an iid replicate effect",
@@ -24,12 +23,21 @@ scenario_registry <- function() {
         d
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ gen, random = ~ rep,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ gen,
+          random = ~rep,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ gen, random = ~ rep,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ gen,
+          random = ~rep,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(list(asreml = "rep", flexybayes = "sd_rep")),
       blup = list(list(asreml = "rep", flexybayes = "rep", label = "rep"))
@@ -50,12 +58,21 @@ scenario_registry <- function() {
         d
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ gen, random = ~ rep + rep:block,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ gen,
+          random = ~ rep + rep:block,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ gen, random = ~ rep + rep:block,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ gen,
+          random = ~ rep + rep:block,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(list(asreml = "rep", flexybayes = "sd_rep")),
       blup = list(list(asreml = "rep", flexybayes = "rep", label = "rep"))
@@ -79,12 +96,21 @@ scenario_registry <- function() {
         d
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ env, random = ~ diag(env):gen,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ env,
+          random = ~ diag(env):gen,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ env, random = ~ diag(env):gen,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ env,
+          random = ~ diag(env):gen,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(),
       blup = list()
@@ -106,14 +132,23 @@ scenario_registry <- function() {
         d
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ env, random = ~ gen,
-                       residual = ~ dsum(~ units | env),
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ env,
+          random = ~gen,
+          residual = ~ dsum(~ units | env),
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ env, random = ~ gen,
-                               residual = ~ dsum(~ units | env),
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ env,
+          random = ~gen,
+          residual = ~ dsum(~ units | env),
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(list(asreml = "gen", flexybayes = "sd_gen")),
       blup = list(list(asreml = "gen", flexybayes = "gen", label = "gen"))
@@ -146,12 +181,21 @@ scenario_registry <- function() {
         d
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ env, random = ~ us(env):gen,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ env,
+          random = ~ us(env):gen,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ env, random = ~ us(env):gen,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ env,
+          random = ~ us(env):gen,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(),
       blup = list(),
@@ -164,8 +208,11 @@ scenario_registry <- function() {
       correlations = list(
         list(
           label = "gen, C1 vs C2",
-          asreml = c(v1 = "env:gen!env_C1:C1", v2 = "env:gen!env_C2:C2",
-                     cov = "env:gen!env_C2:C1"),
+          asreml = c(
+            v1 = "env:gen!env_C1:C1",
+            v2 = "env:gen!env_C2:C2",
+            cov = "env:gen!env_C2:C1"
+          ),
           flexybayes = "cor_gen__envC1__envC2"
         )
       )
@@ -191,32 +238,50 @@ scenario_registry <- function() {
         d
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ env, random = ~ us(env):gen,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ env,
+          random = ~ us(env):gen,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ env, random = ~ us(env):gen,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ env,
+          random = ~ us(env):gen,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(),
       blup = list(),
       correlations = list(
         list(
           label = "gen, C1 vs C2",
-          asreml = c(v1 = "env:gen!env_C1:C1", v2 = "env:gen!env_C2:C2",
-                     cov = "env:gen!env_C2:C1"),
+          asreml = c(
+            v1 = "env:gen!env_C1:C1",
+            v2 = "env:gen!env_C2:C2",
+            cov = "env:gen!env_C2:C1"
+          ),
           flexybayes = "cor_gen__envC1__envC2"
         ),
         list(
           label = "gen, C1 vs C3",
-          asreml = c(v1 = "env:gen!env_C1:C1", v2 = "env:gen!env_C3:C3",
-                     cov = "env:gen!env_C3:C1"),
+          asreml = c(
+            v1 = "env:gen!env_C1:C1",
+            v2 = "env:gen!env_C3:C3",
+            cov = "env:gen!env_C3:C1"
+          ),
           flexybayes = "cor_gen__envC1__envC3"
         ),
         list(
           label = "gen, C2 vs C3",
-          asreml = c(v1 = "env:gen!env_C2:C2", v2 = "env:gen!env_C3:C3",
-                     cov = "env:gen!env_C3:C2"),
+          asreml = c(
+            v1 = "env:gen!env_C2:C2",
+            v2 = "env:gen!env_C3:C3",
+            cov = "env:gen!env_C3:C2"
+          ),
           flexybayes = "cor_gen__envC2__envC3"
         )
       )
@@ -251,15 +316,22 @@ scenario_registry <- function() {
       },
       asreml = function(d) {
         asreml::asreml(
-          fixed = yield ~ gen, random = ~ rep,
+          fixed = yield ~ gen,
+          random = ~rep,
           weights = wt, # nolint: object_usage_linter.
-          data = d, trace = FALSE
+          data = d,
+          trace = FALSE
         )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ gen, random = ~ rep,
-                               weights = d$wt, data = d,
-                               backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ gen,
+          random = ~rep,
+          weights = d$wt,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(list(asreml = "rep", flexybayes = "sd_rep")),
       blup = list(list(asreml = "rep", flexybayes = "rep", label = "rep"))
@@ -283,14 +355,23 @@ scenario_registry <- function() {
         d
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ env, random = ~ diag(env):gen,
-                       residual = ~ dsum(~ units | env),
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ env,
+          random = ~ diag(env):gen,
+          residual = ~ dsum(~ units | env),
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ env, random = ~ diag(env):gen,
-                               residual = ~ dsum(~ units | env),
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ env,
+          random = ~ diag(env):gen,
+          residual = ~ dsum(~ units | env),
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(),
       blup = list()
@@ -314,8 +395,7 @@ scenario_registry <- function() {
     # exists to catch.
 
     "17_v1_alpha_nested" = list(
-      label =
-        "Alpha lattice: intercept-only against genotype-fixed, two strata",
+      label = "Alpha lattice: intercept-only against genotype-fixed, two strata",
       registry_row = "Nested and interacted iid terms",
       factor_cols = c("gen", "rep", "block"),
       data = function() {
@@ -328,20 +408,38 @@ scenario_registry <- function() {
         d
       },
       asreml_protected = function(d) {
-        asreml::asreml(fixed = yield ~ 1, random = ~ rep + rep:block,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ 1,
+          random = ~ rep + rep:block,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes_protected = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ 1, random = ~ rep + rep:block,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ 1,
+          random = ~ rep + rep:block,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       asreml = function(d) {
-        asreml::asreml(fixed = yield ~ gen, random = ~ rep + rep:block,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = yield ~ gen,
+          random = ~ rep + rep:block,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = yield ~ gen, random = ~ rep + rep:block,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = yield ~ gen,
+          random = ~ rep + rep:block,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(list(asreml = "rep", flexybayes = "sd_rep")),
       blup = list(list(asreml = "rep", flexybayes = "rep", label = "rep")),
@@ -357,8 +455,7 @@ scenario_registry <- function() {
     ),
 
     "18_v1_sim_met_candidates" = list(
-      label =
-        "Twenty sites by ten plots: one protected covariate and six candidates",
+      label = "Twenty sites by ten plots: one protected covariate and six candidates",
       registry_row = "Simple iid random intercept",
       factor_cols = c("site"),
       data = function() {
@@ -372,28 +469,49 @@ scenario_registry <- function() {
         u <- stats::rnorm(n_site, sd = 0.7)
         # Two candidates carry signal and four do not, so a selection that
         # keeps everything and a selection that keeps nothing are both wrong.
-        y <- 1 + 0.8 * x[, "x_prot"] + 0.6 * x[, "c1"] - 0.5 * x[, "c4"] +
-          u[as.integer(site)] + stats::rnorm(n)
+        y <- 1 +
+          0.8 * x[, "x_prot"] +
+          0.6 * x[, "c1"] -
+          0.5 * x[, "c4"] +
+          u[as.integer(site)] +
+          stats::rnorm(n)
         d <- data.frame(y = y, site = site, x)
         rownames(d) <- NULL
         d
       },
       asreml_protected = function(d) {
-        asreml::asreml(fixed = y ~ x_prot, random = ~ site,
-                       data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = y ~ x_prot,
+          random = ~site,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes_protected = function(d) {
-        flexyBayes::flexybayes(fixed = y ~ x_prot, random = ~ site,
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = y ~ x_prot,
+          random = ~site,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       asreml = function(d) {
-        asreml::asreml(fixed = y ~ x_prot + c1 + c2 + c3 + c4 + c5 + c6,
-                       random = ~ site, data = d, trace = FALSE)
+        asreml::asreml(
+          fixed = y ~ x_prot + c1 + c2 + c3 + c4 + c5 + c6,
+          random = ~site,
+          data = d,
+          trace = FALSE
+        )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = y ~ x_prot + c1 + c2 + c3 + c4 + c5 + c6,
-                               random = ~ site, data = d,
-                               backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = y ~ x_prot + c1 + c2 + c3 + c4 + c5 + c6,
+          random = ~site,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(list(asreml = "site", flexybayes = "sd_site")),
       blup = list(list(asreml = "site", flexybayes = "site", label = "site")),
@@ -407,8 +525,7 @@ scenario_registry <- function() {
     ),
 
     "19_v1_random_slope" = list(
-      label =
-        "Correlated random intercept and slope on a repeated-measures trial",
+      label = "Correlated random intercept and slope on a repeated-measures trial",
       registry_row = "Correlated slope",
       factor_cols = c("Subject"),
       data = function() {
@@ -421,45 +538,58 @@ scenario_registry <- function() {
         asreml::asreml(
           fixed = Reaction ~ 1,
           random = ~ str(~ Subject + Days:Subject, ~ us(2):id(Subject)),
-          data = d, trace = FALSE
+          data = d,
+          trace = FALSE
         )
       },
       flexybayes_protected = function(d) {
-        flexyBayes::flexybayes(fixed = Reaction ~ 1 + (Days | Subject),
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = Reaction ~ 1 + (Days | Subject),
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       asreml = function(d) {
         asreml::asreml(
           fixed = Reaction ~ Days,
           random = ~ str(~ Subject + Days:Subject, ~ us(2):id(Subject)),
-          data = d, trace = FALSE
+          data = d,
+          trace = FALSE
         )
       },
       flexybayes = function(d) {
-        flexyBayes::flexybayes(fixed = Reaction ~ Days + (Days | Subject),
-                               data = d, backend = "inla", verbose = FALSE)
+        flexyBayes::flexybayes(
+          fixed = Reaction ~ Days + (Days | Subject),
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        )
       },
       ratios = list(),
       blup = list(),
       correlations = list(
         list(
           label = "Subject, intercept vs slope",
-          asreml = c(v1 = "Subject+Days:Subject!us(2)_1:1",
-                     v2 = "Subject+Days:Subject!us(2)_2:2",
-                     cov = "Subject+Days:Subject!us(2)_2:1"),
+          asreml = c(
+            v1 = "Subject+Days:Subject!us(2)_1:1",
+            v2 = "Subject+Days:Subject!us(2)_2:2",
+            cov = "Subject+Days:Subject!us(2)_2:1"
+          ),
           flexybayes = "cor_Subject__Intercept__Days"
         )
       ),
       varcomp_map = c(
-        "Subject+Days:Subject!us(2)_1:1" =
-          "Precision for Subject_cor_Days_id (component 1)",
-        "Subject+Days:Subject!us(2)_2:2" =
-          "Precision for Subject_cor_Days_id (component 2)",
+        "Subject+Days:Subject!us(2)_1:1" = "Precision for Subject_cor_Days_id (component 1)",
+        "Subject+Days:Subject!us(2)_2:2" = "Precision for Subject_cor_Days_id (component 2)",
         "units!R" = "Precision for the Gaussian observations"
       ),
       blup_v1 = list(
-        list(asreml = "Subject", flexybayes = "Days | Subject",
-             label = "Subject intercept and slope")
+        list(
+          asreml = "Subject",
+          flexybayes = "Days | Subject",
+          label = "Subject intercept and slope"
+        )
       )
     )
   )

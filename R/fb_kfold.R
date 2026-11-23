@@ -112,11 +112,27 @@ fb_kfold <- function(
     }
     fold_seed <- if (is.null(seed)) NULL else as.integer(seed) + f
     loglik <- if (identical(ord$engine, "brms")) {
-      .fb_kfold_loglik_brms(fit, data, held, scored, codes, n_draws,
-        fold_seed, ...)
+      .fb_kfold_loglik_brms(
+        fit,
+        data,
+        held,
+        scored,
+        codes,
+        n_draws,
+        fold_seed,
+        ...
+      )
     } else {
-      .fb_kfold_loglik_inla(fit, data, held, scored, codes, n_draws,
-        fold_seed, ...)
+      .fb_kfold_loglik_inla(
+        fit,
+        data,
+        held,
+        scored,
+        codes,
+        n_draws,
+        fold_seed,
+        ...
+      )
     }
     by_group <- split(seq_along(scored), groups[scored])
     pointwise[[f]] <- data.frame(
@@ -381,13 +397,16 @@ print.fb_kfold <- function(x, ...) {
   refit <- .fb_kfold_refit(fit, data[!held, , drop = FALSE], "full", ...)
   newdata <- data[scored, , drop = FALSE]
   newdata[[.FB_ORDINAL_RESPONSE]] <- codes[scored]
-  .fb_ordinal_seeded(seed, brms::log_lik(
-    refit$brms,
-    newdata = newdata,
-    allow_new_levels = TRUE,
-    sample_new_levels = "gaussian",
-    ndraws = min(n_draws, brms::ndraws(refit$brms))
-  ))
+  .fb_ordinal_seeded(
+    seed,
+    brms::log_lik(
+      refit$brms,
+      newdata = newdata,
+      allow_new_levels = TRUE,
+      sample_new_levels = "gaussian",
+      ndraws = min(n_draws, brms::ndraws(refit$brms))
+    )
+  )
 }
 
 #' Log probability of each observed category in each draw

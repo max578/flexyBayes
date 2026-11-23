@@ -167,9 +167,12 @@ model_c_reference <- list(
 saveRDS(model_c_reference, "inst/extdata/model_c_reference.rds")
 cat("written inst/extdata/model_c_reference.rds\n")
 print(model_c_reference$stamp)
-print(round(cbind(
-  gxe_true = sd_gxe^2,
-  gxe_asreml = model_c_reference$asreml$gxe_var,
-  res_true = sd_res^2,
-  res_asreml = model_c_reference$asreml$res_var
-), 4))
+print(round(
+  cbind(
+    gxe_true = sd_gxe^2,
+    gxe_asreml = model_c_reference$asreml$gxe_var,
+    res_true = sd_res^2,
+    res_asreml = model_c_reference$asreml$res_var
+  ),
+  4
+))

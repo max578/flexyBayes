@@ -230,8 +230,10 @@
         " outside the model's ",
         record$K,
         " categories (",
-        paste(utils::head(unique(as.character(y[unknown])), 3L),
-          collapse = ", "),
+        paste(
+          utils::head(unique(as.character(y[unknown])), 3L),
+          collapse = ", "
+        ),
         "). The categories are ",
         paste(record$levels, collapse = ", "),
         "."
@@ -566,8 +568,12 @@
     logit = stats::plogis(x),
     probit = stats::pnorm(x),
     cloglog = -expm1(-exp(x)),
-    stop("flexyBayes internal error: ordinal link \"", link, "\".",
-      call. = FALSE)
+    stop(
+      "flexyBayes internal error: ordinal link \"",
+      link,
+      "\".",
+      call. = FALSE
+    )
   )
 }
 
@@ -646,8 +652,9 @@
   out <- 0
   for (j in seq_along(rule$nodes)) {
     shifted <- eta + sqrt(2 * v) * rule$nodes[[j]]
-    out <- out + rule$weights[[j]] *
-      .fb_ordinal_probs(shifted, tau, family, link)
+    out <- out +
+      rule$weights[[j]] *
+        .fb_ordinal_probs(shifted, tau, family, link)
   }
   out / sqrt(pi)
 }
@@ -837,7 +844,9 @@
     logit = paste0("logistic_lpdf(", thresholds, " | 0, 1)"),
     probit = paste0("std_normal_lpdf(", thresholds, ")"),
     stop(
-      "flexyBayes internal error: cumulative link \"", link, "\" on brms.",
+      "flexyBayes internal error: cumulative link \"",
+      link,
+      "\" on brms.",
       call. = FALSE
     )
   )

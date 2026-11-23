@@ -9,7 +9,6 @@
 # surface. A method that reads a mean response, a residual or a per-row
 # likelihood refuses by name.
 
-
 # Draws ------------------------------------------------------------------------
 
 #' Evaluate under a seed when one is given
@@ -56,8 +55,10 @@
   if (anyNA(idx)) {
     stop(
       "flexyBayes internal error: the INLA draws carry no row ",
-      paste(wanted[is.na(idx)][seq_len(min(3L, sum(is.na(idx))))],
-        collapse = ", "),
+      paste(
+        wanted[is.na(idx)][seq_len(min(3L, sum(is.na(idx))))],
+        collapse = ", "
+      ),
       ".",
       call. = FALSE
     )
@@ -125,7 +126,8 @@
     .fb_ordinal_latent_rows(
       latent,
       paste0("Predictor:", ord$user_rows[rows])
-    ) - shift
+    ) -
+      shift
   }
   # A model with no random term and no threshold hyperparameter (the
   # continuation ratio with fixed effects only) carries no hyperparameter.
@@ -157,8 +159,10 @@
   m <- m[keep, , drop = FALSE]
   cn <- colnames(m)
   tau_cols <- paste0("b_Intercept[", seq_len(ord$K - 1L), "]")
-  b_cols <- setdiff(.brms_mean_b_cols(cn, .brms_dpar_names(object$brms)),
-    tau_cols)
+  b_cols <- setdiff(
+    .brms_mean_b_cols(cn, .brms_dpar_names(object$brms)),
+    tau_cols
+  )
   beta <- as.matrix(m[, b_cols, drop = FALSE])
   colnames(beta) <- sub("^b_", "", b_cols)
   sd_cols <- grep("^sd_.*__Intercept$", cn, value = TRUE)
@@ -401,10 +405,13 @@ fitted.flexybayes_ordinal <- function(
   ord <- object$extras$ordinal
   n_draws <- .fb_ordinal_check_n_draws(n_draws)
   if (identical(ord$engine, "brms")) {
-    ep <- .fb_ordinal_seeded(seed, brms::posterior_epred(
-      object$brms,
-      ndraws = min(n_draws, brms::ndraws(object$brms))
-    ))
+    ep <- .fb_ordinal_seeded(
+      seed,
+      brms::posterior_epred(
+        object$brms,
+        ndraws = min(n_draws, brms::ndraws(object$brms))
+      )
+    )
     out <- if (isTRUE(summary)) apply(ep, c(2L, 3L), mean) else unname(ep)
   } else {
     dr <- .fb_ordinal_draws_inla(
