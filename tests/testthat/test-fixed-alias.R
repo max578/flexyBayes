@@ -48,23 +48,32 @@ fa_fit <- function(...) {
 
 # --- the default --------------------------------------------------------- #
 
+fa_expect_refusal <- function(shape) {
+  err <- tryCatch(
+    flexybayes(
+      fa_fixed,
+      random = fa_random,
+      data = alias_design(shape),
+      backend = "inla",
+      verbose = FALSE
+    ),
+    error = function(e) e
+  )
+  expect_s3_class(err, "flexybayes_refusal_fixed_effects_aliased")
+  expect_identical(sort(err$columns), fa_oracle(shape)$subsets$all$aliased)
+  expect_match(conditionMessage(err), "fixed_alias = \"drop\"", fixed = TRUE)
+  expect_match(conditionMessage(err), err$columns[[1L]], fixed = TRUE)
+}
+
 test_that("flexybayes() refuses an aliased fixed part by default and names asreml's aliased columns", {
-  for (shape in c("small", "study")) {
-    err <- tryCatch(
-      flexybayes(
-        fa_fixed,
-        random = fa_random,
-        data = alias_design(shape),
-        backend = "inla",
-        verbose = FALSE
-      ),
-      error = function(e) e
-    )
-    expect_s3_class(err, "flexybayes_refusal_fixed_effects_aliased")
-    expect_identical(sort(err$columns), fa_oracle(shape)$subsets$all$aliased)
-    expect_match(conditionMessage(err), "fixed_alias = \"drop\"", fixed = TRUE)
-    expect_match(conditionMessage(err), err$columns[[1L]], fixed = TRUE)
-  }
+  fa_expect_refusal("small")
+})
+
+# The study-sized design takes about 2 s to refuse, so it runs off CRAN; the
+# small design above holds the same refusal on CRAN.
+test_that("the refusal on the study-sized design names asreml's aliased columns", {
+  skip_on_cran()
+  fa_expect_refusal("study")
 })
 
 test_that("a fixed part the rows estimate fits as before, with no alias record", {
