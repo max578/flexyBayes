@@ -1,3 +1,11 @@
+# flexyBayes 0.20.1
+
+* No change to what the package fits or returns.
+* `R CMD check` takes less time on CRAN. Twelve tests that read the
+  package's own source files or check its test helpers now run only in the
+  full local suite, where they ran before as well.
+* The source code follows one formatting style throughout.
+
 # flexyBayes 0.20.0
 
 * New native Stan route, `backend = "stan"`: flexyBayes writes its own Stan
