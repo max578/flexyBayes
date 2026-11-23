@@ -240,13 +240,14 @@
   if (!all(names(term) %in% c("type", "formula", "structure"))) {
     return(NULL)
   }
-  s <- term$structure
+  struct <- term$structure
   if (
-    !is.call(s) || !inherits(s, "formula") && !identical(s[[1L]], as.name("~"))
+    !is.call(struct) ||
+      !inherits(struct, "formula") && !identical(struct[[1L]], as.name("~"))
   ) {
     return(NULL)
   }
-  e <- s[[length(s)]]
+  e <- struct[[length(struct)]]
   if (!is.call(e) || !identical(e[[1L]], as.name(":")) || length(e) != 3L) {
     return(NULL)
   }
