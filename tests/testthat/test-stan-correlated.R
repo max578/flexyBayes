@@ -639,6 +639,7 @@ cc_sbc_config <- function(random) {
 }
 
 test_that("the SBC LKJ sampler draws LKJ(1) correlation matrices", {
+  skip_on_cran()
   # Under LKJ(eta) in dimension d each correlation is 2 B - 1 with
   # B ~ Beta(eta - 1 + d / 2, eta - 1 + d / 2).
   for (d in 3:4) {

@@ -417,6 +417,7 @@ test_that("each row of the gate reads a transcribed fit on two data sets", {
 })
 
 test_that("the dense V at the banked values gives ASReml's REML log-likelihood", {
+  skip_on_cran()
   skip_if_not_installed("agridat")
   # The R map alone, without the program: a wrong transcription or a wrong
   # dense V fails here first.

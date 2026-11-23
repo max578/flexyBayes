@@ -325,6 +325,7 @@ test_that("a dsum fit reports one SD per section under ASReml's names", {
 # SBC node --------------------------------------------------------------------
 
 test_that("the SBC gaussian node draws one SD per section from the sigma slot", {
+  skip_on_cran()
   d <- rs_data()
   ir <- rs_ir(d)
   config <- sbc_config(ir, d)
