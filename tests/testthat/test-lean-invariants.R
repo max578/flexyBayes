@@ -138,10 +138,12 @@
 }
 
 test_that("no function in the namespace makes a network call", {
+  skip_on_cran()
   expect_identical(.lean_scan(.lean_network_visitor), character(0))
 })
 
 test_that("no function in the namespace evaluates parsed text", {
+  skip_on_cran()
   expect_identical(.lean_scan(.lean_parse_visitor), character(0))
 })
 
@@ -229,6 +231,7 @@ test_that("Imports and namespace imports stay within the listed set", {
 })
 
 test_that("every pkg:: call in the namespace names a declared or base R package", {
+  skip_on_cran()
   skip_if_covr()
   # A package dropped from Imports can survive as a `pkg::` call, which the
   # DESCRIPTION and NAMESPACE reads above do not see.

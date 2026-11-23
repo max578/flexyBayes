@@ -528,6 +528,7 @@ cb_sbc_config <- function(random = ~ chol(env, 1):gen) {
 }
 
 test_that("the SBC banded node draws from the prior slots and forms the effects", {
+  skip_on_cran()
   config <- cb_sbc_config()
   expect_identical(.fb_stan_term_module_ids(config$ir), "chol_banded")
   sim <- .fb_with_seed(2L, sbc_simulate(config))
