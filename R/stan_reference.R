@@ -192,8 +192,13 @@
       ),
       r2d2m2 = {
         # One share per coefficient, then one per random-term standard
-        # deviation the budget sets.
-        n_phi <- n + length(.fb_stan_budget_shares(ir))
+        # deviation the budget sets (a diag() term has one per kept level).
+        n_phi <- n + sum(vapply(
+          .fb_stan_budget_shares(ir),
+          `[[`,
+          integer(1),
+          "count"
+        ))
         c(
           list(r2d2_R2 = list(size = 1L, lower = 0, upper = 1)),
           if (identical(block$args$decomposition, "dirichlet")) {
@@ -282,10 +287,14 @@
         n <- length(block$idx)
         # Each random-term standard deviation from its share: the variance
         # sigma^2 * phi_k * tau2 / C_k (Aguilar and Bürkner 2023, eq. 10-11).
+        # C_k is computed here from the frame, not read from the program.
+        at_share <- n
         for (k in seq_along(budget)) {
           s <- budget[[k]]
+          take <- at_share + seq_len(s$count)
+          at_share <- at_share + s$count
           shares[[as.character(s$i)]] <- stats::setNames(
-            list(sigma * sqrt(phi[[n + k]] * tau2 / s$reference_scale)),
+            list(sigma * sqrt(phi[take] * tau2 / s$reference_scale(data$frame))),
             s$reference
           )
         }

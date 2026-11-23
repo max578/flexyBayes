@@ -272,10 +272,13 @@
 .fb_stan_id_budget_share <- function(ir, i) {
   list(
     parameter = sprintf("sd_%d", i),
+    size = NULL,
+    count = 1L,
+    declaration = sprintf("  real<lower=0> sd_%d;", i),
     scale = sprintf("C_%d", i),
     scale_data = sprintf("  real C_%d = 1;", i),
     reference = "sd",
-    reference_scale = 1
+    reference_scale = function(frame) 1
   )
 }
 
@@ -500,41 +503,56 @@
         # the last log-ratio fixed at 0 (Aguilar and Bürkner 2025, eq. 14).
         dirichlet <- identical(a$decomposition, "dirichlet")
         # The random-term standard deviations take the shares after the
-        # block's: share K_b + s is term s's, with its scaling constant C
-        # stated by its module in transformed data.
+        # block's, in term order, with their scaling constants C stated by
+        # their modules in transformed data. A term with one standard
+        # deviation takes one share; a term with a vector of them (diag)
+        # takes as many as its size, a data name such as W_i.
         shares <- .fb_stan_budget_shares(ir)
         n_s <- length(shares)
-        size <- function(extra) {
+        # K_b plus the sizes `named` plus `extra`, as program text.
+        size <- function(extra, named = character(0)) {
+          text <- paste(c(v("K_b"), named), collapse = " + ")
           if (extra == 0L) {
-            v("K_b")
+            text
           } else {
-            sprintf("%s %s %d", v("K_b"), if (extra > 0L) "+" else "-", abs(extra))
+            sprintf("%s %s %d", text, if (extra > 0L) "+" else "-", abs(extra))
           }
         }
+        is_vector <- vapply(shares, function(s) !is.null(s$size), logical(1))
+        scalars <- cumsum(!is_vector)
+        named <- lapply(seq_len(n_s), function(k) {
+          vapply(shares[seq_len(k)][is_vector[seq_len(k)]], `[[`, character(1), "size")
+        })
+        n_named <- if (n_s == 0L) character(0) else named[[n_s]]
+        n_scalar <- if (n_s == 0L) 0L else scalars[[n_s]]
         transformed_data <- c(
           transformed_data,
-          vapply(shares, `[[`, character(1), "scale_data")
+          unlist(lapply(shares, `[[`, "scale_data"))
         )
         parameters <- c(
           parameters,
           sprintf("  real<lower=0, upper=1> %s;", v("r2d2_R2")),
           if (dirichlet) {
-            sprintf("  vector<lower=0>[%s] %s;", size(n_s), v("r2d2_g"))
+            sprintf(
+              "  vector<lower=0>[%s] %s;",
+              size(n_scalar, n_named),
+              v("r2d2_g")
+            )
           } else {
-            sprintf("  vector[%s] %s;", size(n_s - 1L), v("r2d2_zphi"))
+            sprintf(
+              "  vector[%s] %s;",
+              size(n_scalar - 1L, n_named),
+              v("r2d2_zphi")
+            )
           }
         )
         transformed <- c(
           transformed,
-          vapply(
-            shares,
-            function(s) sprintf("  real<lower=0> %s;", s$parameter),
-            character(1)
-          ),
+          vapply(shares, `[[`, character(1), "declaration"),
           "  {",
           sprintf(
             "    vector[%s] phi = %s;",
-            size(n_s),
+            size(n_scalar, n_named),
             if (dirichlet) {
               sprintf("%s / sum(%s)", v("r2d2_g"), v("r2d2_g"))
             } else {
@@ -556,12 +574,27 @@
           vapply(
             seq_len(n_s),
             function(k) {
-              sprintf(
-                "    %s = sigma * sqrt(phi[%s] * tau2 / %s);",
-                shares[[k]]$parameter,
-                size(k),
-                shares[[k]]$scale
-              )
+              s <- shares[[k]]
+              # The first share of term k follows those of the terms before it.
+              before <- if (k == 1L) character(0) else named[[k - 1L]]
+              scalars_before <- scalars[[k]] - as.integer(!is_vector[[k]])
+              start <- size(scalars_before + 1L, before)
+              if (is_vector[[k]]) {
+                sprintf(
+                  "    %s = sigma * sqrt(segment(phi, %s, %s) * tau2 ./ %s);",
+                  s$parameter,
+                  start,
+                  s$size,
+                  s$scale
+                )
+              } else {
+                sprintf(
+                  "    %s = sigma * sqrt(phi[%s] * tau2 / %s);",
+                  s$parameter,
+                  start,
+                  s$scale
+                )
+              }
             },
             character(1)
           ),

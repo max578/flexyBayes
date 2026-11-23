@@ -1,4 +1,4 @@
-# Block priors in the native Stan program (0.21.0, E1 build steps 3 to 5a).
+# Block priors in the native Stan program (0.21.0, E1 build steps 3 to 5b).
 #
 # ridge_reml(), group_ridge() and horseshoe() on b(c(...)) are emitted
 # non-centred: b is a transformed parameter, the block's coefficient is its
@@ -342,10 +342,10 @@ test_that("r2d2m2() is emitted over the block alone, and reads back", {
 
 test_that("r2d2m2() over a term whose module states no share is refused by name", {
   err <- .be_refusal(.fb_emit_stan(
-    .be_ir(.be_r2d2("dirichlet"), random = ~ diag(f):g)
+    .be_ir(.be_r2d2("dirichlet"), random = ~ us(f):g)
   ))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "term on f:g (module diag)", fixed = TRUE)
+  expect_match(conditionMessage(err), "term on f:g (module us)", fixed = TRUE)
   expect_match(conditionMessage(err), "share of the budget is not stated yet")
 })
 
@@ -563,4 +563,167 @@ test_that("flexybayes() fits r2d2m2() over an id() term and reports its standard
   expect_false(any(grepl("^(zb|r2d2_|sd_1$)", variables)))
   sd_g <- posterior::extract_variable(posterior::as_draws(fit), "sd_g")
   expect_true(all(sd_g > 0))
+})
+
+
+# r2d2m2() over a diag() term (E1 build step 5b) ---------------------------------
+#
+# A diag(f):g term has one standard deviation per kept level of f, so it
+# takes one share per level, after the shares of the terms before it. Its
+# scaling constant for level e is n_e / N (plan v0.2, section 2): only the
+# rows in level e carry its standard deviation. The levels of f are of
+# uneven size here, so neither C = 1 nor C = 1 / W can pass the gate.
+
+.be_data_uneven <- function() {
+  d <- .be_data()
+  d$f <- factor(rep(1:4, c(6, 10, 14, 18)))
+  d
+}
+
+test_that("r2d2m2() gives a diag() term one share per level, after the shares before it", {
+  d <- .be_data_uneven()
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition), d, random = ~ g + diag(f):g)
+    program <- .fb_emit_stan(ir)
+    parameters <- .fb_stan_block(program, "parameters")
+    transformed <- .fb_stan_block(program, "transformed parameters")
+    expect_false(any(grepl("sd_2", parameters)), label = decomposition)
+    expect_true(all(c(
+      "  vector[W_2] C_2 = rep_vector(0, W_2);",
+      "  for (m in 1:M_2) {",
+      "    C_2[((idx_2[m] - 1) % W_2) + 1] += 1.0 / N;"
+    ) %in% .fb_stan_block(program, "transformed data")))
+    expect_true("  vector<lower=0>[W_2] sd_2;" %in% transformed)
+    expect_true(any(startsWith(transformed, "    vector[K_b_1 + W_2 + 1] phi = ")))
+    expect_true("    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed)
+    expect_true(
+      "    sd_2 = sigma * sqrt(segment(phi, K_b_1 + 2, W_2) * tau2 ./ C_2);" %in%
+        transformed
+    )
+    expect_true(
+      if (decomposition == "dirichlet") {
+        "  vector<lower=0>[K_b_1 + W_2 + 1] r2d2_g_1;" %in% parameters
+      } else {
+        "  vector[K_b_1 + W_2] r2d2_zphi_1;" %in% parameters
+      }
+    )
+    manifest <- .fb_manifest_stan(ir, program)
+    expect_true(manifest$readback_complete, label = decomposition)
+    expect_false(any(manifest$slots$source == "unexpected"), label = decomposition)
+  }
+  # A diag() term first: its shares start straight after the block's.
+  first <- .fb_stan_block(
+    .fb_emit_stan(.be_ir(.be_r2d2("dirichlet"), d, random = ~ diag(f):g + g)),
+    "transformed parameters"
+  )
+  expect_true(
+    "    sd_1 = sigma * sqrt(segment(phi, K_b_1 + 1, W_1) * tau2 ./ C_1);" %in% first
+  )
+  expect_true("    sd_2 = sigma * sqrt(phi[K_b_1 + W_1 + 1] * tau2 / C_2);" %in% first)
+})
+
+test_that("the r2d2m2() reference divides R2 / (1 - R2) among the block and a diag() term", {
+  # With every standardised coefficient at 1, the block's squared
+  # standardised coefficients and the term's per-level variances over
+  # sigma^2, each times its C = n_e / N, sum to tau2, and each part is its
+  # share (Aguilar and Bürkner 2023, eq. 10-11).
+  d <- .be_data_uneven()
+  ref <- list(X = fb_fixed_design(y ~ x1 + x2 + x3 + f, d)$X, frame = d)
+  sd_x <- unname(apply(ref$X[, 2:4], 2L, stats::sd))
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ diag(f):g)
+  theta <- list(
+    b_fix = rep(0, 4),
+    zb_1 = rep(1, 3),
+    r2d2_R2_1 = 0.3,
+    r2d2_g_1 = c(0.2, 1.5, 0.4, 0.9, 0.3, 1.1, 0.6)
+  )
+  phi <- theta$r2d2_g_1 / sum(theta$r2d2_g_1)
+  fixed <- .fb_stan_reference_fixed(ir, theta, sigma = 1.7, ref)
+  n_e <- as.vector(table(d$f))
+  expect_identical(n_e, c(6L, 10L, 14L, 18L))
+  standardised <- fixed$b[2:4] * sd_x / 1.7
+  term <- (fixed$shares[["1"]]$sd / 1.7)^2 * n_e / 48
+  expect_length(fixed$shares[["1"]]$sd, 4L)
+  expect_equal(sum(standardised^2) + sum(term), 0.3 / 0.7, tolerance = 1e-12)
+  expect_equal(c(standardised^2, term) / (0.3 / 0.7), phi, tolerance = 1e-12)
+  # The term's reference layout drops the standard deviations the budget sets.
+  layout <- .fb_stan_modules()$diag$reference_layout(ir, 1L, ref)
+  expect_identical(names(layout), "z")
+})
+
+test_that("a kept level of f with no rows is refused under an r2d2m2() budget", {
+  d <- .be_data_uneven()
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ diag(f):g)
+  err <- .be_refusal(.fb_stan_diag_data(ir, 1L, d[d$f != "2", ]))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(conditionMessage(err), "whose level 2 of f has no rows", fixed = TRUE)
+  # Without the budget the same data are not refused here.
+  ir_plain <- .be_ir(
+    fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1)),
+    d,
+    random = ~ diag(f):g
+  )
+  expect_type(.fb_stan_diag_data(ir_plain, 1L, d[d$f != "2", ]), "list")
+})
+
+test_that("the native log density matches the reference for r2d2m2() over diag() terms", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_uneven()
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition), d, random = ~ diag(f):g)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = decomposition)
+  }
+  for (random in list(~ g + diag(f):g, ~ diag(f):g + g, ~ at(f, c("2", "4")):g)) {
+    ir <- .be_ir(.be_r2d2("dirichlet"), d, random = random)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = deparse(random))
+  }
+})
+
+test_that("the gate fails on each planted defect in the diag() shares", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_uneven()
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ g + diag(f):g)
+  program <- .fb_emit_stan(ir)
+  # C = 1 for every level.
+  planted <- .be_plant(program, "rep_vector(0, W_2)", "rep_vector(1, W_2)")
+  planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # C = 1 / W for every level: right on balanced levels, wrong here.
+  planted <- .be_plant(program, "rep_vector(0, W_2)", "rep_vector(1.0 / W_2, W_2)")
+  planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # C = n_e, the 1 / N dropped.
+  planted <- .be_plant(program, "+= 1.0 / N;", "+= 1.0;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The slice one share early, overlapping the id() term's share.
+  planted <- .be_plant(program, "segment(phi, K_b_1 + 2, W_2)", "segment(phi, K_b_1 + 1, W_2)")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+})
+
+test_that("flexybayes() fits r2d2m2() over a diag() term and reports its standard deviations", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  fit <- suppressMessages(flexybayes(
+    y ~ x1 + x2 + x3 + f,
+    random = ~ diag(f):g,
+    data = .be_data_uneven(),
+    prior = .be_r2d2("dirichlet"),
+    backend = "stan",
+    chains = 1,
+    warmup = 200,
+    n_samples = 200,
+    seed = 7L,
+    verbose = FALSE
+  ))
+  expect_s3_class(fit, "flexybayes_stan")
+  expect_true(fit$extras$manifest$readback_complete)
+  variables <- posterior::variables(posterior::as_draws(fit))
+  expect_true(all(paste0("sd_g__f", 1:4) %in% variables))
+  expect_false(any(grepl("^(zb|r2d2_|sd_1\\[)", variables)))
 })

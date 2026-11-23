@@ -799,10 +799,13 @@
 #'
 #' One entry per random term, in IR order, from its module's
 #' `budget_share(ir, i)`: `parameter`, the program's name of the standard
-#' deviation; `scale`, the name of its scaling constant C in the program;
-#' `scale_data`, the transformed-data line that states C; `reference`, the
-#' name of the standard deviation in the module's reference parameters;
-#' and `reference_scale`, C written from the model for the reference.
+#' deviation; `size`, `NULL` for one standard deviation or the data name of
+#' the length of a vector of them; `count`, that length as a number;
+#' `declaration`, its transformed-parameters line; `scale`, the name of its
+#' scaling constant C in the program; `scale_data`, the transformed-data
+#' lines that state C; `reference`, the name of the standard deviation in
+#' the module's reference parameters; and `reference_scale(frame)`, C
+#' written from the model and the data for the reference.
 #' [.fb_stan_budget_check()] has refused every module with no
 #' `budget_share`.
 #'

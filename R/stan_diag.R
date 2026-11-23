@@ -85,7 +85,11 @@
       )
     ),
     parameters = c(
-      sprintf("  vector<lower=0>[W_%d] sd_%d;", i, i),
+      .fb_stan_sd_declaration(
+        ir,
+        sprintf("sd_%d", i),
+        sprintf("  vector<lower=0>[W_%d] sd_%d;", i, i)
+      ),
       sprintf("  vector[W_%d * J_%d] z_%d;", i, i, i)
     ),
     transformed = .fb_stan_compose(i, factors$outer, factors$inner),
@@ -94,6 +98,45 @@
       .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
       sprintf("  target += std_normal_lpdf(z_%d);", i)
     )
+  )
+}
+
+
+#' The shares of a diagonal term in the r2d2m2() budget
+#'
+#' One share per kept level of f. The scaling constant of level e is the
+#' expected marginal variance of the term's contribution per unit
+#' variance, averaged over the N rows: n_e / N, since only the n_e rows in
+#' level e carry its standard deviation (Ferrari and Ventrucci 2025, eq. 4;
+#' plan v0.2, section 2). The program counts it in transformed data from
+#' `idx_i`, whose level of f is `(idx_i - 1) % W_i + 1`; the reference
+#' counts it from the data frame.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The term's position among the random terms.
+#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @noRd
+#' @keywords internal
+.fb_stan_diag_budget_share <- function(ir, i) {
+  term <- ir$random_terms[[i]]
+  list(
+    parameter = sprintf("sd_%d", i),
+    size = sprintf("W_%d", i),
+    count = length(term$outer_levels),
+    declaration = sprintf("  vector<lower=0>[W_%d] sd_%d;", i, i),
+    scale = sprintf("C_%d", i),
+    scale_data = c(
+      sprintf("  vector[W_%d] C_%d = rep_vector(0, W_%d);", i, i, i),
+      sprintf("  for (m in 1:M_%d) {", i),
+      sprintf("    C_%d[((idx_%d[m] - 1) %% W_%d) + 1] += 1.0 / N;", i, i, i),
+      "  }"
+    ),
+    reference = "sd",
+    reference_scale = function(frame) {
+      f <- as.character(frame[[term$outer]])
+      tabulate(match(f, term$outer_levels), length(term$outer_levels)) /
+        length(f)
+    }
   )
 }
 
@@ -140,6 +183,30 @@
   lv <- .fb_stan_diag_levels(term, data)
   w <- length(term$outer_levels)
   obs <- which(!is.na(lv$outer))
+  # Under an r2d2m2() budget a level's scaling constant is its share of the
+  # rows, n_e / N; a kept level with no rows would have C = 0.
+  if (.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+    empty <- term$outer_levels[tabulate(lv$outer[obs], w) == 0L]
+    if (length(empty) > 0L) {
+      .fb_stan_not_lowered(
+        paste0(
+          "an r2d2m2() budget over the term on ",
+          term$outer,
+          ":",
+          term$inner,
+          ", whose level ",
+          empty[[1L]],
+          " of ",
+          term$outer,
+          " has no rows in the data"
+        ),
+        instead = paste0(
+          "Drop the level from the term with at(), or fit the data the ",
+          "model was specified on."
+        )
+      )
+    }
+  }
   out <- list(
     w,
     length(term$inner_levels),
@@ -161,9 +228,11 @@
 .fb_stan_diag_reference_layout <- function(ir, i, data) {
   term <- ir$random_terms[[i]]
   w <- length(term$outer_levels)
-  list(
-    sd = list(size = w, lower = 0),
-    z = list(size = w * length(term$inner_levels), lower = -Inf)
+  c(
+    if (!.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+      list(sd = list(size = w, lower = 0))
+    },
+    list(z = list(size = w * length(term$inner_levels), lower = -Inf))
   )
 }
 
@@ -197,7 +266,7 @@
   u <- drop(kronecker(diag(ncol(in_g)), diag(theta$sd, ncol(in_f))) %*% theta$z)
   list(
     eta = drop(design %*% u),
-    log_density = .fb_stan_reference_prior(
+    log_density = .fb_stan_reference_sd_prior(
       ir,
       sprintf("sd_%d", i),
       theta$sd
@@ -260,6 +329,7 @@
     draw_names = .fb_stan_diag_draw_names,
     factors = .fb_stan_diag_factors,
     lower = .fb_stan_diag_lower,
+    budget_share = .fb_stan_diag_budget_share,
     stan_data = .fb_stan_diag_data,
     reference_layout = .fb_stan_diag_reference_layout,
     reference_density = .fb_stan_diag_reference_density
