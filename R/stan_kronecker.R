@@ -11,9 +11,8 @@
 # outer(f):id(g) (R/stan_diag.R, R/stan_correlated.R) or id(f) (the id
 # module): this module builds that term (the "pseudo term"), takes the
 # module's parameters, transformed parameters and factor, and drops what
-# belongs to the identity inner factor it replaces. A structure such a module
-# gains later (another parameterisation of us(), say) is therefore composed
-# without an edit here. The inner structures are this module's own:
+# belongs to the identity inner factor it replaces. The inner structures are
+# this module's own:
 #
 # - id(g): the identity;
 # - vm(g, K): the Cholesky factor of K, aligned to the levels of g, as data;

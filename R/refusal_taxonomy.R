@@ -6,16 +6,7 @@
 # reason_code slugs written in R/; the other 8 are routing and aggregation
 # reasons and one documentation example, not refusals.
 #
-# The header here described this file as "scaffold only at v0.3.8, empty,
-# full population lands at v0.4.0" until 2026-09-12, six minor versions
-# after that had happened, in a file 2,300 lines long. A registry that
-# understates itself is the same claim-surface drift the registry exists
-# to prevent elsewhere, so the count above is stated and the test at
-# test-refusal-registry-scaffold.R asserts it.
-#
-# Rationale: the deliberate choice here is to ship the container
-# without the migration risk of touching ~30 existing refusal sites
-# in one release.
+# test-refusal-registry-scaffold.R asserts the count above.
 #
 # The registry is an environment (not a list) so .register_refusal()
 # can write idempotently without copy-on-modify cost. Locked at the
