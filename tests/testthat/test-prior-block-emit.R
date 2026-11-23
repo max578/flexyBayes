@@ -1,4 +1,4 @@
-# Block priors in the native Stan program (0.21.0, E1 build steps 3 and 4).
+# Block priors in the native Stan program (0.21.0, E1 build steps 3 to 5a).
 #
 # ridge_reml(), group_ridge() and horseshoe() on b(c(...)) are emitted
 # non-centred: b is a transformed parameter, the block's coefficient is its
@@ -340,10 +340,120 @@ test_that("r2d2m2() is emitted over the block alone, and reads back", {
   expect_true("  target += normal_lpdf(r2d2_zphi_1 | 0, 2.3807768298161);" %in% ln)
 })
 
-test_that("r2d2m2() over a model with random terms is refused until their shares are stated", {
-  err <- .be_refusal(.fb_emit_stan(.be_ir(.be_r2d2("dirichlet"))))
+test_that("r2d2m2() over a term whose module states no share is refused by name", {
+  err <- .be_refusal(.fb_emit_stan(
+    .be_ir(.be_r2d2("dirichlet"), random = ~ diag(f):g)
+  ))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "over a model with random terms")
+  expect_match(conditionMessage(err), "term on f:g (module diag)", fixed = TRUE)
+  expect_match(conditionMessage(err), "share of the budget is not stated yet")
+})
+
+
+# r2d2m2() over id() and A:B terms (E1 build step 5a) ----------------------------
+#
+# Each random-term standard deviation is its share of the budget: a
+# transformed parameter sigma * sqrt(phi_k * tau2 / C_k), with C = 1 for
+# one standard deviation on independent levels (plan v0.2, section 2).
+
+test_that("r2d2m2() gives an id() term's standard deviation a share after the block's", {
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition))
+    program <- .fb_emit_stan(ir)
+    parameters <- .fb_stan_block(program, "parameters")
+    transformed <- .fb_stan_block(program, "transformed parameters")
+    expect_false(any(grepl("sd_1", parameters)), label = decomposition)
+    expect_true("  real C_1 = 1;" %in% .fb_stan_block(program, "transformed data"))
+    expect_true("  real<lower=0> sd_1;" %in% transformed)
+    expect_true(
+      any(startsWith(transformed, "    vector[K_b_1 + 1] phi = ")),
+      label = decomposition
+    )
+    expect_true(
+      "    b[idx_b_1] = zb_1 .* sqrt(phi[1:K_b_1] * tau2) * sigma ./ sdx_1;" %in%
+        transformed
+    )
+    expect_true("    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed)
+    # sd_1 is set before the term's effects read it.
+    expect_lt(
+      which(transformed == "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);"),
+      grep("u_1 = ", transformed, fixed = TRUE)
+    )
+    expect_true(
+      if (decomposition == "dirichlet") {
+        "  vector<lower=0>[K_b_1 + 1] r2d2_g_1;" %in% parameters
+      } else {
+        "  vector[K_b_1] r2d2_zphi_1;" %in% parameters
+      }
+    )
+    manifest <- .fb_manifest_stan(ir, program)
+    expect_true(manifest$readback_complete, label = decomposition)
+    expect_false(any(manifest$slots$source == "unexpected"), label = decomposition)
+  }
+  # An A:B term lowers through the id() fragments and shares the same seam.
+  ab <- .fb_emit_stan(.be_ir(.be_r2d2("dirichlet"), random = ~ f:g))
+  expect_false(any(grepl("sd_1", .fb_stan_block(ab, "parameters"))))
+  expect_true(
+    "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in%
+      .fb_stan_block(ab, "transformed parameters")
+  )
+})
+
+test_that("the r2d2m2() reference divides R2 / (1 - R2) among the block and the id() term", {
+  # With every standardised coefficient at 1, the block's squared
+  # standardised coefficients and the term's variance over sigma^2 times C
+  # (= 1) sum to tau2, and each part is its share (Aguilar and Bürkner
+  # 2023, eq. 10-11).
+  d <- .be_data()
+  ref <- list(X = fb_fixed_design(y ~ x1 + x2 + x3 + f, d)$X, frame = d)
+  sd_x <- unname(apply(ref$X[, 2:4], 2L, stats::sd))
+  ir <- .be_ir(.be_r2d2("dirichlet"), d)
+  theta <- list(
+    b_fix = rep(0, 4),
+    zb_1 = rep(1, 3),
+    r2d2_R2_1 = 0.3,
+    r2d2_g_1 = c(0.2, 1.5, 0.4, 0.9)
+  )
+  phi <- theta$r2d2_g_1 / sum(theta$r2d2_g_1)
+  fixed <- .fb_stan_reference_fixed(ir, theta, sigma = 1.7, ref)
+  standardised <- fixed$b[2:4] * sd_x / 1.7
+  term <- (fixed$shares[["1"]]$sd / 1.7)^2
+  expect_equal(sum(standardised^2) + term, 0.3 / 0.7, tolerance = 1e-12)
+  expect_equal(c(standardised^2, term) / (0.3 / 0.7), phi, tolerance = 1e-12)
+  # The term's reference layout drops the standard deviation the budget sets.
+  layout <- .fb_stan_modules()$id$reference_layout(ir, 1L, ref)
+  expect_identical(names(layout), "z")
+})
+
+test_that("the native log density matches the reference for r2d2m2() over id() and A:B terms", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data()
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition), d)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = decomposition)
+  }
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ g + f:g)
+  expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = "g + f:g")
+})
+
+test_that("the gate fails on each planted defect in the id() share", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data()
+  ir <- .be_ir(.be_r2d2("dirichlet"), d)
+  program <- .fb_emit_stan(ir)
+  # A wrong scaling constant.
+  planted <- .be_plant(program, "  real C_1 = 1;", "  real C_1 = 2;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The term reading the last coefficient's share.
+  planted <- .be_plant(program, "phi[K_b_1 + 1] * tau2", "phi[K_b_1] * tau2")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The standard deviation not scaled by sigma.
+  planted <- .be_plant(program, "sd_1 = sigma * sqrt(", "sd_1 = sqrt(")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
 })
 
 test_that("the r2d2m2() reference divides R2 / (1 - R2) among the block", {
@@ -427,4 +537,30 @@ test_that("flexybayes() fits r2d2m2() on the block and reports b under its own n
   variables <- posterior::variables(posterior::as_draws(fit))
   expect_true(all(fit$extras$model_info$fixed_names %in% variables))
   expect_false(any(grepl("^(zb|r2d2_)", variables)))
+})
+
+test_that("flexybayes() fits r2d2m2() over an id() term and reports its standard deviation", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  fit <- suppressMessages(flexybayes(
+    y ~ x1 + x2 + x3 + f,
+    random = ~g,
+    data = .be_data(),
+    prior = .be_r2d2("dirichlet"),
+    backend = "stan",
+    chains = 1,
+    warmup = 200,
+    n_samples = 200,
+    seed = 7L,
+    verbose = FALSE
+  ))
+  expect_s3_class(fit, "flexybayes_stan")
+  expect_true(fit$extras$manifest$readback_complete)
+  variables <- posterior::variables(posterior::as_draws(fit))
+  expect_true("sd_g" %in% variables)
+  expect_false(any(grepl("^(zb|r2d2_|sd_1$)", variables)))
+  sd_g <- posterior::extract_variable(posterior::as_draws(fit), "sd_g")
+  expect_true(all(sd_g > 0))
 })

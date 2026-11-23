@@ -62,7 +62,11 @@
 #' log density of the response and of its priors. A module with
 #' `draw_names(ir, i)` names its draws itself (R/fit_stan.R): it returns
 #' the canonical names of its reported `parameters` and of its `effects`,
-#' each keyed by the program's names.
+#' each keyed by the program's names. A module with `budget_share(ir, i)`
+#' joins an r2d2m2() budget: it declares its standard deviation through
+#' [.fb_stan_sd_declaration()] and states its share
+#' ([.fb_stan_budget_shares()]); an r2d2m2() model with a term whose
+#' module has none is refused.
 #'
 #' A family module may carry `stan_data(ir, data)`, its program data beyond
 #' the response, and `draw_names(ir)`, the canonical names of its residual
@@ -102,11 +106,14 @@
       factors = .fb_stan_id_factors,
       draw_names = .fb_stan_id_draw_names,
       lower = .fb_stan_id_lower,
+      budget_share = .fb_stan_id_budget_share,
       reference_layout = function(ir, i, data) {
         n_levels <- length(ir$random_terms[[i]]$var_levels)
-        list(
-          sd = list(size = 1L, lower = 0),
-          z = list(size = n_levels, lower = -Inf)
+        c(
+          if (!.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+            list(sd = list(size = 1L, lower = 0))
+          },
+          list(z = list(size = n_levels, lower = -Inf))
         )
       },
       reference_density = function(ir, i, theta, data) {
@@ -122,7 +129,7 @@
         )
         list(
           eta = drop(Z %*% u),
-          log_density = .fb_stan_reference_prior(
+          log_density = .fb_stan_reference_sd_prior(
             ir,
             sprintf("sd_%d", i),
             theta$sd
@@ -233,7 +240,11 @@
       sprintf("  array[N] int<lower=1, upper=J_%d> idx_%d;", i, i)
     ),
     parameters = c(
-      sprintf("  real<lower=0> sd_%d;", i),
+      .fb_stan_sd_declaration(
+        ir,
+        sprintf("sd_%d", i),
+        sprintf("  real<lower=0> sd_%d;", i)
+      ),
       sprintf("  vector[J_%d] z_%d;", i, i)
     ),
     transformed = .fb_stan_compose(i, factors$outer, factors$inner),
@@ -242,6 +253,29 @@
       .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
       sprintf("  target += fb_id_lpdf(z_%d);", i)
     )
+  )
+}
+
+
+#' The share of an id() term in the r2d2m2() budget
+#'
+#' One standard deviation on independent levels, so the scaling constant
+#' is 1: the expected marginal variance of the term's contribution per
+#' unit variance (Ferrari and Ventrucci 2025, eq. 4; plan v0.2, section
+#' 2). The interaction module (R/stan_interaction.R) shares it.
+#'
+#' @param ir An `fb_terms` object.
+#' @param i The position of the term among the IR's random terms.
+#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @noRd
+#' @keywords internal
+.fb_stan_id_budget_share <- function(ir, i) {
+  list(
+    parameter = sprintf("sd_%d", i),
+    scale = sprintf("C_%d", i),
+    scale_data = sprintf("  real C_%d = 1;", i),
+    reference = "sd",
+    reference_scale = 1
   )
 }
 
@@ -303,18 +337,21 @@
 #'   `zb_j .* lambda_tilde * tau`, `tau = tau0 * hs_global_j`,
 #'   `c^2 = slab_scale^2 * hs_slab_j` and `lambda_tilde^2 = c^2 lambda^2 /
 #'   (c^2 + tau^2 lambda^2)` with `lambda = hs_local_j`.
-#' * `r2d2m2()` on the block alone (Aguilar and Bürkner 2023, the R2D2
-#'   prior with C_k = var(x_k)): `zb_j .* sqrt(phi * tau2)`, `tau2 = R2 /
-#'   (1 - R2)` with `R2 = r2d2_R2_j`, and the shares `phi` from
-#'   `r2d2_g_j / sum(r2d2_g_j)` (Dirichlet) or `softmax(append_row(
+#' * `r2d2m2()` (Aguilar and Bürkner 2023, the R2D2M2 prior with C_k =
+#'   var(x_k) for a coefficient): `zb_j .* sqrt(phi[1:K_b_j] * tau2)`,
+#'   `tau2 = R2 / (1 - R2)` with `R2 = r2d2_R2_j`, and the shares `phi`
+#'   from `r2d2_g_j / sum(r2d2_g_j)` (Dirichlet) or `softmax(append_row(
 #'   r2d2_zphi_j, 0))` (logistic-normal, Aguilar and Bürkner 2025, eq. 13
-#'   with the correlations dropped, and eq. 14).
+#'   with the correlations dropped, and eq. 14). Each random term's
+#'   standard deviation takes a share after the block's, as a transformed
+#'   parameter `sigma * sqrt(phi_k * tau2 / C_k)`, with C_k stated by its
+#'   module ([.fb_stan_budget_shares()]); a term whose module states no
+#'   share is refused ([.fb_stan_budget_check()]). Without random terms
+#'   `phi` is the block's alone.
 #'
 #' Draws keep the name `b[k]`. The scaling by sigma needs one residual
 #' standard deviation, so a block prior under a nugget-free or sectioned
-#' residual is refused. `r2d2m2()` over a model with random terms is
-#' refused too: their standard deviations are shares of the same budget,
-#' which build step 5 states.
+#' residual is refused.
 #'
 #' @param ir An `fb_terms` object.
 #' @return A list of fragments, as a module's `lower()` returns, with
@@ -333,22 +370,6 @@
   }
   labels <- .fb_block_prior_labels(ir)
   families <- vapply(specs, function(s) s$spec$family, character(1))
-  if (any(families == "r2d2m2") &&
-    any(.fb_stan_ir_prior_slots(ir)$distribution == "fb_r2d2m2_share")) {
-    .fb_stan_not_lowered(
-      paste0(
-        "the block prior `",
-        labels[families == "r2d2m2"][[1L]],
-        "` over a model with random terms"
-      ),
-      instead = paste0(
-        "r2d2m2() reads and writes the random-term shares of its budget, ",
-        "but the program states it over the block alone so far. Fit ",
-        "without random terms, or use ridge_reml(), group_ridge() or ",
-        "horseshoe()."
-      )
-    )
-  }
   if (.fb_stan_nugget_free(ir) || !is.null(.fb_stan_residual_by(ir))) {
     .fb_stan_not_lowered(
       paste0(
@@ -478,21 +499,42 @@
         # Dirichlet), or the inverse additive log-ratio of K_b - 1 normals,
         # the last log-ratio fixed at 0 (Aguilar and Bürkner 2025, eq. 14).
         dirichlet <- identical(a$decomposition, "dirichlet")
+        # The random-term standard deviations take the shares after the
+        # block's: share K_b + s is term s's, with its scaling constant C
+        # stated by its module in transformed data.
+        shares <- .fb_stan_budget_shares(ir)
+        n_s <- length(shares)
+        size <- function(extra) {
+          if (extra == 0L) {
+            v("K_b")
+          } else {
+            sprintf("%s %s %d", v("K_b"), if (extra > 0L) "+" else "-", abs(extra))
+          }
+        }
+        transformed_data <- c(
+          transformed_data,
+          vapply(shares, `[[`, character(1), "scale_data")
+        )
         parameters <- c(
           parameters,
           sprintf("  real<lower=0, upper=1> %s;", v("r2d2_R2")),
           if (dirichlet) {
-            sprintf("  vector<lower=0>[%s] %s;", v("K_b"), v("r2d2_g"))
+            sprintf("  vector<lower=0>[%s] %s;", size(n_s), v("r2d2_g"))
           } else {
-            sprintf("  vector[%s - 1] %s;", v("K_b"), v("r2d2_zphi"))
+            sprintf("  vector[%s] %s;", size(n_s - 1L), v("r2d2_zphi"))
           }
         )
         transformed <- c(
           transformed,
+          vapply(
+            shares,
+            function(s) sprintf("  real<lower=0> %s;", s$parameter),
+            character(1)
+          ),
           "  {",
           sprintf(
             "    vector[%s] phi = %s;",
-            v("K_b"),
+            size(n_s),
             if (dirichlet) {
               sprintf("%s / sum(%s)", v("r2d2_g"), v("r2d2_g"))
             } else {
@@ -505,10 +547,23 @@
             v("r2d2_R2")
           ),
           sprintf(
-            "    b[%s] = %s .* sqrt(phi * tau2)%s",
+            "    b[%s] = %s .* sqrt(%s * tau2)%s",
             v("idx_b"),
             v("zb"),
+            if (n_s == 0L) "phi" else sprintf("phi[1:%s]", v("K_b")),
             unscale
+          ),
+          vapply(
+            seq_len(n_s),
+            function(k) {
+              sprintf(
+                "    %s = sigma * sqrt(phi[%s] * tau2 / %s);",
+                shares[[k]]$parameter,
+                size(k),
+                shares[[k]]$scale
+              )
+            },
+            character(1)
           ),
           "  }"
         )

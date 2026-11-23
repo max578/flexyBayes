@@ -667,7 +667,8 @@
 #' to the linear predictor. An fa() term's loadings are not variances; a
 #' banded chol() term's standard deviation is not its marginal one; the
 #' nugget-free residual has no sigma to scale the budget by; and no source
-#' defines R2 under a residual sectioned by dsum(~ units | g).
+#' defines R2 under a residual sectioned by dsum(~ units | g). A module
+#' that states no share yet (`budget_share`) is refused too.
 #'
 #' @param ir An `fb_terms` object.
 #' @param modules The module of each random term, in term order.
@@ -698,6 +699,27 @@
       instead = instead
     )
   }
+  # A module joins the budget by stating its share (`budget_share`); the
+  # others are refused by name until their build step states it.
+  unstated <- which(!vapply(
+    modules,
+    function(m) is.function(m$budget_share),
+    logical(1)
+  ))
+  if (length(unstated) > 0L) {
+    i <- unstated[[1L]]
+    term <- ir$random_terms[[i]]
+    .fb_stan_not_lowered(
+      paste0(
+        "an r2d2m2() budget over the term on ",
+        term$var %||% paste(c(term$outer, term$inner), collapse = ":"),
+        " (module ",
+        ids[[i]],
+        "), whose share of the budget is not stated yet"
+      ),
+      instead = instead
+    )
+  }
   if (.fb_stan_nugget_free(ir)) {
     .fb_stan_not_lowered(
       "an r2d2m2() budget with a nugget-free residual, which has no sigma",
@@ -716,6 +738,91 @@
     )
   }
   invisible(NULL)
+}
+
+
+#' Whether the r2d2m2() budget sets a parameter
+#'
+#' @param ir An `fb_terms` object.
+#' @param parameter The program's name of a standard deviation.
+#' @return `TRUE` when its slot is a share of the budget.
+#' @noRd
+#' @keywords internal
+.fb_stan_budget_sets <- function(ir, parameter) {
+  slots <- .fb_stan_ir_prior_slots(ir)
+  identical(
+    slots$distribution[slots$parameter == parameter],
+    "fb_r2d2m2_share"
+  )
+}
+
+
+#' The declaration of a random term's standard deviation
+#'
+#' The seam every covariance module declares its standard deviation
+#' through. Under an r2d2m2() budget the standard deviation is not a
+#' parameter: the fixed part declares it in transformed parameters and
+#' computes it from its share ([.fb_stan_fixed_fragments()]).
+#'
+#' @param ir An `fb_terms` object.
+#' @param parameter The program's name of the standard deviation.
+#' @param line Its declaration in the parameters block.
+#' @return `line`, or no line when the budget sets the parameter.
+#' @noRd
+#' @keywords internal
+.fb_stan_sd_declaration <- function(ir, parameter, line) {
+  if (.fb_stan_budget_sets(ir, parameter)) character(0) else line
+}
+
+
+#' The reference prior density of a random term's standard deviation
+#'
+#' A share of the r2d2m2() budget has no density of its own (the budget's
+#' slots carry it), so it adds 0 here; [.fb_stan_reference_prior()] still
+#' refuses a share slot, so no other caller scores one silently.
+#'
+#' @param ir An `fb_terms` object.
+#' @param parameter The program's name of the standard deviation.
+#' @param value Its value.
+#' @return A log density.
+#' @noRd
+#' @keywords internal
+.fb_stan_reference_sd_prior <- function(ir, parameter, value) {
+  if (.fb_stan_budget_sets(ir, parameter)) {
+    return(0)
+  }
+  .fb_stan_reference_prior(ir, parameter, value)
+}
+
+
+#' The random-term shares of the r2d2m2() budget
+#'
+#' One entry per random term, in IR order, from its module's
+#' `budget_share(ir, i)`: `parameter`, the program's name of the standard
+#' deviation; `scale`, the name of its scaling constant C in the program;
+#' `scale_data`, the transformed-data line that states C; `reference`, the
+#' name of the standard deviation in the module's reference parameters;
+#' and `reference_scale`, C written from the model for the reference.
+#' [.fb_stan_budget_check()] has refused every module with no
+#' `budget_share`.
+#'
+#' @param ir An `fb_terms` object.
+#' @return A list, empty without an r2d2m2() block.
+#' @noRd
+#' @keywords internal
+.fb_stan_budget_shares <- function(ir) {
+  families <- vapply(
+    .fb_block_prior_specs(ir$priors),
+    function(s) s$spec$family %||% "",
+    character(1)
+  )
+  if (!"r2d2m2" %in% families) {
+    return(list())
+  }
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
+  lapply(seq_along(modules), function(i) {
+    c(list(i = i), modules[[i]]$budget_share(ir, i))
+  })
 }
 
 

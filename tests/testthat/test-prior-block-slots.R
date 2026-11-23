@@ -388,13 +388,16 @@ test_that("a share has no reference density of its own", {
 
 # Emission ---------------------------------------------------------------------------
 
-test_that("the program refuses r2d2m2() by name over random terms until it states their shares", {
+test_that("the program states an id() term's share and states no prior on it (step 5a)", {
   ir <- .bs_ir(fb_prior(
     sigma ~ half_normal(2),
     b(c("x1", "x2")) ~ r2d2m2()
   ))
-  err <- .bs_refusal(.fb_emit_stan(ir))
-  expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "b(c(\"x1\", \"x2\")) ~ r2d2m2", fixed = TRUE)
-  expect_match(conditionMessage(err), "over a model with random terms", fixed = TRUE)
+  program <- .fb_emit_stan(ir)
+  expect_false(any(grepl("sd_1", .fb_stan_block(program, "parameters"))))
+  expect_false(any(grepl("_lpdf(sd_1", .fb_stan_block(program, "model"), fixed = TRUE)))
+  expect_true(
+    "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in%
+      .fb_stan_block(program, "transformed parameters")
+  )
 })

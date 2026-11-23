@@ -179,9 +179,11 @@
     ir$random_terms[[i]],
     data$frame
   )$cells
-  list(
-    sd = list(size = 1L, lower = 0),
-    z = list(size = nrow(cells), lower = -Inf)
+  c(
+    if (!.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+      list(sd = list(size = 1L, lower = 0))
+    },
+    list(z = list(size = nrow(cells), lower = -Inf))
   )
 }
 
@@ -215,7 +217,7 @@
   )
   list(
     eta = drop(Z %*% u),
-    log_density = .fb_stan_reference_prior(
+    log_density = .fb_stan_reference_sd_prior(
       ir,
       sprintf("sd_%d", i),
       theta$sd
@@ -242,6 +244,7 @@
     draw_names = .fb_stan_interaction_draw_names,
     factors = .fb_stan_id_factors,
     lower = .fb_stan_id_lower,
+    budget_share = .fb_stan_id_budget_share,
     stan_data = .fb_stan_interaction_data,
     reference_layout = .fb_stan_interaction_reference_layout,
     reference_density = .fb_stan_interaction_reference_density

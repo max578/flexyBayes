@@ -118,6 +118,9 @@
         logical(1)
       )
       for (k in seq_along(parts)[-c(1L, 2L)]) {
+        # A standard deviation the r2d2m2() budget sets joins the term's
+        # parameters from the fixed part.
+        thetas[[k]] <- c(thetas[[k]], fixed$shares[[as.character(parts[[k]]$i)]])
         if (marginal[[k]]) {
           next
         }
@@ -187,14 +190,19 @@
         hs_global = list(size = 1L, lower = 0),
         hs_slab = list(size = 1L, lower = 0)
       ),
-      r2d2m2 = c(
-        list(r2d2_R2 = list(size = 1L, lower = 0, upper = 1)),
-        if (identical(block$args$decomposition, "dirichlet")) {
-          list(r2d2_g = list(size = n, lower = 0))
-        } else {
-          list(r2d2_zphi = list(size = n - 1L, lower = -Inf))
-        }
-      )
+      r2d2m2 = {
+        # One share per coefficient, then one per random-term standard
+        # deviation the budget sets.
+        n_phi <- n + length(.fb_stan_budget_shares(ir))
+        c(
+          list(r2d2_R2 = list(size = 1L, lower = 0, upper = 1)),
+          if (identical(block$args$decomposition, "dirichlet")) {
+            list(r2d2_g = list(size = n_phi, lower = 0))
+          } else {
+            list(r2d2_zphi = list(size = n_phi - 1L, lower = -Inf))
+          }
+        )
+      }
     )
     part <- c(list(zb = list(size = n, lower = -Inf)), scales)
     names(part) <- paste0(names(part), "_", j)
@@ -220,14 +228,17 @@
 #' gives coefficient k the standard deviation sqrt(phi_k * R2 / (1 - R2)) on
 #' the standardised scale, with phi the normalised gammas or the inverse
 #' additive log-ratio of the free log-ratios and a last one of 0 (Aguilar
-#' and Bürkner 2025, eq. 14).
+#' and Bürkner 2025, eq. 14). The shares after the block's set the random
+#' terms' standard deviations, sigma * sqrt(phi_k * R2 / (1 - R2) / C_k).
 #'
 #' @param ir An `fb_terms` object.
 #' @param theta The fixed part's constrained parameters, by layout name.
 #' @param sigma The residual standard deviation.
 #' @param data The reference data: `y`, `X` and `frame`.
-#' @return A list: `b`, the coefficients in design order, and
-#'   `log_density`, the summed prior density of the fixed part.
+#' @return A list: `b`, the coefficients in design order, `log_density`,
+#'   the summed prior density of the fixed part, and `shares`, the
+#'   standard deviations the r2d2m2() budget sets, keyed by the term's
+#'   position and then by the term's reference parameter name.
 #' @noRd
 #' @keywords internal
 .fb_stan_reference_fixed <- function(ir, theta, sigma, data) {
@@ -242,6 +253,8 @@
   b[block_design$fix] <- theta$b_fix
   log_density <- .fb_stan_reference_prior(ir, "b_fix", theta$b_fix)
   n_obs <- nrow(data$X)
+  budget <- .fb_stan_budget_shares(ir)
+  shares <- list()
   for (j in seq_along(block_design$blocks)) {
     block <- block_design$blocks[[j]]
     at <- function(name) theta[[paste0(name, "_", j)]]
@@ -265,7 +278,18 @@
         } else {
           exp(c(at("r2d2_zphi"), 0)) / sum(exp(c(at("r2d2_zphi"), 0)))
         }
-        z * sqrt(phi * at("r2d2_R2") / (1 - at("r2d2_R2")))
+        tau2 <- at("r2d2_R2") / (1 - at("r2d2_R2"))
+        n <- length(block$idx)
+        # Each random-term standard deviation from its share: the variance
+        # sigma^2 * phi_k * tau2 / C_k (Aguilar and Bürkner 2023, eq. 10-11).
+        for (k in seq_along(budget)) {
+          s <- budget[[k]]
+          shares[[as.character(s$i)]] <- stats::setNames(
+            list(sigma * sqrt(phi[[n + k]] * tau2 / s$reference_scale)),
+            s$reference
+          )
+        }
+        z * sqrt(phi[seq_len(n)] * tau2)
       }
     )
     b[block$idx] <- standardised * sigma / sd_x
@@ -284,7 +308,7 @@
         .fb_stan_reference_prior(ir, paste0(p, "_", j), at(p))
     }
   }
-  list(b = b, log_density = log_density)
+  list(b = b, log_density = log_density, shares = shares)
 }
 
 
