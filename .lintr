@@ -4,6 +4,7 @@ linters: linters_with_defaults(
     indentation_linter = NULL,         # `air format` is the source of truth for indentation
     object_length_linter = NULL,       # long descriptive domain names are intentional (cf. object_name_linter)
     commented_code_linter = NULL,      # high false-positive rate on dash-banner headers + name-mapping docs
+    commas_linter = NULL,              # `air format` is the source of truth for commas; it writes empty indices as `x[,, j]`, which commas_linter flags
     assignment_linter = assignment_linter(operator = c("<-", "<<-"))  # `<<-` allowed explicitly: 4 uses, each accumulating into the enclosing function from a callback. Stated rather than left to a default, which differs between lintr versions and cost a red CI run
   )
 exclusions: list(
@@ -17,5 +18,6 @@ exclusions: list(
     "data-raw/asreml_fa_reference.R" = list(object_usage_linter = Inf),  # calls the proprietary asreml package, absent on CI
     "data-raw/asreml_predict_new_level.R" = list(object_usage_linter = Inf),  # calls the proprietary asreml package, absent on CI
     "data-raw/at_ar1_reference.R" = list(object_usage_linter = Inf),  # calls the proprietary asreml package, absent on CI
-    "data-raw/model_c_reference.R" = list(object_usage_linter = Inf)  # calls the proprietary asreml package, absent on CI
+    "data-raw/model_c_reference.R" = list(object_usage_linter = Inf),  # calls the proprietary asreml package, absent on CI
+    "data-raw/asreml_oracle/scenarios.R" = list(line_length_linter = Inf)  # scenario labels and ASReml-to-INLA name maps are single strings, which `air format` cannot break
   )
