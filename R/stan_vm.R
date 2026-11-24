@@ -5,6 +5,8 @@
 # scalar outer factor by a dense inner factor, composed by
 # .fb_stan_compose(). K is read from `known_matrices`, aligned by name to the
 # term's levels, checked, and its factor is passed as program data.
+# ped(g, A), the ASReml 3 spelling of vm(g, A), is the same term and is
+# lowered by the same module, as INLA and brms read it.
 
 # The IR fields of a vm term this module reads; `stan_K` is the matrix the
 # module itself records on the term. A term carrying any other field is left
@@ -160,7 +162,7 @@
       ir$random_terms[[i]] <- term
       next
     }
-    if (!identical(term$type, "vm") || !.fb_stan_vm_selects(term)) {
+    if (!term$type %in% c("vm", "ped") || !.fb_stan_vm_selects(term)) {
       next
     }
     term$stan_K <- .fb_stan_vm_matrix(term, known_matrices)
@@ -219,7 +221,11 @@
       sprintf("  cholesky_factor_cov[J_%d] LK_%d;", i, i)
     ),
     parameters = c(
-      sprintf("  real<lower=0> sd_%d;", i),
+      .fb_stan_sd_declaration(
+        ir,
+        sprintf("sd_%d", i),
+        sprintf("  real<lower=0> sd_%d;", i)
+      ),
       sprintf("  vector[J_%d] z_%d;", i, i)
     ),
     transformed = .fb_stan_compose(i, factors$outer, factors$inner),
@@ -228,6 +234,45 @@
       .fb_stan_prior_line(ir, sprintf("sd_%d", i)),
       sprintf("  target += std_normal_lpdf(z_%d);", i)
     )
+  )
+}
+
+
+#' The share of a vm term in the r2d2m2() budget
+#'
+#' One share, for its one standard deviation. The scaling constant is the
+#' expected marginal variance of the term's contribution per unit variance,
+#' averaged over the N rows: the mean of K[g_n, g_n] over the rows n
+#' (Ferrari and Ventrucci 2025, eq. 4; plan v0.2, section 2), which is 1
+#' when K is the identity, as for id(g). Joining a known relationship
+#' matrix to the budget through this constant is an extension of our own:
+#' no source covers it. The program reads diag(K) from its factor as the
+#' row sums of squares of LK_i; the reference reads it from K.
+#'
+#' @param ir An `fb_terms` object, its vm terms filled.
+#' @param i The term's position among the random terms.
+#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_budget_share <- function(ir, i) {
+  term <- ir$random_terms[[i]]
+  list(
+    parameter = sprintf("sd_%d", i),
+    size = NULL,
+    count = 1L,
+    declaration = sprintf("  real<lower=0> sd_%d;", i),
+    scale = sprintf("C_%d", i),
+    scale_data = sprintf(
+      "  real C_%d = mean(rows_dot_self(LK_%d)[idx_%d]);",
+      i,
+      i,
+      i
+    ),
+    reference = "sd",
+    reference_scale = function(frame) {
+      k <- diag(.fb_stan_vm_K(ir, i))
+      mean(k[match(as.character(frame[[term$var]]), term$var_levels)])
+    }
   )
 }
 
@@ -288,9 +333,13 @@
 #' @noRd
 #' @keywords internal
 .fb_stan_vm_reference_layout <- function(ir, i, data) {
-  list(
-    sd = list(size = 1L, lower = 0),
-    z = list(size = length(ir$random_terms[[i]]$var_levels), lower = -Inf)
+  c(
+    if (!.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+      list(sd = list(size = 1L, lower = 0))
+    },
+    list(
+      z = list(size = length(ir$random_terms[[i]]$var_levels), lower = -Inf)
+    )
   )
 }
 
@@ -314,7 +363,7 @@
   u <- drop(kronecker(L, matrix(theta$sd)) %*% theta$z)
   list(
     eta = drop(design %*% u),
-    log_density = .fb_stan_reference_prior(
+    log_density = .fb_stan_reference_sd_prior(
       ir,
       sprintf("sd_%d", i),
       theta$sd
@@ -335,11 +384,12 @@
     kind = "covariance",
     version = "1",
     stan_floor = "2.40.0",
-    term_types = "vm",
+    term_types = c("vm", "ped"),
     selects = .fb_stan_vm_selects,
     factors = .fb_stan_vm_factors,
     lower = .fb_stan_vm_lower,
     draw_names = .fb_stan_vm_draw_names,
+    budget_share = .fb_stan_vm_budget_share,
     stan_data = .fb_stan_vm_data,
     reference_layout = .fb_stan_vm_reference_layout,
     reference_density = .fb_stan_vm_reference_density

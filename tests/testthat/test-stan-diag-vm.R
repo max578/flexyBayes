@@ -194,6 +194,29 @@ test_that("the vm program is written as recorded, and vm + ide are two terms", {
   }
 })
 
+test_that("ped(g, K) lowers as vm(g, K): the same program, data and names", {
+  # ped() is the ASReml 3 spelling of vm(), read so on INLA and brms
+  # (test-stan-vm-names.R); the native route lowers it with the vm module.
+  d <- bd_data()
+  K <- bd_K()$reversed
+  for (rest in c("", " + ide(g)")) {
+    ped <- bd_ir(stats::as.formula(paste0("~ ped(g, K)", rest)), d, list(K = K))
+    vm <- bd_ir(stats::as.formula(paste0("~ vm(g, K)", rest)), d, list(K = K))
+    expect_identical(ped$random_terms[[1L]]$type, "ped")
+    expect_identical(.fb_stan_lowering_plan(ped)$terms, .fb_stan_lowering_plan(vm)$terms)
+    expect_identical(as.character(.fb_emit_stan(ped)), as.character(.fb_emit_stan(vm)))
+    fixed <- .fb_to_fixed_only_formula(vm)
+    expect_identical(.fb_stan_data(ped, d, fixed), .fb_stan_data(vm, d, fixed))
+    expect_identical(
+      .fb_stan_vm_draw_names(ped, 1L),
+      .fb_stan_vm_draw_names(vm, 1L)
+    )
+  }
+  # Planted: a ped term the fill skips carries no K, and is not lowered.
+  bare <- fb_from_asreml(fixed = y ~ x, random = ~ ped(g, K), data = d)
+  expect_error(.fb_stan_vm_K(bare, 1L), "no known matrix recorded")
+})
+
 test_that("K is aligned to the levels of g by name, whatever its own order", {
   d <- bd_data()
   Ks <- bd_K()
@@ -472,7 +495,7 @@ test_that("the vm module matches the dense reference at 20 points", {
   withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
   d <- bd_data()
   K <- bd_K()$reversed
-  for (random in list(~ vm(g, K), ~ vm(g, K) + ide(g))) {
+  for (random in list(~ vm(g, K), ~ vm(g, K) + ide(g), ~ ped(g, K))) {
     ir <- bd_ir(random, d, list(K = K))
     gate <- bd_gate(.fb_emit_stan(ir), ir, d)
     expect_length(gate$native, 20L)

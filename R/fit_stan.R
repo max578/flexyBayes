@@ -1156,7 +1156,7 @@ register_canonical_mapper("stan", .mapper_stan)
     fb$random_terms,
     function(t) {
       (identical(t$type, "fa_gxe") && identical(.fb_fa_kernel(t), "K2")) ||
-        identical(t$type, "vm") ||
+        t$type %in% c("vm", "ped") ||
         .fb_stan_kron_reads_known(t)
     },
     logical(1)
@@ -1375,7 +1375,7 @@ register_canonical_mapper("stan", .mapper_stan)
   # A known-matrix term's draws are named after vm_<g> (.fb_vm_group()), so
   # it shares no name with another term on g, and two of them share theirs.
   groups <- vars
-  is_vm <- vapply(terms, function(t) identical(t$type, "vm"), logical(1))
+  is_vm <- vapply(terms, function(t) t$type %in% c("vm", "ped"), logical(1))
   groups[is_vm] <- .fb_vm_group(vars[is_vm])
   twice <- which(duplicated(groups) & !is.na(groups))
   if (length(twice) > 0L) {
