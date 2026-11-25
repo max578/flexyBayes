@@ -333,11 +333,15 @@
       i
     )
   }
-  sd <- switch(
-    kind,
-    us = ,
-    corh = s("  vector<lower=0>[W_%d] sd_%d;"),
-    s("  real<lower=0> sd_%d;")
+  sd <- .fb_stan_sd_declaration(
+    ir,
+    s("sd_%d"),
+    switch(
+      kind,
+      us = ,
+      corh = s("  vector<lower=0>[W_%d] sd_%d;"),
+      s("  real<lower=0> sd_%d;")
+    )
   )
   correlation <- switch(
     kind,
@@ -414,6 +418,35 @@
       " that is missing or outside its recorded levels"
     ))
   }
+  # Under an r2d2m2() budget a per-level standard deviation's scaling
+  # constant is its level's share of the rows, n_e / N; a level with no
+  # rows would have C = 0. Only a us() term can have one: it keeps the
+  # levels recorded when the model was specified (`term$outer_levels`),
+  # where corh() reads its levels from these data, dropping unused ones.
+  if (
+    identical(.fb_stan_cc_kind(term), "us") &&
+      .fb_stan_budget_sets(ir, sprintf("sd_%d", i))
+  ) {
+    empty <- term$stan_outer_levels[tabulate(a, w) == 0L]
+    if (length(empty) > 0L) {
+      .fb_stan_not_lowered(
+        paste0(
+          "an r2d2m2() budget over ",
+          .fb_stan_cc_spelling(term),
+          ", whose level ",
+          empty[[1L]],
+          " of ",
+          v$outer,
+          " has no rows in the data"
+        ),
+        instead = paste0(
+          "Drop the unused level from ",
+          v$outer,
+          " (droplevels()), or fit the data the model was specified on."
+        )
+      )
+    }
+  }
   out <- list(w, max(length(term$stan_inner_levels), 1L), a + (b - 1L) * w)
   stats::setNames(out, paste0(c("W_", "J_", "idx_"), i))
 }
@@ -486,7 +519,7 @@
   rho <- list(size = 1L, lower = interval[[1L]], upper = interval[[2L]])
   sd <- list(size = if (kind %in% c("us", "corh")) w else 1L, lower = 0)
   z <- list(size = w * j, lower = -Inf)
-  switch(
+  layout <- switch(
     kind,
     us = list(
       sd = sd,
@@ -504,6 +537,12 @@
     },
     list(sd = sd, rho = rho, z = z)
   )
+  # Under an r2d2m2() budget the standard deviations are not parameters of
+  # the term: the fixed part sets them from their shares.
+  if (.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+    layout$sd <- NULL
+  }
+  layout
 }
 
 
@@ -578,7 +617,11 @@
   )
   list(
     eta = drop(Z %*% u),
-    log_density = .fb_stan_reference_prior(ir, sprintf("sd_%d", i), theta$sd) +
+    log_density = .fb_stan_reference_sd_prior(
+      ir,
+      sprintf("sd_%d", i),
+      theta$sd
+    ) +
       rho_prior +
       sum(stats::dnorm(theta$z, log = TRUE))
   )
@@ -608,6 +651,54 @@
   log_c <- sum((K - k) * ((2 * eta - 2 + K - k) * log(2) + lbeta(b, b)))
   i <- 2:K
   -log_c + sum((K - i + 2 * eta - 2) * log(diag(L)[i]))
+}
+
+
+#' The shares of a correlated term in the r2d2m2() budget
+#'
+#' A us(f):g term (corgh(f):g and the full-order chol(f):g with it) and a
+#' corh(f):g term have one standard deviation per level of f, so they take
+#' one share per level; a cor(f):g or ar1 term has one standard deviation
+#' and takes one share. The scaling constant is the expected marginal
+#' variance of the term's contribution per unit variance, averaged over the
+#' N rows (Ferrari and Ventrucci 2025, eq. 4; plan v0.2, section 2). Every
+#' correlation matrix here has a unit diagonal, so a row in level e of f has
+#' variance sd_e^2: C_e = n_e / N for a per-level standard deviation, and
+#' C = 1 for a single one. The correlations keep their own priors outside
+#' the budget. The program counts n_e / N in transformed data from
+#' `idx_i`, whose level of f is `(idx_i - 1) % W_i + 1`; the reference
+#' counts it from the data frame.
+#'
+#' @param ir An `fb_terms` object, its correlated terms filled.
+#' @param i The term's position among the random terms.
+#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @noRd
+#' @keywords internal
+.fb_stan_cc_budget_share <- function(ir, i) {
+  term <- .fb_stan_cc_term(ir, i)
+  if (!.fb_stan_cc_kind(term) %in% c("us", "corh")) {
+    return(.fb_stan_id_budget_share(ir, i))
+  }
+  outer <- .fb_stan_cc_vars(term)$outer
+  lev <- term$stan_outer_levels
+  list(
+    parameter = sprintf("sd_%d", i),
+    size = sprintf("W_%d", i),
+    count = length(lev),
+    declaration = sprintf("  vector<lower=0>[W_%d] sd_%d;", i, i),
+    scale = sprintf("C_%d", i),
+    scale_data = c(
+      sprintf("  vector[W_%d] C_%d = rep_vector(0, W_%d);", i, i, i),
+      "  for (n in 1:N) {",
+      sprintf("    C_%d[((idx_%d[n] - 1) %% W_%d) + 1] += 1.0 / N;", i, i, i),
+      "  }"
+    ),
+    reference = "sd",
+    reference_scale = function(frame) {
+      f <- as.character(frame[[outer]])
+      tabulate(match(f, lev), length(lev)) / length(f)
+    }
+  )
 }
 
 
@@ -796,6 +887,7 @@
     factors = .fb_stan_cc_factors,
     lower = .fb_stan_cc_lower,
     stan_data = .fb_stan_cc_data,
+    budget_share = .fb_stan_cc_budget_share,
     prior_slots = .fb_stan_cc_prior_slots,
     draw_names = .fb_stan_cc_draw_names,
     reference_layout = .fb_stan_cc_reference_layout,

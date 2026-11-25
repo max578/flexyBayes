@@ -1,4 +1,4 @@
-# Block priors in the native Stan program (0.21.0, E1 build steps 3 to 5c).
+# Block priors in the native Stan program (0.21.0, E1 build steps 3 to 5d).
 #
 # ridge_reml(), group_ridge() and horseshoe() on b(c(...)) are emitted
 # non-centred: b is a transformed parameter, the block's coefficient is its
@@ -342,10 +342,10 @@ test_that("r2d2m2() is emitted over the block alone, and reads back", {
 
 test_that("r2d2m2() over a term whose module states no share is refused by name", {
   err <- .be_refusal(.fb_emit_stan(
-    .be_ir(.be_r2d2("dirichlet"), random = ~ us(f):g)
+    .be_ir(.be_r2d2("dirichlet"), random = ~ us(f):ar1(g))
   ))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "term on f:g (module us)", fixed = TRUE)
+  expect_match(conditionMessage(err), "(module kronecker)", fixed = TRUE)
   expect_match(conditionMessage(err), "share of the budget is not stated yet")
 })
 
@@ -896,4 +896,250 @@ test_that("flexybayes() fits r2d2m2() over a vm() term and reports its standard 
   variables <- posterior::variables(posterior::as_draws(fit))
   expect_true("sd_vm_g" %in% variables)
   expect_false(any(grepl("^(zb|r2d2_|sd_1$)", variables)))
+})
+
+
+# r2d2m2() over the correlated terms (E1 build step 5d) -------------------------
+#
+# us(f):g, corgh(f):g, the full-order chol(f):g and corh(f):g have one
+# standard deviation per level of f, so they take one share per level, with
+# C_e = n_e / N: every correlation matrix here has a unit diagonal, so only
+# the n_e rows in level e carry sd_e (plan v0.2, section 2). cor(f):g and the
+# ar1 terms have one standard deviation and C = 1. The correlations keep
+# their LKJ and uniform priors outside the budget. The levels of f are of
+# uneven size (6, 10, 14, 18 rows), so n_e / N, 1 / W and 1 all differ.
+
+.be_data_cc <- function() {
+  d <- .be_data_uneven()
+  d$row <- factor(rep(1:12, 4))
+  d$col <- factor(rep(c("a", "b", "c", "d"), each = 12))
+  d
+}
+
+test_that("r2d2m2() gives a us(), corgh(), chol() or corh() term one share per level of f", {
+  d <- .be_data_cc()
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    for (form in c("us", "corgh", "chol", "corh")) {
+      random <- stats::as.formula(sprintf("~ g + %s(f):g", form))
+      ir <- .be_ir(.be_r2d2(decomposition), d, random = random)
+      program <- .fb_emit_stan(ir)
+      parameters <- .fb_stan_block(program, "parameters")
+      transformed <- .fb_stan_block(program, "transformed parameters")
+      label <- paste(decomposition, form)
+      expect_false(any(grepl("sd_2", parameters)), label = label)
+      expect_true(all(c(
+        "  vector[W_2] C_2 = rep_vector(0, W_2);",
+        "  for (n in 1:N) {",
+        "    C_2[((idx_2[n] - 1) % W_2) + 1] += 1.0 / N;"
+      ) %in% .fb_stan_block(program, "transformed data")), label = label)
+      expect_true("  vector<lower=0>[W_2] sd_2;" %in% transformed, label = label)
+      expect_true(
+        "    sd_2 = sigma * sqrt(segment(phi, K_b_1 + 2, W_2) * tau2 ./ C_2);" %in%
+          transformed,
+        label = label
+      )
+      expect_false(any(grepl("target \\+= .*\\(sd_2", program)), label = label)
+      # The correlations keep their own priors, outside the budget.
+      correlation <- if (form == "corh") {
+        "  target += fb_uniform_lpdf(rho_2 | -0.33333333333333331, 1);"
+      } else {
+        "  target += fb_lkj_corr_cholesky_lpdf(Lcorr_2 | 1);"
+      }
+      expect_true(correlation %in% program, label = label)
+      manifest <- .fb_manifest_stan(ir, program)
+      expect_true(manifest$readback_complete, label = label)
+      expect_false(any(manifest$slots$source == "unexpected"), label = label)
+    }
+  }
+  # chol(f):g still reports U and D, computed from the shared sd.
+  chol <- .fb_emit_stan(.be_ir(.be_r2d2("dirichlet"), d, random = ~ chol(f):g))
+  expect_true(
+    "  matrix[W_1, W_1] U_1 = fb_chol_unit_factor(sd_1, Lcorr_1);" %in%
+      .fb_stan_block(chol, "transformed parameters")
+  )
+})
+
+test_that("r2d2m2() gives a cor() or ar1 term one share with C = 1", {
+  d <- .be_data_cc()
+  for (random in list(~ cor(f):g, ~ ar1(row), ~ ar1(row):col, ~ ar1(row):ar1(col))) {
+    ir <- .be_ir(.be_r2d2("dirichlet"), d, random = random)
+    program <- .fb_emit_stan(ir)
+    label <- deparse(random)
+    expect_true("  real C_1 = 1;" %in% .fb_stan_block(program, "transformed data"), label = label)
+    expect_false(any(grepl("sd_1", .fb_stan_block(program, "parameters"))), label = label)
+    expect_true(
+      "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in%
+        .fb_stan_block(program, "transformed parameters"),
+      label = label
+    )
+    expect_true(any(grepl("target += fb_uniform_lpdf(rho_1 |", program, fixed = TRUE)), label = label)
+    manifest <- .fb_manifest_stan(ir, program)
+    expect_true(manifest$readback_complete, label = label)
+    expect_false(any(manifest$slots$source == "unexpected"), label = label)
+  }
+  both <- .fb_emit_stan(.be_ir(.be_r2d2("dirichlet"), d, random = ~ ar1(row):ar1(col)))
+  expect_true("  target += fb_uniform_lpdf(rho2_1 | -1, 1);" %in% both)
+})
+
+test_that("the correlated shares count n_e / N from the data, and 1 for one SD", {
+  d <- .be_data_cc()
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ us(f):g + cor(f):g)
+  us <- .fb_stan_cc_budget_share(ir, 1L)
+  expect_identical(us$count, 4L)
+  expect_identical(us$size, "W_1")
+  expect_equal(us$reference_scale(d), c(6, 10, 14, 18) / 48, tolerance = 1e-15)
+  cor <- .fb_stan_cc_budget_share(ir, 2L)
+  expect_identical(cor$count, 1L)
+  expect_null(cor$size)
+  expect_identical(cor$reference_scale(d), 1)
+})
+
+test_that("the r2d2m2() reference divides R2 / (1 - R2) among the block and a us() term", {
+  # With every standardised coefficient at 1, the block's squared
+  # standardised coefficients and the term's per-level variances over
+  # sigma^2, each times its C = n_e / N, sum to tau2, and each part is its
+  # share (Aguilar and Bürkner 2023, eq. 10-11).
+  d <- .be_data_cc()
+  ref <- list(X = fb_fixed_design(y ~ x1 + x2 + x3 + f, d)$X, frame = d)
+  sd_x <- unname(apply(ref$X[, 2:4], 2L, stats::sd))
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ us(f):g)
+  theta <- list(
+    b_fix = rep(0, 4),
+    zb_1 = rep(1, 3),
+    r2d2_R2_1 = 0.3,
+    r2d2_g_1 = c(0.2, 1.5, 0.4, 0.9, 0.3, 1.1, 0.6)
+  )
+  phi <- theta$r2d2_g_1 / sum(theta$r2d2_g_1)
+  fixed <- .fb_stan_reference_fixed(ir, theta, sigma = 1.7, ref)
+  standardised <- fixed$b[2:4] * sd_x / 1.7
+  term <- (fixed$shares[["1"]]$sd / 1.7)^2 * c(6, 10, 14, 18) / 48
+  expect_length(fixed$shares[["1"]]$sd, 4L)
+  expect_equal(sum(standardised^2) + sum(term), 0.3 / 0.7, tolerance = 1e-12)
+  expect_equal(c(standardised^2, term) / (0.3 / 0.7), phi, tolerance = 1e-12)
+  # The reference layout drops the standard deviations, keeps the correlation.
+  layout <- .fb_stan_modules()$us$reference_layout(ir, 1L, ref)
+  expect_identical(names(layout), c("Lcorr", "z"))
+  cor <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ cor(f):g)
+  expect_identical(
+    names(.fb_stan_modules()$equicor$reference_layout(cor, 1L, ref)),
+    c("rho", "z")
+  )
+})
+
+test_that("a recorded level of f with no rows is refused under an r2d2m2() budget over us()", {
+  d <- .be_data_cc()
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ us(f):g)
+  err <- .be_refusal(.fb_stan_cc_data(ir, 1L, d[d$f != "2", ]))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(conditionMessage(err), "whose level 2 of f has no rows", fixed = TRUE)
+  # Without the budget the same data are not refused here.
+  ir_plain <- .be_ir(
+    fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1)),
+    d,
+    random = ~ us(f):g
+  )
+  expect_type(.fb_stan_cc_data(ir_plain, 1L, d[d$f != "2", ]), "list")
+  # corh() and cor() read their levels from the data, so the unused level
+  # drops out (W = 3) and no level is empty.
+  for (form in c("corh", "cor")) {
+    random <- stats::as.formula(sprintf("~ %s(f):g", form))
+    ir <- .be_ir(.be_r2d2("dirichlet"), d, random = random)
+    expect_identical(.fb_stan_cc_data(ir, 1L, d[d$f != "2", ])$W_1, 3L, label = form)
+  }
+})
+
+test_that("the native log density matches the reference for r2d2m2() over correlated terms", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_cc()
+  # (a) us() with uneven levels, both decompositions.
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir(.be_r2d2(decomposition), d, random = ~ us(f):g)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = decomposition)
+  }
+  # (b) corgh() and chol(); (c) corh() and cor() with id() in both orders;
+  # (f) the ar1 terms.
+  for (random in list(
+    ~ corgh(f):g,
+    ~ chol(f):g,
+    ~ g + corh(f):g + cor(f):g,
+    ~ cor(f):g + corh(f):g + g,
+    ~ ar1(row),
+    ~ ar1(row):col,
+    ~ ar1(row):ar1(col)
+  )) {
+    ir <- .be_ir(.be_r2d2("dirichlet"), d, random = random)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = deparse(random))
+  }
+  # (d) us() with diag() and vm() terms in one budget, (e) both decompositions.
+  dv <- .be_data_vm()
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    ir <- .be_ir_vm(.be_r2d2(decomposition), ~ us(f):g + diag(f):g + vm(g, K), dv)
+    expect_lt(.be_gate(.fb_emit_stan(ir), ir, dv), 1e-8, label = decomposition)
+  }
+})
+
+test_that("the gate fails on each planted defect in the correlated shares", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_cc()
+  ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ g + us(f):g)
+  program <- .fb_emit_stan(ir)
+  # C = 1 for every level: the counts ignored.
+  planted <- .be_plant(program, "rep_vector(0, W_2)", "rep_vector(1, W_2)")
+  planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # C = 1 / W for every level: the mean over levels, not rows.
+  planted <- .be_plant(program, "rep_vector(0, W_2)", "rep_vector(1.0 / W_2, W_2)")
+  planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The inner level read in place of the outer (kept in range by % W).
+  planted <- .be_plant(
+    program,
+    "C_2[((idx_2[n] - 1) % W_2) + 1]",
+    "C_2[(((idx_2[n] - 1) %/% W_2) % W_2) + 1]"
+  )
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # C = n_e, the 1 / N dropped.
+  planted <- .be_plant(program, "+= 1.0 / N;", "+= 1.0;")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # The LKJ prior dropped from the correlation under the budget.
+  planted <- .be_plant(program, "  target += fb_lkj_corr_cholesky_lpdf(Lcorr_2 | 1);", "")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+})
+
+test_that("flexybayes() fits r2d2m2() over us() and cor() terms and reports SDs and correlations", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_cc()
+  for (form in c("us", "cor")) {
+    random <- stats::as.formula(sprintf("~ %s(f):g", form))
+    # The names the module gives the term's draws, with or without a budget.
+    expected <- unname(.fb_stan_cc_draw_names(
+      .be_ir(.be_r2d2("dirichlet"), d, random = random),
+      1L
+    )$parameters)
+    expect_true(length(expected) > 1L, label = form)
+    fit <- suppressMessages(flexybayes(
+      y ~ x1 + x2 + x3 + f,
+      random = random,
+      data = d,
+      prior = .be_r2d2("dirichlet"),
+      backend = "stan",
+      chains = 1,
+      warmup = 200,
+      n_samples = 200,
+      seed = 7L,
+      verbose = FALSE
+    ))
+    expect_s3_class(fit, "flexybayes_stan")
+    expect_true(fit$extras$manifest$readback_complete, label = form)
+    variables <- posterior::variables(posterior::as_draws(fit))
+    expect_true(all(expected %in% variables), label = form)
+    expect_false(any(grepl("^(zb|r2d2_|sd_1|C_1)", variables)), label = form)
+  }
 })
