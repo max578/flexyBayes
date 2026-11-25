@@ -16,7 +16,12 @@
       c(n, p, k),
       list(NULL, levs, paste0("fa", seq_len(k)))
     ),
-    psi = matrix(stats::runif(n * p, 0.1, 0.6), n, p, dimnames = list(NULL, levs))
+    psi = matrix(
+      stats::runif(n * p, 0.1, 0.6),
+      n,
+      p,
+      dimnames = list(NULL, levs)
+    )
   )
 }
 
@@ -50,7 +55,10 @@ test_that(".fb_fa_g() is Lambda Lambda' + diag(psi^2) on every draw", {
   expect_true(.fi_g_matches(.fb_fa_g, dr))
   # Level names carry onto G.
   arr_g <- .fb_fa_g(dr$L, dr$psi)
-  expect_identical(dimnames(arr_g)[2:3], list(paste0("E", 1:5), paste0("E", 1:5)))
+  expect_identical(
+    dimnames(arr_g)[2:3],
+    list(paste0("E", 1:5), paste0("E", 1:5))
+  )
 })
 
 test_that("the G check catches transposed loadings and a dropped specific variance", {

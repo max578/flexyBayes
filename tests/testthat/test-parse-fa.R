@@ -144,7 +144,11 @@ test_that("a rank the levels cannot identify is refused by name", {
   expect_match(msg, "rr(env, 2):gen", fixed = TRUE)
   # The written order is kept in the message, and the bound is the same.
   err <- .pf_condition(~ gen:fa(env, 2), d4)
-  expect_match(conditionMessage(err), "gen:fa(env, 2) on 4 levels", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "gen:fa(env, 2) on 4 levels",
+    fixed = TRUE
+  )
   # rr() has no specific variances and needs only k < p.
   expect_identical(.pf_term(~ rr(env, 3):gen, d4)$k, 3L)
   # Two levels identify no fa() factor, so no rank is offered.

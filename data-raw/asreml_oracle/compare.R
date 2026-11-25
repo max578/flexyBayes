@@ -12,12 +12,12 @@
 # a scale slip cannot be mistaken for agreement.
 
 TOL <- list(
-  fixed_se_fraction = 0.25,   # |b_fb - b_asr| <= 0.25 * se_asr
-  variance_ratio    = 0.05,   # absolute, on a 0-1 scale
-  correlation       = 0.10,   # absolute
-  sigma_rel         = 0.15,   # max elementwise relative difference
-  blup_cor          = 0.95,   # minimum Pearson correlation
-  identified_cv     = 0.50    # asreml se/estimate below this = well-identified
+  fixed_se_fraction = 0.25, # |b_fb - b_asr| <= 0.25 * se_asr
+  variance_ratio = 0.05, # absolute, on a 0-1 scale
+  correlation = 0.10, # absolute
+  sigma_rel = 0.15, # max elementwise relative difference
+  blup_cor = 0.95, # minimum Pearson correlation
+  identified_cv = 0.50 # asreml se/estimate below this = well-identified
 )
 
 # ---- extraction -------------------------------------------------------- #
@@ -74,19 +74,23 @@ structural_checks <- function(asr, fb_summary, d, factor_cols) {
 
   list(
     variance_parameter_count = list(
-      asreml = n_asr_var, flexybayes = n_fb_var,
+      asreml = n_asr_var,
+      flexybayes = n_fb_var,
       pass = identical(as.integer(n_asr_var), as.integer(n_fb_var))
     ),
     estimable_fixed_count = list(
-      asreml = n_asr_fixed, flexybayes = n_fb_fixed,
+      asreml = n_asr_fixed,
+      flexybayes = n_fb_fixed,
       pass = identical(as.integer(n_asr_fixed), as.integer(n_fb_fixed))
     ),
     observations = list(
-      asreml = nrow(d), flexybayes = fb_summary$n_observed,
+      asreml = nrow(d),
+      flexybayes = fb_summary$n_observed,
       pass = identical(as.integer(nrow(d)), as.integer(fb_summary$n_observed))
     ),
     factor_levels = list(
-      columns = factor_cols, pass = all(levels_match)
+      columns = factor_cols,
+      pass = all(levels_match)
     )
   )
 }
@@ -102,7 +106,9 @@ cmp_variance_ratio <- function(name, v_asr, v_fb, se_asr) {
   identified <- is.finite(cv) && cv < TOL$identified_cv
   list(
     quantity = paste0("variance ratio: ", name$asreml),
-    asreml = r_asr, flexybayes = r_fb, diff = r_fb - r_asr,
+    asreml = r_asr,
+    flexybayes = r_fb,
+    diff = r_fb - r_asr,
     tolerance = TOL$variance_ratio,
     identified = identified,
     asreml_cv = cv,
@@ -117,15 +123,21 @@ cmp_fixed <- function(asr, fb_summary, terms_map) {
   for (i in seq_along(terms_map)) {
     a_row <- terms_map[[i]]$asreml
     f_row <- terms_map[[i]]$flexybayes
-    if (!a_row %in% rownames(coefs)) next
+    if (!a_row %in% rownames(coefs)) {
+      next
+    }
     b_asr <- coefs[a_row, "solution"]
     se_asr <- coefs[a_row, "std error"]
     idx <- match(f_row, fb_summary$fixed$term)
-    if (is.na(idx) || !is.finite(se_asr) || se_asr <= 0) next
+    if (is.na(idx) || !is.finite(se_asr) || se_asr <= 0) {
+      next
+    }
     b_fb <- fb_summary$fixed$estimate[[idx]]
     out[[length(out) + 1L]] <- list(
       quantity = paste0("fixed effect: ", a_row),
-      asreml = b_asr, flexybayes = b_fb, diff = b_fb - b_asr,
+      asreml = b_asr,
+      flexybayes = b_fb,
+      diff = b_fb - b_asr,
       tolerance = TOL$fixed_se_fraction * se_asr,
       asreml_se = se_asr,
       pass = abs(b_fb - b_asr) <= TOL$fixed_se_fraction * se_asr,
@@ -140,23 +152,28 @@ cmp_blup <- function(blup_asr, blup_fb, label) {
   if (length(common) < 3L) {
     return(list(
       quantity = paste0("BLUP agreement: ", label),
-      pass = NA, note = "not asserted: fewer than three shared levels"
+      pass = NA,
+      note = "not asserted: fewer than three shared levels"
     ))
   }
   r <- stats::cor(blup_asr[common], blup_fb[common])
   list(
     quantity = paste0("BLUP agreement: ", label),
-    asreml = NA_real_, flexybayes = NA_real_, correlation = r,
-    tolerance = TOL$blup_cor, n_levels = length(common),
-    pass = r >= TOL$blup_cor, note = ""
+    asreml = NA_real_,
+    flexybayes = NA_real_,
+    correlation = r,
+    tolerance = TOL$blup_cor,
+    n_levels = length(common),
+    pass = r >= TOL$blup_cor,
+    note = ""
   )
 }
 
 cmp_sigma_matrix <- function(S_asr, S_fb, label) {
-  if (is.null(S_asr) || is.null(S_fb) ||
-        !identical(dim(S_asr), dim(S_fb))) {
+  if (is.null(S_asr) || is.null(S_fb) || !identical(dim(S_asr), dim(S_fb))) {
     return(list(
-      quantity = paste0("covariance: ", label), pass = NA,
+      quantity = paste0("covariance: ", label),
+      pass = NA,
       note = "not asserted: matrices not both available at equal dimension"
     ))
   }
@@ -165,16 +182,20 @@ cmp_sigma_matrix <- function(S_asr, S_fb, label) {
     quantity = paste0("covariance: ", label),
     max_relative_difference = max(rel),
     tolerance = TOL$sigma_rel,
-    pass = max(rel) <= TOL$sigma_rel, note = ""
+    pass = max(rel) <= TOL$sigma_rel,
+    note = ""
   )
 }
 
 cmp_correlation <- function(r_asr, r_fb, label) {
   list(
     quantity = paste0("correlation: ", label),
-    asreml = r_asr, flexybayes = r_fb, diff = r_fb - r_asr,
+    asreml = r_asr,
+    flexybayes = r_fb,
+    diff = r_fb - r_asr,
     tolerance = TOL$correlation,
-    pass = abs(r_fb - r_asr) <= TOL$correlation, note = ""
+    pass = abs(r_fb - r_asr) <= TOL$correlation,
+    note = ""
   )
 }
 
@@ -208,11 +229,11 @@ file_digest <- function(path) {
 # either one reports.
 
 TOL_V1 <- list(
-  fixed_posterior_sd = 2,      # |b_fb - b_asr| <= 2 * posterior sd
-  fixed_relative     = 0.05,   # relative, where the effect is resolved
-  fixed_resolved_z   = 2,      # |z_asr| at or above which "resolved" holds
-  varcomp_relative   = 0.15,   # posterior mean AND median, variance scale
-  blup_cor           = 0.99    # name-matched levels only
+  fixed_posterior_sd = 2, # |b_fb - b_asr| <= 2 * posterior sd
+  fixed_relative = 0.05, # relative, where the effect is resolved
+  fixed_resolved_z = 2, # |z_asr| at or above which "resolved" holds
+  varcomp_relative = 0.15, # posterior mean AND median, variance scale
+  blup_cor = 0.99 # name-matched levels only
 )
 
 
@@ -274,7 +295,9 @@ cmp_fixed_v1 <- function(asr, fb_summary, model_label) {
   for (i in seq_len(nrow(tab))) {
     term <- tab$term[[i]]
     idx <- match(term, fb_summary$fixed$term)
-    if (is.na(idx)) next
+    if (is.na(idx)) {
+      next
+    }
     b_asr <- tab$solution[[i]]
     se_asr <- tab$std_error[[i]]
     b_fb <- fb_summary$fixed$estimate[[idx]]
@@ -284,23 +307,37 @@ cmp_fixed_v1 <- function(asr, fb_summary, model_label) {
     resolved <- is.finite(z_asr) && abs(z_asr) >= TOL_V1$fixed_resolved_z
     out[[length(out) + 1L]] <- list(
       quantity = paste0("V1-F1 fixed effect (", model_label, "): ", term),
-      asreml = b_asr, flexybayes = b_fb, diff = diff,
-      posterior_sd = sd_fb, asreml_se = se_asr,
+      asreml = b_asr,
+      flexybayes = b_fb,
+      diff = diff,
+      posterior_sd = sd_fb,
+      asreml_se = se_asr,
       tolerance = TOL_V1$fixed_posterior_sd * sd_fb,
       pass = abs(diff) <= TOL_V1$fixed_posterior_sd * sd_fb,
       note = ""
     )
     out[[length(out) + 1L]] <- list(
-      quantity = paste0("V1-F2 fixed effect relative (", model_label, "): ",
-                        term),
-      asreml = b_asr, flexybayes = b_fb,
+      quantity = paste0(
+        "V1-F2 fixed effect relative (",
+        model_label,
+        "): ",
+        term
+      ),
+      asreml = b_asr,
+      flexybayes = b_fb,
       relative = abs(diff) / abs(b_asr),
       asreml_z = z_asr,
       tolerance = TOL_V1$fixed_relative,
-      pass = if (!resolved) NA else
-        abs(diff) / abs(b_asr) <= TOL_V1$fixed_relative,
-      note = if (!resolved)
-        "not asserted: the ASReml effect is not resolved from zero" else ""
+      pass = if (!resolved) {
+        NA
+      } else {
+        abs(diff) / abs(b_asr) <= TOL_V1$fixed_relative
+      },
+      note = if (!resolved) {
+        "not asserted: the ASReml effect is not resolved from zero"
+      } else {
+        ""
+      }
     )
   }
   out
@@ -330,8 +367,11 @@ cmp_varcomp_v1 <- function(asr, moments, map, model_label) {
       out[[length(out) + 1L]] <- list(
         quantity = paste0("V1-V variance component (", model_label, "): ", nm),
         pass = NA,
-        note = paste0("not asserted: no INLA hyperparameter named `", hyper,
-                      "` on this fit")
+        note = paste0(
+          "not asserted: no INLA hyperparameter named `",
+          hyper,
+          "` on this fit"
+        )
       )
       next
     }
@@ -343,16 +383,32 @@ cmp_varcomp_v1 <- function(asr, moments, map, model_label) {
       value <- m[[stat]]
       rel <- abs(value - v_asr) / abs(v_asr)
       out[[length(out) + 1L]] <- list(
-        quantity = paste0("V1-V", if (identical(stat, "mean")) "1" else "2",
-                          " variance component (", model_label, "), posterior ",
-                          stat, ": ", nm),
-        asreml = v_asr, flexybayes = value, relative = rel,
-        asreml_bound = bound, inla_hyperparameter = hyper,
+        quantity = paste0(
+          "V1-V",
+          if (identical(stat, "mean")) "1" else "2",
+          " variance component (",
+          model_label,
+          "), posterior ",
+          stat,
+          ": ",
+          nm
+        ),
+        asreml = v_asr,
+        flexybayes = value,
+        relative = rel,
+        asreml_bound = bound,
+        inla_hyperparameter = hyper,
         tolerance = TOL_V1$varcomp_relative,
         pass = if (at_boundary) NA else rel <= TOL_V1$varcomp_relative,
-        note = if (at_boundary)
-          paste0("not asserted: the REML estimate is at a boundary (bound = ",
-                 bound, ")") else ""
+        note = if (at_boundary) {
+          paste0(
+            "not asserted: the REML estimate is at a boundary (bound = ",
+            bound,
+            ")"
+          )
+        } else {
+          ""
+        }
       )
     }
   }
@@ -369,17 +425,26 @@ cmp_varcomp_v1 <- function(asr, moments, map, model_label) {
 # guessed.
 cmp_blup_v1 <- function(blup_asr, blup_fb, label) {
   if (length(blup_fb) == 0L || length(blup_asr) == 0L) {
-    return(list(quantity = paste0("V1-B1 BLUP agreement: ", label), pass = NA,
-                note = "not asserted: one system returned no predictions"))
+    return(list(
+      quantity = paste0("V1-B1 BLUP agreement: ", label),
+      pass = NA,
+      note = "not asserted: one system returned no predictions"
+    ))
   }
   common <- intersect(names(blup_asr), names(blup_fb))
   if (length(common) < 3L) {
     return(list(
-      quantity = paste0("V1-B1 BLUP agreement: ", label), pass = NA,
-      n_asreml = length(blup_asr), n_flexybayes = length(blup_fb),
-      note = paste0("not asserted: levels cannot be matched by name (",
-                    length(common), " of ", length(blup_asr),
-                    " ASReml levels found among the flexyBayes labels)")
+      quantity = paste0("V1-B1 BLUP agreement: ", label),
+      pass = NA,
+      n_asreml = length(blup_asr),
+      n_flexybayes = length(blup_fb),
+      note = paste0(
+        "not asserted: levels cannot be matched by name (",
+        length(common),
+        " of ",
+        length(blup_asr),
+        " ASReml levels found among the flexyBayes labels)"
+      )
     ))
   }
   r <- stats::cor(blup_asr[common], blup_fb[common])
@@ -390,7 +455,8 @@ cmp_blup_v1 <- function(blup_asr, blup_fb, label) {
     sd_asreml_blup = stats::sd(blup_asr[common]),
     n_levels = length(common),
     tolerance = TOL_V1$blup_cor,
-    pass = r >= TOL_V1$blup_cor, note = ""
+    pass = r >= TOL_V1$blup_cor,
+    note = ""
   )
 }
 
@@ -403,8 +469,10 @@ cmp_blup_v1 <- function(blup_asr, blup_fb, label) {
   if (!length(keep)) {
     return(stats::setNames(numeric(0), character(0)))
   }
-  stats::setNames(ra[keep, "solution"],
-                  sub(paste0("^", prefix, "_"), "", rownames(ra)[keep]))
+  stats::setNames(
+    ra[keep, "solution"],
+    sub(paste0("^", prefix, "_"), "", rownames(ra)[keep])
+  )
 }
 
 .fb_blup_flexybayes <- function(fit, group) {

@@ -60,7 +60,10 @@ for (d1 in c(ref_dir, cand_dir)) {
   absent <- setdiff(cols, names(tab))
   if (length(absent) > 0L) {
     stop(
-      file, " at ", dir, " is missing declared column(s): ",
+      file,
+      " at ",
+      dir,
+      " is missing declared column(s): ",
       paste(absent, collapse = ", "),
       call. = FALSE
     )
@@ -81,7 +84,8 @@ for (d1 in c(ref_dir, cand_dir)) {
 
   if (is.null(ref) && is.null(cand)) {
     cat(sprintf(
-      "[compare-grid] %s: absent from both directories, skipped\n", file
+      "[compare-grid] %s: absent from both directories, skipped\n",
+      file
     ))
     return(TRUE)
   }
@@ -107,7 +111,11 @@ for (d1 in c(ref_dir, cand_dir)) {
 
   cat(sprintf(
     "[compare-grid] %s: %d row(s) only in reference (%s), %d row(s) only in candidate (%s)\n",
-    file, nrow(only_ref), ref_dir, nrow(only_cand), cand_dir
+    file,
+    nrow(only_ref),
+    ref_dir,
+    nrow(only_cand),
+    cand_dir
   ))
   if (nrow(only_ref) > 0L) {
     cat("  [reference only]\n")

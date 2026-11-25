@@ -15,8 +15,8 @@
 #   the long tier's skip_if_not_long_tier()
 #   the coverage job's skip_if_covr()
 #
-# Reason taxonomy (five audit classes from
-# feedback_v0.3.7_to_v0.4.0_2026-05-25.md plus two in-portfolio extensions
+# Reason taxonomy (five audit classes from the v0.3.7 to v0.4.0 package
+# review, plus two in-portfolio extensions
 # ratified at v0.3.8 Phase D for documented flakes):
 #   unavailable_optional_backend, cran_ci_time_budget, stress_only,
 #   external_toolchain_unavailable, deliberately_deferred_feature,
@@ -240,8 +240,8 @@
     "",
     paste0(
       "Reason taxonomy: five audit classes ",
-      "(feedback_v0.3.7_to_v0.4.0_2026-05-25.md ",
-      "Sec. Test And Benchmark Advice) plus two in-portfolio ",
+      "(the v0.3.7 to v0.4.0 package review, ",
+      "test and benchmark advice) plus two in-portfolio ",
       "extensions ratified at v0.3.8 Phase D for documented flakes."
     ),
     "",

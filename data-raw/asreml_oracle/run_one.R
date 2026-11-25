@@ -6,8 +6,11 @@
 # single long-lived session accumulating all of them is what killed two earlier
 # whole-suite runs on this machine.
 
-.libPaths(path.expand(c(Sys.getenv("FB_LIB"),
-                        "~/Library/R/arm64/4.5/library", .libPaths())))
+.libPaths(path.expand(c(
+  Sys.getenv("FB_LIB"),
+  "~/Library/R/arm64/4.5/library",
+  .libPaths()
+)))
 suppressMessages(library(asreml))
 suppressMessages(library(flexyBayes))
 # Scenario 19 reads its substrate from lme4. Loaded unconditionally so a
@@ -24,7 +27,9 @@ out_dir <- Sys.getenv("FB_OUT")
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 sc <- scenario_registry()[[id]]
-if (is.null(sc)) stop("unknown scenario: ", id, call. = FALSE)
+if (is.null(sc)) {
+  stop("unknown scenario: ", id, call. = FALSE)
+}
 
 d <- sc$data()
 t0 <- Sys.time()
@@ -47,8 +52,11 @@ record <- list(
     r = R.version.string,
     asreml = as.character(utils::packageVersion("asreml")),
     flexybayes = as.character(utils::packageVersion("flexyBayes")),
-    inla = if (requireNamespace("INLA", quietly = TRUE))
-      as.character(utils::packageVersion("INLA")) else NA_character_,
+    inla = if (requireNamespace("INLA", quietly = TRUE)) {
+      as.character(utils::packageVersion("INLA"))
+    } else {
+      NA_character_
+    },
     agridat = as.character(utils::packageVersion("agridat"))
   ),
   source_sha = Sys.getenv("FB_SOURCE_SHA"),
@@ -109,8 +117,11 @@ record$structural <- structural_checks(asr, s, d, sc$factor_cols)
 v_asr <- asr_varcomp(asr)
 se_asr <- asr_varcomp_se(asr)
 v_fb <- fb_varcomp(s)
-record$raw <- list(asreml_varcomp = v_asr, asreml_se = se_asr,
-                   flexybayes_varcomp_as_variance = v_fb)
+record$raw <- list(
+  asreml_varcomp = v_asr,
+  asreml_se = se_asr,
+  flexybayes_varcomp_as_variance = v_fb
+)
 
 checks <- list()
 for (r in sc$ratios) {
@@ -157,14 +168,19 @@ for (b in sc$blup) {
 for (r in sc$correlations %||% list()) {
   nm <- r$asreml
   if (all(nm %in% names(v_asr)) && r$flexybayes %in% names(v_fb)) {
-    r_asr <- unname(v_asr[[nm[["cov"]]]] /
-                      sqrt(v_asr[[nm[["v1"]]]] * v_asr[[nm[["v2"]]]]))
+    r_asr <- unname(
+      v_asr[[nm[["cov"]]]] /
+        sqrt(v_asr[[nm[["v1"]]]] * v_asr[[nm[["v2"]]]])
+    )
     checks[[length(checks) + 1L]] <- cmp_correlation(
-      r_asr, unname(v_fb[[r$flexybayes]]), r$label
+      r_asr,
+      unname(v_fb[[r$flexybayes]]),
+      r$label
     )
   } else {
     checks[[length(checks) + 1L]] <- list(
-      quantity = paste0("correlation: ", r$label), pass = NA,
+      quantity = paste0("correlation: ", r$label),
+      pass = NA,
       note = "not asserted: a named component was absent on one side"
     )
   }
@@ -211,8 +227,12 @@ if (is.function(sc$asreml_protected)) {
       v1_checks <- c(
         v1_checks,
         cmp_varcomp_v1(asr_p, moments_prot, sc$varcomp_map, "protected_only"),
-        cmp_varcomp_v1(asr, moments_full, sc$varcomp_map,
-                       "protected_plus_candidates")
+        cmp_varcomp_v1(
+          asr,
+          moments_full,
+          sc$varcomp_map,
+          "protected_plus_candidates"
+        )
       )
     }
     for (b in sc$blup_v1 %||% list()) {
@@ -252,5 +272,14 @@ cat(sprintf(
     "%s\tstructural %d pass / %d fail\tnumeric %d pass / %d fail / %d ",
     "not-asserted\tlayer3 %d / %d / %d\t%.0fs\n"
   ),
-  id, ns, nsf, np, nf, nn, l3p, l3f, l3n, record$elapsed_sec
+  id,
+  ns,
+  nsf,
+  np,
+  nf,
+  nn,
+  l3p,
+  l3f,
+  l3n,
+  record$elapsed_sec
 ))

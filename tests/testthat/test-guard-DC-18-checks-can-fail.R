@@ -89,6 +89,7 @@
 }
 
 test_that("DC-18 guard: every test block holds an expectation that can fail", {
+  skip_on_cran()
   files <- list.files(
     testthat::test_path("."),
     "^test-.*\\.R$",

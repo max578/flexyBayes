@@ -1,3 +1,11 @@
+# flexyBayes 0.20.1
+
+* No change to what the package fits or returns.
+* `R CMD check` takes less time on CRAN. Twelve tests that read the
+  package's own source files or check its test helpers now run only in the
+  full local suite, where they ran before as well.
+* The source code follows one formatting style throughout.
+
 # flexyBayes 0.20.0
 
 * New native Stan route, `backend = "stan"`: flexyBayes writes its own Stan
@@ -45,7 +53,8 @@
 * `chol(f, k):g` with k below w - 1 fits on the native route as a banded
   Cholesky covariance, with a half-normal prior on the square root of each
   diagonal entry and normal(0, 1) on each band entry. `chol(f, w - 1)` and
-  `chol(f, w)` fit as the full-order `chol(f)`.
+  `chol(f, w)` fit as the full-order `chol(f)`. The banded form is checked
+  against ASReml on simulated data only (`KNOWN_ISSUES.md`, item 31).
 * The native Stan route fits plain interaction random terms `A:B` (also
   written `id(A):id(B)` or `ide(A):B`) as one effect for each combination of
   levels in the data, named `sd_A:B`, the name ASReml's `A:B` component maps

@@ -92,7 +92,7 @@ test_that("for k = 1 the alignment is a sign flip toward the target", {
   arr_l <- .fr_draws(mat_t, noise = 0.05)
   rot <- .fb_fa_rotate(arr_l)
   expect_true(all(abs(rot$R) == 1))
-  expect_true(all(rot$L[, , 1L] %*% rot$target > 0))
+  expect_true(all(rot$L[,, 1L] %*% rot$target > 0))
   # Without the flip, half the draws point the other way.
   no_flip <- function(arr_l) {
     out <- .fb_fa_rotate(arr_l)

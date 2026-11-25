@@ -325,6 +325,7 @@ test_that("a dsum fit reports one SD per section under ASReml's names", {
 # SBC node --------------------------------------------------------------------
 
 test_that("the SBC gaussian node draws one SD per section from the sigma slot", {
+  skip_on_cran()
   d <- rs_data()
   ir <- rs_ir(d)
   config <- sbc_config(ir, d)
@@ -380,6 +381,11 @@ test_that("a prior pooled over a factor's levels is refused by name", {
     err <- tryCatch(.fb_stan_ir_prior_slots(ir), error = identity)
     expect_s3_class(err, "error")
     expect_identical(err$reason_code, "native_stan_not_lowered", label = case)
-    expect_match(conditionMessage(err), "pooled prior", fixed = TRUE, label = case)
+    expect_match(
+      conditionMessage(err),
+      "pooled prior",
+      fixed = TRUE,
+      label = case
+    )
   }
 })

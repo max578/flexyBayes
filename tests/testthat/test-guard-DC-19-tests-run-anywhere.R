@@ -266,6 +266,7 @@ test_that("DC-19 guard: a block that reaches a suggested package skips without i
 })
 
 test_that("DC-19 guard: no test sets an option it does not restore", {
+  skip_on_cran()
   hits <- character(0)
   for (f in .g19_test_files()) {
     for (e in .g19_parse(f)) {
@@ -315,6 +316,7 @@ test_that("DC-19 guard: no test sets an option it does not restore", {
 })
 
 test_that("DC-19 guard: no test writes into the installed library", {
+  skip_on_cran()
   writers <- c(
     "saveRDS",
     "save",

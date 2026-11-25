@@ -11,9 +11,8 @@
 # outer(f):id(g) (R/stan_diag.R, R/stan_correlated.R) or id(f) (the id
 # module): this module builds that term (the "pseudo term"), takes the
 # module's parameters, transformed parameters and factor, and drops what
-# belongs to the identity inner factor it replaces. A structure such a module
-# gains later (another parameterisation of us(), say) is therefore composed
-# without an edit here. The inner structures are this module's own:
+# belongs to the identity inner factor it replaces. The inner structures are
+# this module's own:
 #
 # - id(g): the identity;
 # - vm(g, K): the Cholesky factor of K, aligned to the levels of g, as data;
@@ -240,13 +239,14 @@
   if (!all(names(term) %in% c("type", "formula", "structure"))) {
     return(NULL)
   }
-  s <- term$structure
+  struct <- term$structure
   if (
-    !is.call(s) || !inherits(s, "formula") && !identical(s[[1L]], as.name("~"))
+    !is.call(struct) ||
+      !inherits(struct, "formula") && !identical(struct[[1L]], as.name("~"))
   ) {
     return(NULL)
   }
-  e <- s[[length(s)]]
+  e <- struct[[length(struct)]]
   if (!is.call(e) || !identical(e[[1L]], as.name(":")) || length(e) != 3L) {
     return(NULL)
   }
@@ -348,7 +348,7 @@
     return(NULL)
   }
   switch(
-    .fb_stan_kron_class(sides$outer),
+    EXPR = .fb_stan_kron_class(sides$outer),
     A = paste(sides$written, collapse = ":"),
     E = "spatial",
     sides$inner$var
@@ -651,7 +651,7 @@
 .fb_stan_kron_inner <- function(term, i) {
   s <- function(fmt) gsub("%d", i, fmt, fixed = TRUE)
   switch(
-    .fb_stan_kron_class(.fb_stan_kron_sides(term)$inner),
+    EXPR = .fb_stan_kron_class(.fb_stan_kron_sides(term)$inner),
     A = .fb_stan_factor("identity", s("Q_%d")),
     D = .fb_stan_factor("dense", s("Q_%d"), s("LKin_%d")),
     E = .fb_stan_factor("dense", s("Q_%d"), s("fb_ar1_factor(rhoin_%d, Q_%d)"))

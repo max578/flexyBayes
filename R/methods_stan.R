@@ -123,7 +123,10 @@ prior_summary.flexybayes_stan <- function(object, ...) {
       "), the argument's default, on each one, intercept included"
     )
   } else {
-    "flat on each coefficient, intercept included; the program states no prior on them"
+    paste0(
+      "flat on each coefficient, intercept included; ",
+      "the program states no prior on them"
+    )
   }
   # The native program states the prior on every parameter it samples, an
   # LKJ, a uniform or a normal on each correlation or band entry among them,

@@ -253,7 +253,7 @@
   at_b <- rep(seq_len(p), each = p)
   vec_g <- numeric(s1 * p * p)
   for (j1 in seq_len(dim(arr_l)[[3L]])) {
-    mat_lj <- matrix(arr_l[, , j1], nrow = s1)
+    mat_lj <- matrix(arr_l[,, j1], nrow = s1)
     vec_g <- vec_g + as.vector(mat_lj[, at_a] * mat_lj[, at_b])
   }
   levs <- dimnames(arr_l)[[2L]]
@@ -420,7 +420,7 @@
   # Each factor's loadings times its SD, so G is Lambda Lambda' + Psi.
   arr_l <- array(0, c(nrow(dr), s1, k))
   for (j1 in seq_len(k)) {
-    arr_l[, , j1] <- lst_l[[j1]] * dr[[nm_sf[[j1]]]]
+    arr_l[,, j1] <- lst_l[[j1]] * dr[[nm_sf[[j1]]]]
   }
   arr_g <- .fb_fa_g(arr_l, as.matrix(dr[nm_psi]))
   arr_r <- arr_g

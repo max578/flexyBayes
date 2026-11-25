@@ -1192,8 +1192,8 @@
           } else if (multi_trait) {
             paste0(
               "flexyBayes has no lowering for a multi-trait covariance, ",
-              "us(trait):vm(gen), on INLA or brms. Fit it with brms directly, as ",
-              "(0 + trait | gr(gen, cov = K)), or fit each trait separately."
+              "us(trait):vm(gen), on INLA or brms. Fit it with brms directly, ",
+              "as (0 + trait | gr(gen, cov = K)), or fit each trait separately."
             )
           } else {
             "Write the structure as one of these."
@@ -2106,13 +2106,9 @@
       }
     }
   }
-  # By construction `backend` is "inla", "auto", "brms", "stan" (match.arg)
-  # or a socket engine's name. The "brms", "stan" and socket branches above
-  # always return before this point, so the `if` above is the only place
-  # `decision` is assigned.
-  # `decision` stays NULL only if that reachability invariant is ever broken,
-  # and the NULL -> NA fallback below still refuses cleanly
-  # (auto_no_active_route) instead of dereferencing a NULL `decision`.
+  # The "brms", "stan" and socket branches above always return, so only the
+  # `if` above assigns `decision`. The NULL -> NA fallback below refuses
+  # with auto_no_active_route if that invariant ever breaks.
 
   # The auto path resolves the fallback engine into decision$backend (inla,
   # or brms for a model brms can fit). When no active backend can

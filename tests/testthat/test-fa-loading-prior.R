@@ -133,7 +133,9 @@ test_that("a stated loading prior is read back as stated", {
     flexyBayes.silence_weak_identification_warning = TRUE
   )
   testthat::local_mocked_bindings(
-    .refuse_unrepresentable_structures = function(fb, backend = NULL) invisible(NULL)
+    .refuse_unrepresentable_structures = function(fb, backend = NULL) {
+      invisible(NULL)
+    }
   )
   fit <- suppressMessages(flexybayes(
     y ~ env,
@@ -171,7 +173,9 @@ test_that("the read-back catches a loading prior that differs from the one recor
     stats::as.formula(txt, env = environment(f))
   }
   testthat::local_mocked_bindings(
-    .refuse_unrepresentable_structures = function(fb, backend = NULL) invisible(NULL),
+    .refuse_unrepresentable_structures = function(fb, backend = NULL) {
+      invisible(NULL)
+    },
     .build_inla_formula = function(...) {
       out <- real(...)
       if (inherits(out, "formula")) {

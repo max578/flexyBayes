@@ -33,7 +33,8 @@
   mat_l <- cbind(c(1.0, 0.8, 0.6, -0.4, 0.9), c(0.0, 0.5, -0.6, 0.7, 0.3))
   vec_psi <- c(0.3, 0.4, 0.3, 0.5, 0.35)
   p <- nrow(mat_l)
-  mat_u <- matrix(stats::rnorm(n_gen * 2L), n_gen) %*% t(mat_l) +
+  mat_u <- matrix(stats::rnorm(n_gen * 2L), n_gen) %*%
+    t(mat_l) +
     matrix(stats::rnorm(n_gen * p), n_gen) %*% diag(vec_psi)
   tab <- expand.grid(
     rep = seq_len(n_rep),

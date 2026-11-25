@@ -73,8 +73,7 @@ set.seed(20260819L)
 
 # --- configuration and the installed-build guard ---------------------- #
 
-.script_arg <- grep("^--file=", commandArgs(trailingOnly = FALSE),
-                    value = TRUE)
+.script_arg <- grep("^--file=", commandArgs(trailingOnly = FALSE), value = TRUE)
 .script_dir <- if (length(.script_arg) == 1L) {
   dirname(normalizePath(sub("^--file=", "", .script_arg)))
 } else {
@@ -82,8 +81,10 @@ set.seed(20260819L)
 }
 .pkg_root <- normalizePath(file.path(.script_dir, ".."))
 if (!file.exists(file.path(.pkg_root, "DESCRIPTION"))) {
-  stop("tools/execution_grid.R must sit in <package root>/tools/.",
-       call. = FALSE)
+  stop(
+    "tools/execution_grid.R must sit in <package root>/tools/.",
+    call. = FALSE
+  )
 }
 
 .lib <- Sys.getenv("FB_GRID_LIB")
@@ -118,21 +119,29 @@ dir.create(.raw_dir, recursive = TRUE, showWarnings = FALSE)
   path <- normalizePath(find.package("flexyBayes"))
   if (!startsWith(path, .lib)) {
     stop(
-      "Installed-build guard failed: flexyBayes resolved to ", path,
-      ", not the library named by FB_GRID_LIB (", .lib, ").",
+      "Installed-build guard failed: flexyBayes resolved to ",
+      path,
+      ", not the library named by FB_GRID_LIB (",
+      .lib,
+      ").",
       call. = FALSE
     )
   }
   if (file.exists(file.path(path, "DESCRIPTION.in"))) {
     stop(
-      "Installed-build guard failed: ", path, " looks like a load_all() ",
+      "Installed-build guard failed: ",
+      path,
+      " looks like a load_all() ",
       "shim instead of an installed build.",
       call. = FALSE
     )
   }
   ver <- as.character(utils::packageVersion("flexyBayes"))
-  stamp <- trimws(sub(";.*$", "",
-                      utils::packageDescription("flexyBayes")$Packaged))
+  stamp <- trimws(sub(
+    ";.*$",
+    "",
+    utils::packageDescription("flexyBayes")$Packaged
+  ))
   cat("guard: flexyBayes", ver, "|", stamp, "|", path, "\n")
   invisible(list(version = ver, stamp = stamp, path = path))
 }
@@ -360,7 +369,9 @@ d_ar1_tg <- .tg_field(2001L)
 '
 
 .preamble <- paste0(
-  '.libPaths(c("', .lib, '", .libPaths()))\n',
+  '.libPaths(c("',
+  .lib,
+  '", .libPaths()))\n',
   .preamble_body
 )
 
@@ -368,10 +379,18 @@ d_ar1_tg <- .tg_field(2001L)
 
 .cells <- list()
 
-.add_cell <- function(id, section, code, expected, expect_src,
-                      backend = NA_character_, family = NA_character_,
-                      variant = NA_character_, needle = NA_character_,
-                      matrix_cell = NA_character_) {
+.add_cell <- function(
+  id,
+  section,
+  code,
+  expected,
+  expect_src,
+  backend = NA_character_,
+  family = NA_character_,
+  variant = NA_character_,
+  needle = NA_character_,
+  matrix_cell = NA_character_
+) {
   .cells[[length(.cells) + 1L]] <<- list(
     cell_id = id,
     section = section,
@@ -419,8 +438,13 @@ source(file.path(.pkg_root, "tools", "capability_grid_matrix.R"))
 # every run (added 2026-09-15; the rows arrived with 0.11.0 without cells).
 .M_EXECUTED_ELSEWHERE <- .fb_capability_grid_m_executed_elsewhere()
 for (i1 in seq_along(.M_EXECUTED_ELSEWHERE)) {
-  cat("matrix row outside the M section:", names(.M_EXECUTED_ELSEWHERE)[[i1]],
-      "--", .M_EXECUTED_ELSEWHERE[[i1]], "\n")
+  cat(
+    "matrix row outside the M section:",
+    names(.M_EXECUTED_ELSEWHERE)[[i1]],
+    "--",
+    .M_EXECUTED_ELSEWHERE[[i1]],
+    "\n"
+  )
 }
 
 .fb_capability_grid_check_drift(.matrix, .M_CALLS, .M_EXECUTED_ELSEWHERE)
@@ -468,9 +492,16 @@ for (spec in .M_CALLS) {
     # runs gaussian. The backend and the reachability budget are
     # appended to the call's own closing parenthesis.
     tail_args <- paste0(
-      if (grepl('family = "', spec[[be]], fixed = TRUE)) "" else
-        ', family = "gaussian"',
-      ', backend = "', be, '"', .engine_args(be), ")"
+      if (grepl('family = "', spec[[be]], fixed = TRUE)) {
+        ""
+      } else {
+        ', family = "gaussian"'
+      },
+      ', backend = "',
+      be,
+      '"',
+      .engine_args(be),
+      ")"
     )
     code <- sub(")$", tail_args, spec[[be]])
     .add_cell(
@@ -480,8 +511,13 @@ for (spec in .M_CALLS) {
       expected = .m_expectation(verdict),
       expect_src = paste0(
         "R/capability_matrix.R .fb_capability_matrix(): row '",
-        spec$model_class, "', column ", be, " = ", verdict,
-        "; anchor ", row$anchor
+        spec$model_class,
+        "', column ",
+        be,
+        " = ",
+        verdict,
+        "; anchor ",
+        row$anchor
       ),
       backend = be,
       family = if (grepl('family = "', spec[[be]], fixed = TRUE)) {
@@ -514,7 +550,9 @@ for (spec in .M_CALLS) {
   code = paste0(
     'flexybayes(GRAIN_YIELD_THA ~ NAPPLIED2, random = ~ TRIAL + N_TRIAL, ',
     'data = d_space_level, family = "gaussian", backend = "inla", ',
-    'aggregate = FALSE', .engine_args("inla"), ')'
+    'aggregate = FALSE',
+    .engine_args("inla"),
+    ')'
   ),
   expected = "fit",
   expect_src = paste0(
@@ -534,7 +572,8 @@ for (spec in .M_CALLS) {
   code = paste0(
     'flexybayes(GRAIN_YIELD_THA ~ NAPPLIED2, random = ~ TRIAL + N_TRIAL, ',
     'data = d_space_level, family = "gaussian", backend = "brms"',
-    .engine_args("brms"), ')'
+    .engine_args("brms"),
+    ')'
   ),
   expected = "fit",
   expect_src = paste0(
@@ -561,30 +600,50 @@ for (spec in .M_CALLS) {
 # silent-wrong defects in the 0.9.1 field engagement.
 
 .s1_routes <- list(
-  list(key = "default", args = "", needle = "normal\\(0,",
-       src = "R/flexybayes.R default_prior_active half-normal default"),
-  list(key = "vc_sd", args = ", prior_vc_sd = 3",
-       needle = "lognormal\\(0, 3\\)",
-       src = "man/flexybayes.Rd legacy lognormal(0, prior_vc_sd)"),
-  list(key = "fixed_sd", args = ", prior_fixed_sd = 7",
-       needle = "normal\\(0, 7\\)",
-       src = "man/flexybayes.Rd SD for fixed-effect normal priors"),
-  list(key = "fb_full",
-       args = paste0(
-         ", prior = fb_prior(sigma ~ half_normal(scale = 2), ",
-         'sd(group = "g") ~ half_normal(scale = 1.5), ',
-         'b("x") ~ normal(mean = 0, sd = 4))'
-       ),
-       needle = "normal\\(0, 1.5\\)",
-       src = "man/fb_prior.Rd full PC-canonical specification"),
-  list(key = "fb_partial",
-       args = ', prior = fb_prior(sd(group = "g") ~ half_normal(scale = 1.5))',
-       needle = "normal\\(0, 1.5\\)",
-       src = "man/fb_prior.Rd partial specification, rest defaulted")
+  list(
+    key = "default",
+    args = "",
+    needle = "normal\\(0,",
+    src = "R/flexybayes.R default_prior_active half-normal default"
+  ),
+  list(
+    key = "vc_sd",
+    args = ", prior_vc_sd = 3",
+    needle = "lognormal\\(0, 3\\)",
+    src = "man/flexybayes.Rd legacy lognormal(0, prior_vc_sd)"
+  ),
+  list(
+    key = "fixed_sd",
+    args = ", prior_fixed_sd = 7",
+    needle = "normal\\(0, 7\\)",
+    src = "man/flexybayes.Rd SD for fixed-effect normal priors"
+  ),
+  list(
+    key = "fb_full",
+    args = paste0(
+      ", prior = fb_prior(sigma ~ half_normal(scale = 2), ",
+      'sd(group = "g") ~ half_normal(scale = 1.5), ',
+      'b("x") ~ normal(mean = 0, sd = 4))'
+    ),
+    needle = "normal\\(0, 1.5\\)",
+    src = "man/fb_prior.Rd full PC-canonical specification"
+  ),
+  list(
+    key = "fb_partial",
+    args = ', prior = fb_prior(sd(group = "g") ~ half_normal(scale = 1.5))',
+    needle = "normal\\(0, 1.5\\)",
+    src = "man/fb_prior.Rd partial specification, rest defaulted"
+  )
 )
 
-.s1_families <- c("gaussian", "poisson", "negative_binomial", "binomial",
-                  "gamma", "beta")
+.s1_families <- c(
+  "gaussian",
+  "poisson",
+  "negative_binomial",
+  "binomial",
+  "gamma",
+  "beta"
+)
 
 for (rt in .s1_routes) {
   for (fam in .s1_families) {
@@ -593,16 +652,26 @@ for (rt in .s1_routes) {
         id = sprintf("S1-%s-%s-%s", rt$key, fam, be),
         section = "S1",
         code = sprintf(
-          paste0('flexybayes(y ~ x, random = ~ g, data = d_%s, ',
-                 'family = "%s", backend = "%s"%s%s)'),
-          fam, fam, be, .engine_args(be), rt$args
+          paste0(
+            'flexybayes(y ~ x, random = ~ g, data = d_%s, ',
+            'family = "%s", backend = "%s"%s%s)'
+          ),
+          fam,
+          fam,
+          be,
+          .engine_args(be),
+          rt$args
         ),
         expected = "fit",
         expect_src = paste0(
           "capability matrix: the simple random-effect GLMM row fits on ",
-          "both engines; route source: ", rt$src
+          "both engines; route source: ",
+          rt$src
         ),
-        backend = be, family = fam, variant = rt$key, needle = rt$needle
+        backend = be,
+        family = fam,
+        variant = rt$key,
+        needle = rt$needle
       )
     }
   }
@@ -617,98 +686,252 @@ for (rt in .s1_routes) {
 # reproduction joins this corpus permanently.
 
 .s2_cases <- list(
-  list("wrong_arg_scale", 'sd(group = "g") ~ normal(scale = 2)', "error",
-       "man/fb_prior.Rd normal(mean =, sd =)"),
-  list("wrong_arg_mu_sigma", 'sd(group = "g") ~ normal(mu = 0, sigma = 2)',
-       "error", "man/fb_prior.Rd normal(mean =, sd =)"),
-  list("positional_normal", 'sd(group = "g") ~ normal(0, 2)', "accept",
-       "R/fb_prior.R .name_prior_args names positional args (control)"),
-  list("wrong_arg_hn_sd", 'sd(group = "g") ~ half_normal(sd = 1.5)', "error",
-       "R/fb_prior.R half_normal parameter is `scale`"),
-  list("extra_arg_hn", 'sd(group = "g") ~ half_normal(scale = 2, extra = 9)',
-       "error", "R/fb_prior.R half_normal takes `scale` only"),
-  list("unknown_dist_normla", 'sd(group = "g") ~ normla(0, 2)', "error",
-       "R/fb_prior.R unsupported prior distribution refusal"),
-  list("unknown_dist_cauchy2", 'sd(group = "g") ~ cauchy2(0, 2)', "error",
-       "R/fb_prior.R unsupported prior distribution refusal"),
-  list("negative_scale", 'sd(group = "g") ~ half_normal(scale = -1)', "error",
-       "sd scale must be positive (the DSL is on the SD scale)"),
-  list("zero_scale", 'sd(group = "g") ~ half_normal(scale = 0)', "error",
-       "sd scale must be positive (a point mass otherwise)"),
-  list("zerolen_scale", 'sd(group = "g") ~ half_normal(scale = numeric(0))',
-       "error", "scalar hyperparameter required"),
-  list("len2_scale", 'sd(group = "g") ~ half_normal(scale = c(1, 2))',
-       "error", "scalar hyperparameter required"),
-  list("na_scale", 'sd(group = "g") ~ half_normal(scale = NA)', "error",
-       "scalar finite hyperparameter required"),
-  list("inf_scale", 'sd(group = "g") ~ half_normal(scale = Inf)', "error",
-       "scalar finite hyperparameter required"),
-  list("char_scale", 'sd(group = "g") ~ half_normal(scale = "1")', "error",
-       "numeric hyperparameter required"),
-  list("bad_b_target", 'b("nonexistent_term") ~ normal(mean = 0, sd = 2)',
-       "accept", "target mismatch surfaces at fit entry, not construction"),
-  list("bad_sd_group",
-       'sd(group = "nonexistent_group") ~ half_normal(scale = 1)', "accept",
-       "target mismatch surfaces at fit entry, not construction"),
-  list("bare_unknown_target", 'phi ~ half_normal(scale = 1)', "error",
-       "R/fb_prior.R supported targets: sigma, sd(), b(), cor(), smooth()"),
-  list("pc_negative_upper", 'sigma ~ pc(upper = -1, prob = 0.05)', "error",
-       "PC upper is an SD-scale bound and must be positive"),
-  list("pc_prob_gt1", 'sigma ~ pc(upper = 1, prob = 1.5)', "error",
-       "PC prob is a probability"),
-  list("pc_missing_prob", 'sigma ~ pc(upper = 1)', "error",
-       "R/fb_prior.R pc parameters are (upper, prob)"),
-  list("pc_missing_upper", 'sigma ~ pc(prob = 0.05)', "error",
-       "R/fb_prior.R pc parameters are (upper, prob)"),
-  list("t_negative_df", 'sigma ~ student_t(df = -3, location = 0, scale = 2)',
-       "error", "degrees of freedom must be positive"),
-  list("t_single_positional", 'sigma ~ student_t(2.5)', "error",
-       "R/fb_prior.R student_t parameters are (df, location, scale)"),
-  list("exp_negative_rate", 'sigma ~ exponential(rate = -1)', "error",
-       "exponential rate must be positive"),
-  list("gamma_missing_rate", 'sigma ~ gamma(shape = 1)', "error",
-       "R/fb_prior.R gamma parameters are (shape, rate)"),
-  list("lkj_negative_eta", 'cor(group = "g") ~ lkj(eta = -1)', "error",
-       "LKJ eta must be positive"),
-  list("uniform_reversed", 'sigma ~ uniform(lower = 2, upper = 1)', "error",
-       "R/fb_prior.R uniform upper must exceed lower (control: is caught)"),
-  list("hc_extra_location", 'sigma ~ half_cauchy(location = 0, scale = 2)',
-       "error", "R/fb_prior.R half_cauchy takes `scale` only"),
-  list("dup_named_arg", 'sigma ~ normal(mean = 0, sd = 2, sd = 3)', "error",
-       "duplicate formal in a prior call"),
-  list("sd_positional_group", 'sd("g") ~ half_normal(scale = 1)', "accept",
-       "R/fb_prior.R .extract_string_arg accepts positional (control)"),
-  list("normal_reversed_named", 'sd(group = "g") ~ normal(sd = 2, mean = 0)',
-       "accept", "named arguments in any order (control)"),
-  list("b_unquoted_target", 'b(x) ~ normal(mean = 0, sd = 2)', "accept",
-       "R/fb_prior.R b() deparses its first argument (control)")
+  list(
+    "wrong_arg_scale",
+    'sd(group = "g") ~ normal(scale = 2)',
+    "error",
+    "man/fb_prior.Rd normal(mean =, sd =)"
+  ),
+  list(
+    "wrong_arg_mu_sigma",
+    'sd(group = "g") ~ normal(mu = 0, sigma = 2)',
+    "error",
+    "man/fb_prior.Rd normal(mean =, sd =)"
+  ),
+  list(
+    "positional_normal",
+    'sd(group = "g") ~ normal(0, 2)',
+    "accept",
+    "R/fb_prior.R .name_prior_args names positional args (control)"
+  ),
+  list(
+    "wrong_arg_hn_sd",
+    'sd(group = "g") ~ half_normal(sd = 1.5)',
+    "error",
+    "R/fb_prior.R half_normal parameter is `scale`"
+  ),
+  list(
+    "extra_arg_hn",
+    'sd(group = "g") ~ half_normal(scale = 2, extra = 9)',
+    "error",
+    "R/fb_prior.R half_normal takes `scale` only"
+  ),
+  list(
+    "unknown_dist_normla",
+    'sd(group = "g") ~ normla(0, 2)',
+    "error",
+    "R/fb_prior.R unsupported prior distribution refusal"
+  ),
+  list(
+    "unknown_dist_cauchy2",
+    'sd(group = "g") ~ cauchy2(0, 2)',
+    "error",
+    "R/fb_prior.R unsupported prior distribution refusal"
+  ),
+  list(
+    "negative_scale",
+    'sd(group = "g") ~ half_normal(scale = -1)',
+    "error",
+    "sd scale must be positive (the DSL is on the SD scale)"
+  ),
+  list(
+    "zero_scale",
+    'sd(group = "g") ~ half_normal(scale = 0)',
+    "error",
+    "sd scale must be positive (a point mass otherwise)"
+  ),
+  list(
+    "zerolen_scale",
+    'sd(group = "g") ~ half_normal(scale = numeric(0))',
+    "error",
+    "scalar hyperparameter required"
+  ),
+  list(
+    "len2_scale",
+    'sd(group = "g") ~ half_normal(scale = c(1, 2))',
+    "error",
+    "scalar hyperparameter required"
+  ),
+  list(
+    "na_scale",
+    'sd(group = "g") ~ half_normal(scale = NA)',
+    "error",
+    "scalar finite hyperparameter required"
+  ),
+  list(
+    "inf_scale",
+    'sd(group = "g") ~ half_normal(scale = Inf)',
+    "error",
+    "scalar finite hyperparameter required"
+  ),
+  list(
+    "char_scale",
+    'sd(group = "g") ~ half_normal(scale = "1")',
+    "error",
+    "numeric hyperparameter required"
+  ),
+  list(
+    "bad_b_target",
+    'b("nonexistent_term") ~ normal(mean = 0, sd = 2)',
+    "accept",
+    "target mismatch surfaces at fit entry, not construction"
+  ),
+  list(
+    "bad_sd_group",
+    'sd(group = "nonexistent_group") ~ half_normal(scale = 1)',
+    "accept",
+    "target mismatch surfaces at fit entry, not construction"
+  ),
+  list(
+    "bare_unknown_target",
+    'phi ~ half_normal(scale = 1)',
+    "error",
+    "R/fb_prior.R supported targets: sigma, sd(), b(), cor(), smooth()"
+  ),
+  list(
+    "pc_negative_upper",
+    'sigma ~ pc(upper = -1, prob = 0.05)',
+    "error",
+    "PC upper is an SD-scale bound and must be positive"
+  ),
+  list(
+    "pc_prob_gt1",
+    'sigma ~ pc(upper = 1, prob = 1.5)',
+    "error",
+    "PC prob is a probability"
+  ),
+  list(
+    "pc_missing_prob",
+    'sigma ~ pc(upper = 1)',
+    "error",
+    "R/fb_prior.R pc parameters are (upper, prob)"
+  ),
+  list(
+    "pc_missing_upper",
+    'sigma ~ pc(prob = 0.05)',
+    "error",
+    "R/fb_prior.R pc parameters are (upper, prob)"
+  ),
+  list(
+    "t_negative_df",
+    'sigma ~ student_t(df = -3, location = 0, scale = 2)',
+    "error",
+    "degrees of freedom must be positive"
+  ),
+  list(
+    "t_single_positional",
+    'sigma ~ student_t(2.5)',
+    "error",
+    "R/fb_prior.R student_t parameters are (df, location, scale)"
+  ),
+  list(
+    "exp_negative_rate",
+    'sigma ~ exponential(rate = -1)',
+    "error",
+    "exponential rate must be positive"
+  ),
+  list(
+    "gamma_missing_rate",
+    'sigma ~ gamma(shape = 1)',
+    "error",
+    "R/fb_prior.R gamma parameters are (shape, rate)"
+  ),
+  list(
+    "lkj_negative_eta",
+    'cor(group = "g") ~ lkj(eta = -1)',
+    "error",
+    "LKJ eta must be positive"
+  ),
+  list(
+    "uniform_reversed",
+    'sigma ~ uniform(lower = 2, upper = 1)',
+    "error",
+    "R/fb_prior.R uniform upper must exceed lower (control: is caught)"
+  ),
+  list(
+    "hc_extra_location",
+    'sigma ~ half_cauchy(location = 0, scale = 2)',
+    "error",
+    "R/fb_prior.R half_cauchy takes `scale` only"
+  ),
+  list(
+    "dup_named_arg",
+    'sigma ~ normal(mean = 0, sd = 2, sd = 3)',
+    "error",
+    "duplicate formal in a prior call"
+  ),
+  list(
+    "sd_positional_group",
+    'sd("g") ~ half_normal(scale = 1)',
+    "accept",
+    "R/fb_prior.R .extract_string_arg accepts positional (control)"
+  ),
+  list(
+    "normal_reversed_named",
+    'sd(group = "g") ~ normal(sd = 2, mean = 0)',
+    "accept",
+    "named arguments in any order (control)"
+  ),
+  list(
+    "b_unquoted_target",
+    'b(x) ~ normal(mean = 0, sd = 2)',
+    "accept",
+    "R/fb_prior.R b() deparses its first argument (control)"
+  )
 )
 
 for (cs in .s2_cases) {
   .add_cell(
-    id = paste0("S2-", cs[[1]]), section = "S2",
+    id = paste0("S2-", cs[[1]]),
+    section = "S2",
     code = sprintf("fb_prior(%s)", cs[[2]]),
-    expected = cs[[3]], expect_src = cs[[4]], variant = cs[[1]]
+    expected = cs[[3]],
+    expect_src = cs[[4]],
+    variant = cs[[1]]
   )
 }
 
 .s2_shape <- list(
-  list("string_not_formula", 'fb_prior("sigma ~ half_normal(scale = 1)")',
-       "error", "man/fb_prior.Rd: arguments are two-sided formulas"),
-  list("one_sided_formula", "fb_prior(~ half_normal(scale = 1))", "error",
-       "R/fb_prior.R two-sided formula required"),
-  list("no_args", "fb_prior()", "error",
-       "R/fb_prior.R at least one specification required"),
-  list("target_not_call", "fb_prior(sigma ~ half_normal)", "error",
-       "R/fb_prior.R the distribution must be a call"),
-  list("list_arg", "fb_prior(list(sigma ~ half_normal(scale = 1)))", "error",
-       "R/fb_prior.R each argument must be a formula")
+  list(
+    "string_not_formula",
+    'fb_prior("sigma ~ half_normal(scale = 1)")',
+    "error",
+    "man/fb_prior.Rd: arguments are two-sided formulas"
+  ),
+  list(
+    "one_sided_formula",
+    "fb_prior(~ half_normal(scale = 1))",
+    "error",
+    "R/fb_prior.R two-sided formula required"
+  ),
+  list(
+    "no_args",
+    "fb_prior()",
+    "error",
+    "R/fb_prior.R at least one specification required"
+  ),
+  list(
+    "target_not_call",
+    "fb_prior(sigma ~ half_normal)",
+    "error",
+    "R/fb_prior.R the distribution must be a call"
+  ),
+  list(
+    "list_arg",
+    "fb_prior(list(sigma ~ half_normal(scale = 1)))",
+    "error",
+    "R/fb_prior.R each argument must be a formula"
+  )
 )
 
 for (cs in .s2_shape) {
   .add_cell(
-    id = paste0("S2-", cs[[1]]), section = "S2", code = cs[[2]],
-    expected = cs[[3]], expect_src = cs[[4]], variant = cs[[1]]
+    id = paste0("S2-", cs[[1]]),
+    section = "S2",
+    code = cs[[2]],
+    expected = cs[[3]],
+    expect_src = cs[[4]],
+    variant = cs[[1]]
   )
 }
 
@@ -716,27 +939,38 @@ for (cs in .s2_shape) {
 # accepts and a fit that must refuse are not in conflict. The two
 # controls whose target names a term the model does not have refuse at
 # fit entry, and the three shape controls fit.
-.s2f_fit_expected <- c("positional_normal", "normal_reversed_named",
-                       "sd_positional_group", "b_unquoted_target")
+.s2f_fit_expected <- c(
+  "positional_normal",
+  "normal_reversed_named",
+  "sd_positional_group",
+  "b_unquoted_target"
+)
 
 for (cs in .s2_cases) {
   expected <- if (cs[[1]] %in% .s2f_fit_expected) "fit" else "error"
   .add_cell(
-    id = paste0("S2F-", cs[[1]]), section = "S2F",
+    id = paste0("S2F-", cs[[1]]),
+    section = "S2F",
     code = sprintf(
-      paste0('flexybayes(y ~ x, random = ~ g, data = d_gaussian, ',
-             'family = "gaussian", backend = "brms", %s, ',
-             "prior = fb_prior(%s))"),
-      .brms_args, cs[[2]]
+      paste0(
+        'flexybayes(y ~ x, random = ~ g, data = d_gaussian, ',
+        'family = "gaussian", backend = "brms", %s, ',
+        "prior = fb_prior(%s))"
+      ),
+      .brms_args,
+      cs[[2]]
     ),
     expected = expected,
     expect_src = paste0(
       "an accepted malformed prior must not ",
       "reach a completed fit under defaults, and a prior naming a term ",
       "the model does not have refuses at fit entry. Construction ",
-      "expectation: ", cs[[4]]
+      "expectation: ",
+      cs[[4]]
     ),
-    backend = "brms", family = "gaussian", variant = cs[[1]],
+    backend = "brms",
+    family = "gaussian",
+    variant = cs[[1]],
     needle = "___route_specific___"
   )
 }
@@ -748,7 +982,8 @@ for (cs in .s2_cases) {
 # likelihoods from `names(INLA::inla.models()$likelihood)`.
 
 .add_cell(
-  id = "S3a-engine-rosters", section = "S3a",
+  id = "S3a-engine-rosters",
+  section = "S3a",
   code = paste0(
     "{\n",
     '  bf <- ls(asNamespace("brms"), all.names = TRUE)\n',
@@ -793,51 +1028,89 @@ for (cs in .s2_cases) {
 # the documented one (recorded in the P0 and P3a reports). It gets its own
 # fitting cells below, on a response the family can take.
 .s3a_probe_families <- c(
-  "tweedie", "compound_poisson", "zero_inflated_gamma",
-  "hurdle_poisson", "hurdle_negbinomial", "zero_inflated_poisson",
-  "zero_inflated_negbinomial", "zero_inflated_binomial", "beta_binomial",
-  "student", "lognormal", "weibull", "exponential", "geometric",
-  "inverse.gaussian", "skew_normal", "von_mises", "bernoulli",
-  "nbinomial", "betabinomial", "gpoisson", "xbinomial"
+  "tweedie",
+  "compound_poisson",
+  "zero_inflated_gamma",
+  "hurdle_poisson",
+  "hurdle_negbinomial",
+  "zero_inflated_poisson",
+  "zero_inflated_negbinomial",
+  "zero_inflated_binomial",
+  "beta_binomial",
+  "student",
+  "lognormal",
+  "weibull",
+  "exponential",
+  "geometric",
+  "inverse.gaussian",
+  "skew_normal",
+  "von_mises",
+  "bernoulli",
+  "nbinomial",
+  "betabinomial",
+  "gpoisson",
+  "xbinomial"
 )
 
 for (fam in .s3a_probe_families) {
   .add_cell(
-    id = paste0("S3a-refuse-", fam), section = "S3a",
+    id = paste0("S3a-refuse-", fam),
+    section = "S3a",
     code = sprintf(
-      paste0('flexybayes(y ~ x, random = ~ g, data = d_gaussian, ',
-             'family = "%s", backend = "brms", %s)'),
-      fam, .brms_args
+      paste0(
+        'flexybayes(y ~ x, random = ~ g, data = d_gaussian, ',
+        'family = "%s", backend = "brms", %s)'
+      ),
+      fam,
+      .brms_args
     ),
     expected = "refuse_typed",
     expect_src = paste0(
       "R/utils.R .resolve_family unsupported_family refusal; DESCRIPTION ",
       "'typed refusals naming the nearest implemented alternative'"
     ),
-    backend = "brms", family = fam, variant = "allowlist_probe"
+    backend = "brms",
+    family = fam,
+    variant = "allowlist_probe"
   )
 }
 
 # --- S3b / S3c: family spellings and the C2 families ------------------- #
 
-.s3b_families <- c("gaussian", "binomial", "binary", "poisson",
-                   "negative_binomial", "negbinom", "gamma", "beta")
+.s3b_families <- c(
+  "gaussian",
+  "binomial",
+  "binary",
+  "poisson",
+  "negative_binomial",
+  "negbinom",
+  "gamma",
+  "beta"
+)
 
 for (fam in .s3b_families) {
   for (be in c("inla", "brms")) {
     .add_cell(
-      id = sprintf("S3b-%s-%s", fam, be), section = "S3b",
+      id = sprintf("S3b-%s-%s", fam, be),
+      section = "S3b",
       code = sprintf(
-        paste0('flexybayes(y ~ x, random = ~ g, data = d_%s, ',
-               'family = "%s", backend = "%s"%s)'),
-        fam, fam, be, .engine_args(be)
+        paste0(
+          'flexybayes(y ~ x, random = ~ g, data = d_%s, ',
+          'family = "%s", backend = "%s"%s)'
+        ),
+        fam,
+        fam,
+        be,
+        .engine_args(be)
       ),
       expected = "fit",
       expect_src = paste0(
         "R/utils.R .resolve_family admits this spelling; the capability ",
         "matrix's GLMM row fits on both engines"
       ),
-      backend = be, family = fam, variant = "allowed_family"
+      backend = be,
+      family = fam,
+      variant = "allowed_family"
     )
   }
 }
@@ -848,11 +1121,15 @@ for (fam in .s3b_families) {
 # gap stays visible until the documented and accepted sets are one set.
 for (be in c("inla", "brms")) {
   .add_cell(
-    id = sprintf("S3b-Gamma-%s", be), section = "S3b",
+    id = sprintf("S3b-Gamma-%s", be),
+    section = "S3b",
     code = sprintf(
-      paste0('flexybayes(y ~ x, random = ~ g, data = d_gamma, ',
-             'family = "Gamma", backend = "%s"%s)'),
-      be, .engine_args(be)
+      paste0(
+        'flexybayes(y ~ x, random = ~ g, data = d_gamma, ',
+        'family = "Gamma", backend = "%s"%s)'
+      ),
+      be,
+      .engine_args(be)
     ),
     expected = "fit",
     expect_src = paste0(
@@ -861,7 +1138,9 @@ for (be in c("inla", "brms")) {
       "lower-case only, which is the documented-versus-accepted gap the ",
       "P0 and P3a reports carry forward"
     ),
-    backend = be, family = "Gamma", variant = "allowed_family"
+    backend = be,
+    family = "Gamma",
+    variant = "allowed_family"
   )
 }
 
@@ -875,11 +1154,16 @@ for (be in c("inla", "brms")) {
 for (fm in .s3c_families) {
   for (be in c("inla", "brms")) {
     .add_cell(
-      id = sprintf("S3c-%s-%s", fm[[1]], be), section = "S3c",
+      id = sprintf("S3c-%s-%s", fm[[1]], be),
+      section = "S3c",
       code = sprintf(
-        paste0('flexybayes(y ~ x, random = ~ g, data = d_hurdle_gamma, ',
-               'family = "%s", backend = "%s"%s)'),
-        fm[[1]], be, .engine_args(be)
+        paste0(
+          'flexybayes(y ~ x, random = ~ g, data = d_hurdle_gamma, ',
+          'family = "%s", backend = "%s"%s)'
+        ),
+        fm[[1]],
+        be,
+        .engine_args(be)
       ),
       expected = if (identical(be, "brms")) fm[[2]] else fm[[3]],
       expect_src = paste0(
@@ -887,7 +1171,9 @@ for (fm in .s3c_families) {
         "hurdle_gamma is brms-native; the other three are not, and INLA ",
         "carries none of the four (inst/KNOWN_ISSUES.md)"
       ),
-      backend = be, family = fm[[1]], variant = "c2_family"
+      backend = be,
+      family = fm[[1]],
+      variant = "c2_family"
     )
   }
 }
@@ -899,74 +1185,140 @@ for (fm in .s3c_families) {
 # lives in a refusal contract instead of in a matrix row.
 
 .s4_structures <- list(
-  list(key = "simple", call = "random = ~ g", inla = "fit", brms = "fit",
-       src = "capability matrix: simple random intercept fits on both"),
-  list(key = "two_terms", call = "random = ~ g + h", inla = "fit",
-       brms = "fit",
-       src = "capability matrix: two simple random intercepts, both fit"),
-  list(key = "us", call = "random = ~ us(f):g", inla = "refuse_typed",
-       brms = "fit", src = "capability matrix: ~ us(f):g refuses | fits"),
-  list(key = "diag", call = "random = ~ diag(f):g", inla = "fit",
-       brms = "fit", src = "capability matrix: ~ diag(f):g fits | fits"),
-  list(key = "at", call = "random = ~ at(f):g", inla = "fit",
-       brms = "fit",
-       src = "capability matrix: at() is a diag() spelling, fits | fits"),
-  list(key = "dsum_residual",
-       call = "random = ~ g, residual = ~ dsum(~ units | f)",
-       inla = "fit", brms = "fit",
-       # The matrix row's own note: "Refused for families with no
-       # residual scale." Poisson has none, so the count arm refuses on
-       # both engines and the refusal is the claim, not a miss.
-       poisson = list(inla = "refuse_typed", brms = "refuse_typed"),
-       src = paste0("capability matrix: heterogeneous residual fits | ",
-                    "fits, and the row's note refuses it for a family ",
-                    "with no residual scale")),
-  list(key = "ar1", call = "random = ~ ar1(row):ar1(col)", inla = "fit",
-       brms = "refuse_typed",
-       src = "capability matrix: separable AR1 field fits | refuses"),
-  list(key = "spl", call = "random = ~ spl(x)", inla = "fit",
-       brms = "refuse_typed",
-       # `x` carries the smooth, so it must not also be a fixed term:
-       # INLA refuses a key used twice, which is why the matrix
-       # row's own anchor writes the fixed part as an intercept.
-       fixed = "1",
-       src = "capability matrix: univariate P-spline fits | refuses"),
-  list(key = "smooth_s", call = "fixed_override = y ~ s(x)",
-       inla = "refuse_typed", brms = "refuse_typed",
-       src = paste0("s(x) is the mgcv spelling, so the refusal is ",
-                    "typed on both engines and names spl(x)")),
-  list(key = "met_combined",
-       call = "random = ~ g + g:f, residual = ~ dsum(~ units | f)",
-       inla = "fit", brms = "fit",
-       # Carries the dsum residual, so the count arm refuses for the same
-       # reason the dsum_residual row above does.
-       poisson = list(inla = "refuse_typed", brms = "refuse_typed"),
-       src = paste0("capability matrix: baseline heteroscedastic MET fits | ",
-                    "fits, with the ",
-                    "heterogeneous-residual row's no-residual-scale note")),
-  list(key = "corh", call = "random = ~ corh(f):g", inla = "refuse_typed",
-       brms = "refuse_typed",
-       src = "capability matrix: ~ corh(f):g refuses | refuses"),
-  list(key = "fa", call = "random = ~ fa(f, 1):g",
-       inla = "refuse_typed",
-       brms = "refuse_typed",
-       src = paste0("capability matrix: ~ fa(env, k):gen refuses | ",
-                    "refuses from 0.13.0; repeated INLA fits did not ",
-                    "reproduce the identified covariance")),
-  list(key = "nested", call = "random = ~ g:h", inla = "fit",
-       brms = "fit",
-       src = "capability matrix: nested / interaction fits | fits"),
-  list(key = "weights", call = "random = ~ g, weights = runif(60, 0.5, 2)",
-       inla = "fit", brms = "fit",
-       # C6: weights are lowered for family = "gaussian" with the
-       # identity link only. The count arm (poisson, ycount) is exactly
-       # the family this row's own note excludes, so it refuses by name
-       # (weights_requires_gaussian) on both engines instead of fitting
-       # something else.
-       poisson = list(inla = "refuse_typed", brms = "refuse_typed"),
-       src = paste0("capability matrix: Observation weights (Gaussian, ",
-                    "identity link) fits | fits; refused by name off ",
-                    "that family (weights_requires_gaussian)"))
+  list(
+    key = "simple",
+    call = "random = ~ g",
+    inla = "fit",
+    brms = "fit",
+    src = "capability matrix: simple random intercept fits on both"
+  ),
+  list(
+    key = "two_terms",
+    call = "random = ~ g + h",
+    inla = "fit",
+    brms = "fit",
+    src = "capability matrix: two simple random intercepts, both fit"
+  ),
+  list(
+    key = "us",
+    call = "random = ~ us(f):g",
+    inla = "refuse_typed",
+    brms = "fit",
+    src = "capability matrix: ~ us(f):g refuses | fits"
+  ),
+  list(
+    key = "diag",
+    call = "random = ~ diag(f):g",
+    inla = "fit",
+    brms = "fit",
+    src = "capability matrix: ~ diag(f):g fits | fits"
+  ),
+  list(
+    key = "at",
+    call = "random = ~ at(f):g",
+    inla = "fit",
+    brms = "fit",
+    src = "capability matrix: at() is a diag() spelling, fits | fits"
+  ),
+  list(
+    key = "dsum_residual",
+    call = "random = ~ g, residual = ~ dsum(~ units | f)",
+    inla = "fit",
+    brms = "fit",
+    # The matrix row's own note: "Refused for families with no
+    # residual scale." Poisson has none, so the count arm refuses on
+    # both engines and the refusal is the claim, not a miss.
+    poisson = list(inla = "refuse_typed", brms = "refuse_typed"),
+    src = paste0(
+      "capability matrix: heterogeneous residual fits | ",
+      "fits, and the row's note refuses it for a family ",
+      "with no residual scale"
+    )
+  ),
+  list(
+    key = "ar1",
+    call = "random = ~ ar1(row):ar1(col)",
+    inla = "fit",
+    brms = "refuse_typed",
+    src = "capability matrix: separable AR1 field fits | refuses"
+  ),
+  list(
+    key = "spl",
+    call = "random = ~ spl(x)",
+    inla = "fit",
+    brms = "refuse_typed",
+    # `x` carries the smooth, so it must not also be a fixed term:
+    # INLA refuses a key used twice, which is why the matrix
+    # row's own anchor writes the fixed part as an intercept.
+    fixed = "1",
+    src = "capability matrix: univariate P-spline fits | refuses"
+  ),
+  list(
+    key = "smooth_s",
+    call = "fixed_override = y ~ s(x)",
+    inla = "refuse_typed",
+    brms = "refuse_typed",
+    src = paste0(
+      "s(x) is the mgcv spelling, so the refusal is ",
+      "typed on both engines and names spl(x)"
+    )
+  ),
+  list(
+    key = "met_combined",
+    call = "random = ~ g + g:f, residual = ~ dsum(~ units | f)",
+    inla = "fit",
+    brms = "fit",
+    # Carries the dsum residual, so the count arm refuses for the same
+    # reason the dsum_residual row above does.
+    poisson = list(inla = "refuse_typed", brms = "refuse_typed"),
+    src = paste0(
+      "capability matrix: baseline heteroscedastic MET fits | ",
+      "fits, with the ",
+      "heterogeneous-residual row's no-residual-scale note"
+    )
+  ),
+  list(
+    key = "corh",
+    call = "random = ~ corh(f):g",
+    inla = "refuse_typed",
+    brms = "refuse_typed",
+    src = "capability matrix: ~ corh(f):g refuses | refuses"
+  ),
+  list(
+    key = "fa",
+    call = "random = ~ fa(f, 1):g",
+    inla = "refuse_typed",
+    brms = "refuse_typed",
+    src = paste0(
+      "capability matrix: ~ fa(env, k):gen refuses | ",
+      "refuses from 0.13.0; repeated INLA fits did not ",
+      "reproduce the identified covariance"
+    )
+  ),
+  list(
+    key = "nested",
+    call = "random = ~ g:h",
+    inla = "fit",
+    brms = "fit",
+    src = "capability matrix: nested / interaction fits | fits"
+  ),
+  list(
+    key = "weights",
+    call = "random = ~ g, weights = runif(60, 0.5, 2)",
+    inla = "fit",
+    brms = "fit",
+    # C6: weights are lowered for family = "gaussian" with the
+    # identity link only. The count arm (poisson, ycount) is exactly
+    # the family this row's own note excludes, so it refuses by name
+    # (weights_requires_gaussian) on both engines instead of fitting
+    # something else.
+    poisson = list(inla = "refuse_typed", brms = "refuse_typed"),
+    src = paste0(
+      "capability matrix: Observation weights (Gaussian, ",
+      "identity link) fits | fits; refused by name off ",
+      "that family (weights_requires_gaussian)"
+    )
+  )
 )
 
 for (st in .s4_structures) {
@@ -984,14 +1336,24 @@ for (st in .s4_structures) {
       # the response family instead of on the engine alone.
       expected <- if (!is.null(st[[fam]])) st[[fam]][[be]] else st[[be]]
       .add_cell(
-        id = sprintf("S4-%s-%s-%s", st$key, fam, be), section = "S4",
+        id = sprintf("S4-%s-%s-%s", st$key, fam, be),
+        section = "S4",
         code = sprintf(
-          paste0('flexybayes(%s, data = d_struct%s, family = "%s", ',
-                 'backend = "%s"%s)'),
-          fixed_txt, rest, fam, be, .engine_args(be)
+          paste0(
+            'flexybayes(%s, data = d_struct%s, family = "%s", ',
+            'backend = "%s"%s)'
+          ),
+          fixed_txt,
+          rest,
+          fam,
+          be,
+          .engine_args(be)
         ),
-        expected = expected, expect_src = st$src,
-        backend = be, family = fam, variant = st$key
+        expected = expected,
+        expect_src = st$src,
+        backend = be,
+        family = fam,
+        variant = st$key
       )
     }
   }
@@ -1005,55 +1367,143 @@ for (st in .s4_structures) {
 # (miss class M5) and an untyped error is M2.
 
 .s5_forms <- list(
-  list("bar_intercept", "y ~ x + (1 | g)", NA, "fit", "fit",
-       "capability matrix: (1 | g) fits | fits"),
-  list("bar_slope_cor", "y ~ x + (x | g)", NA, "refuse_typed", "fit",
-       "capability matrix: (x | g) refuses | fits"),
-  list("bar_slope_uncor", "y ~ x + (x || g)", NA, "fit", "fit",
-       "capability matrix: (x || g) fits | fits"),
-  list("bar_factor_slope", "y ~ trt + (trt | g)", NA, "refuse_typed",
-       "refuse_typed",
-       "typed refusal naming us(trt):g as the ASReml surface"),
-  list("bar_nested", "y ~ x + (1 | g:h)", NA, "fit", "fit",
-       "capability matrix: nested / interaction fits | fits"),
-  list("bar_zero_factor_slope", "y ~ trt + (0 + trt | g)", NA,
-       "refuse_typed", "refuse_typed",
-       "typed refusal naming us(trt):g"),
-  list("bar_multi_slope_uncor", "y ~ x + z + (x + z || g)", NA,
-       "refuse_typed", "refuse_typed",
-       "multi-variable uncorrelated slopes refuse typed, claiming no
-        alternative"),
-  list("asreml_simple", "y ~ x", "~ g", "fit", "fit",
-       "capability matrix: random = ~ g fits | fits"),
-  list("asreml_us_trt", "y ~ trt", "~ us(trt):g", "refuse_typed", "fit",
-       "capability matrix: ~ us(f):g refuses | fits"),
-  list("asreml_diag_trt", "y ~ trt", "~ diag(trt):g", "fit", "fit",
-       "capability matrix: ~ diag(f):g fits | fits"),
-  list("asreml_nested", "y ~ x", "~ g:h", "fit", "fit",
-       "capability matrix: nested / interaction fits | fits"),
-  list("fixed_factor_numeric", "y ~ f * x", NA, "fit", "fit",
-       "capability matrix: factor-by-numeric fixed interaction fits | fits"),
-  list("fixed_factor_numeric_colon", "y ~ f:x", NA, "fit", "fit",
-       "capability matrix: factor-by-numeric interaction fits | fits"),
-  list("random_factor_numeric", "y ~ x", "~ f:x", "refuse_typed",
-       "refuse_typed",
-       "a numeric in a random interaction is not a
-        grouping factor, and the refusal names the remedy")
+  list(
+    "bar_intercept",
+    "y ~ x + (1 | g)",
+    NA,
+    "fit",
+    "fit",
+    "capability matrix: (1 | g) fits | fits"
+  ),
+  list(
+    "bar_slope_cor",
+    "y ~ x + (x | g)",
+    NA,
+    "refuse_typed",
+    "fit",
+    "capability matrix: (x | g) refuses | fits"
+  ),
+  list(
+    "bar_slope_uncor",
+    "y ~ x + (x || g)",
+    NA,
+    "fit",
+    "fit",
+    "capability matrix: (x || g) fits | fits"
+  ),
+  list(
+    "bar_factor_slope",
+    "y ~ trt + (trt | g)",
+    NA,
+    "refuse_typed",
+    "refuse_typed",
+    "typed refusal naming us(trt):g as the ASReml surface"
+  ),
+  list(
+    "bar_nested",
+    "y ~ x + (1 | g:h)",
+    NA,
+    "fit",
+    "fit",
+    "capability matrix: nested / interaction fits | fits"
+  ),
+  list(
+    "bar_zero_factor_slope",
+    "y ~ trt + (0 + trt | g)",
+    NA,
+    "refuse_typed",
+    "refuse_typed",
+    "typed refusal naming us(trt):g"
+  ),
+  list(
+    "bar_multi_slope_uncor",
+    "y ~ x + z + (x + z || g)",
+    NA,
+    "refuse_typed",
+    "refuse_typed",
+    "multi-variable uncorrelated slopes refuse typed, claiming no
+        alternative"
+  ),
+  list(
+    "asreml_simple",
+    "y ~ x",
+    "~ g",
+    "fit",
+    "fit",
+    "capability matrix: random = ~ g fits | fits"
+  ),
+  list(
+    "asreml_us_trt",
+    "y ~ trt",
+    "~ us(trt):g",
+    "refuse_typed",
+    "fit",
+    "capability matrix: ~ us(f):g refuses | fits"
+  ),
+  list(
+    "asreml_diag_trt",
+    "y ~ trt",
+    "~ diag(trt):g",
+    "fit",
+    "fit",
+    "capability matrix: ~ diag(f):g fits | fits"
+  ),
+  list(
+    "asreml_nested",
+    "y ~ x",
+    "~ g:h",
+    "fit",
+    "fit",
+    "capability matrix: nested / interaction fits | fits"
+  ),
+  list(
+    "fixed_factor_numeric",
+    "y ~ f * x",
+    NA,
+    "fit",
+    "fit",
+    "capability matrix: factor-by-numeric fixed interaction fits | fits"
+  ),
+  list(
+    "fixed_factor_numeric_colon",
+    "y ~ f:x",
+    NA,
+    "fit",
+    "fit",
+    "capability matrix: factor-by-numeric interaction fits | fits"
+  ),
+  list(
+    "random_factor_numeric",
+    "y ~ x",
+    "~ f:x",
+    "refuse_typed",
+    "refuse_typed",
+    "a numeric in a random interaction is not a
+        grouping factor, and the refusal names the remedy"
+  )
 )
 
 for (fm in .s5_forms) {
   for (be in c("inla", "brms")) {
     rnd <- if (is.na(fm[[3]])) "" else paste0(", random = ", fm[[3]])
     .add_cell(
-      id = sprintf("S5-%s-%s", fm[[1]], be), section = "S5",
+      id = sprintf("S5-%s-%s", fm[[1]], be),
+      section = "S5",
       code = sprintf(
-        paste0('flexybayes(%s%s, data = d_struct, family = "gaussian", ',
-               'backend = "%s"%s)'),
-        fm[[2]], rnd, be, .engine_args(be)
+        paste0(
+          'flexybayes(%s%s, data = d_struct, family = "gaussian", ',
+          'backend = "%s"%s)'
+        ),
+        fm[[2]],
+        rnd,
+        be,
+        .engine_args(be)
       ),
       expected = if (identical(be, "inla")) fm[[4]] else fm[[5]],
       expect_src = gsub("[[:space:]]+", " ", fm[[6]]),
-      backend = be, family = "gaussian", variant = fm[[1]]
+      backend = be,
+      family = "gaussian",
+      variant = fm[[1]]
     )
   }
 }
@@ -1067,23 +1517,23 @@ for (fm in .s5_forms) {
 # the reason a table alone is not evidence.
 
 .t_specs <- list(
-  normal      = "normal(mean = 0, sd = 2)",
+  normal = "normal(mean = 0, sd = 2)",
   half_normal = "half_normal(scale = 1.5)",
   half_cauchy = "half_cauchy(scale = 1)",
-  cauchy      = "cauchy(location = 0, scale = 1)",
-  student_t   = "student_t(df = 3, scale = 1)",
+  cauchy = "cauchy(location = 0, scale = 1)",
+  student_t = "student_t(df = 3, scale = 1)",
   exponential = "exponential(rate = 2)",
-  gamma       = "gamma(shape = 1, rate = 2)",
-  lkj         = "lkj(eta = 2)",
-  pc          = "pc(upper = 1, prob = 0.05)",
-  uniform     = "uniform(lower = 0, upper = 5)"
+  gamma = "gamma(shape = 1, rate = 2)",
+  lkj = "lkj(eta = 2)",
+  pc = "pc(upper = 1, prob = 0.05)",
+  uniform = "uniform(lower = 0, upper = 5)"
 )
 
 .t_targets <- list(
-  sigma  = "sigma",
-  sd     = 'sd(group = "g")',
-  b      = 'b("x")',
-  cor    = 'cor(group = "g")',
+  sigma = "sigma",
+  sd = 'sd(group = "g")',
+  b = 'b("x")',
+  cor = 'cor(group = "g")',
   smooth = 'smooth("x", basis = "rw2")'
 )
 
@@ -1095,27 +1545,40 @@ for (tg in names(.t_targets)) {
       # the prior TARGET is what is under test, and it refuses either way.
       code <- if (identical(tg, "smooth")) {
         sprintf(
-          paste0('flexybayes(y ~ 1, random = ~ spl(x), data = d_struct, ',
-                 'family = "gaussian", backend = "%s"%s, ',
-                 "prior = fb_prior(%s ~ %s))"),
-          be, .engine_args(be), .t_targets[[tg]], .t_specs[[dist]]
+          paste0(
+            'flexybayes(y ~ 1, random = ~ spl(x), data = d_struct, ',
+            'family = "gaussian", backend = "%s"%s, ',
+            "prior = fb_prior(%s ~ %s))"
+          ),
+          be,
+          .engine_args(be),
+          .t_targets[[tg]],
+          .t_specs[[dist]]
         )
       } else {
         sprintf(
-          paste0('flexybayes(y ~ x, random = ~ g, data = d_gaussian, ',
-                 'family = "gaussian", backend = "%s"%s, ',
-                 "prior = fb_prior(%s ~ %s))"),
-          be, .engine_args(be), .t_targets[[tg]], .t_specs[[dist]]
+          paste0(
+            'flexybayes(y ~ x, random = ~ g, data = d_gaussian, ',
+            'family = "gaussian", backend = "%s"%s, ',
+            "prior = fb_prior(%s ~ %s))"
+          ),
+          be,
+          .engine_args(be),
+          .t_targets[[tg]],
+          .t_specs[[dist]]
         )
       }
       .add_cell(
-        id = sprintf("T-%s-%s-%s", tg, dist, be), section = "T",
-        code = code, expected = "___from_table___",
+        id = sprintf("T-%s-%s-%s", tg, dist, be),
+        section = "T",
+        code = code,
+        expected = "___from_table___",
         expect_src = paste0(
           "R/prior_translation.R: the (engine, target, distribution) ",
           "verdict, plus arrival in the engine's own argument list"
         ),
-        backend = be, family = "gaussian",
+        backend = be,
+        family = "gaussian",
         variant = paste0(tg, "|", dist),
         needle = paste0("___t___", tg)
       )
@@ -1131,7 +1594,9 @@ for (tg in names(.t_targets)) {
 }
 
 for (i in seq_along(.cells)) {
-  if (!identical(.cells[[i]]$section, "T")) next
+  if (!identical(.cells[[i]]$section, "T")) {
+    next
+  }
   parts <- strsplit(.cells[[i]]$variant, "|", fixed = TRUE)[[1L]]
   v <- .t_verdict(.cells[[i]]$backend, parts[[1L]], parts[[2L]])
   .cells[[i]]$expected <- if (identical(v, "translate")) {
@@ -1139,58 +1604,83 @@ for (i in seq_along(.cells)) {
   } else {
     "refuse_typed"
   }
-  .cells[[i]]$expect_src <- paste0(.cells[[i]]$expect_src,
-                                   "; table verdict = ", v)
+  .cells[[i]]$expect_src <- paste0(
+    .cells[[i]]$expect_src,
+    "; table verdict = ",
+    v
+  )
 }
 
 # --- S6: diagnostic structuring ---------------------------------------- #
 
 .add_cell(
-  id = "S6-inla-weak", section = "S6",
-  code = paste0('flexybayes(y ~ x, random = ~ g, data = d_weak, ',
-                'family = "gaussian", backend = "inla")'),
+  id = "S6-inla-weak",
+  section = "S6",
+  code = paste0(
+    'flexybayes(y ~ x, random = ~ g, data = d_weak, ',
+    'family = "gaussian", backend = "inla")'
+  ),
   expected = "fit",
   expect_src = "a structured convergence record",
-  backend = "inla", family = "gaussian", variant = "weak_identification"
+  backend = "inla",
+  family = "gaussian",
+  variant = "weak_identification"
 )
 
 .add_cell(
-  id = "S6-inla-weak-poisson", section = "S6",
+  id = "S6-inla-weak-poisson",
+  section = "S6",
   # The response is drawn under its own seed, so a fixture added above
   # cannot move the draw: 3 non-zero counts in 56 rows. Under a uniform
   # bound on the group SD INLA's program crashes on it (known issue 16);
   # under the half-normal default of 0.13.0 it fits.
-  code = paste0('flexybayes(y ~ x, random = ~ g, ',
-                "data = {set.seed(20260916L); ",
-                "transform(d_weak, y = rpois(nrow(d_weak), 0.05))}, ",
-                'family = "poisson", backend = "inla")'),
+  code = paste0(
+    'flexybayes(y ~ x, random = ~ g, ',
+    "data = {set.seed(20260916L); ",
+    "transform(d_weak, y = rpois(nrow(d_weak), 0.05))}, ",
+    'family = "poisson", backend = "inla")'
+  ),
   expected = "fit",
-  expect_src = paste0("known issue 16: the 0.13.0 half-normal default fits ",
-                      "this 3-count draw; a stated uniform bound refuses as ",
-                      "inla_program_failed"),
-  backend = "inla", family = "poisson", variant = "weak_identification"
+  expect_src = paste0(
+    "known issue 16: the 0.13.0 half-normal default fits ",
+    "this 3-count draw; a stated uniform bound refuses as ",
+    "inla_program_failed"
+  ),
+  backend = "inla",
+  family = "poisson",
+  variant = "weak_identification"
 )
 
 .add_cell(
-  id = "S6-brms-funnel", section = "S6",
-  code = paste0('flexybayes(y ~ x, random = ~ g, data = d_funnel, ',
-                'family = "gaussian", backend = "brms", chains = 1L, ',
-                "n_samples = 300L, warmup = 150L, seed = 1L, ",
-                "control = list(adapt_delta = 0.5, max_treedepth = 5))"),
+  id = "S6-brms-funnel",
+  section = "S6",
+  code = paste0(
+    'flexybayes(y ~ x, random = ~ g, data = d_funnel, ',
+    'family = "gaussian", backend = "brms", chains = 1L, ',
+    "n_samples = 300L, warmup = 150L, seed = 1L, ",
+    "control = list(adapt_delta = 0.5, max_treedepth = 5))"
+  ),
   expected = "fit",
   expect_src = "divergent transitions on the fit object",
-  backend = "brms", family = "gaussian", variant = "divergence"
+  backend = "brms",
+  family = "gaussian",
+  variant = "divergence"
 )
 
 .add_cell(
-  id = "S6-brms-funnel-tight", section = "S6",
-  code = paste0('flexybayes(y ~ x, random = ~ g, data = d_funnel, ',
-                'family = "gaussian", backend = "brms", chains = 1L, ',
-                "n_samples = 300L, warmup = 50L, seed = 7L, ",
-                "control = list(adapt_delta = 0.4, max_treedepth = 4))"),
+  id = "S6-brms-funnel-tight",
+  section = "S6",
+  code = paste0(
+    'flexybayes(y ~ x, random = ~ g, data = d_funnel, ',
+    'family = "gaussian", backend = "brms", chains = 1L, ',
+    "n_samples = 300L, warmup = 50L, seed = 7L, ",
+    "control = list(adapt_delta = 0.4, max_treedepth = 4))"
+  ),
   expected = "fit",
   expect_src = "divergent transitions on the fit object",
-  backend = "brms", family = "gaussian", variant = "divergence"
+  backend = "brms",
+  family = "gaussian",
+  variant = "divergence"
 )
 
 # --- child worker ------------------------------------------------------ #
@@ -1211,8 +1701,11 @@ for (i in seq_along(.cells)) {
     tryCatch(
       list(ok = TRUE, value = eval(parse(text = code), envir = env)),
       error = function(e) {
-        list(ok = FALSE, cond_class = paste(class(e), collapse = "|"),
-             message = conditionMessage(e))
+        list(
+          ok = FALSE,
+          cond_class = paste(class(e), collapse = "|"),
+          message = conditionMessage(e)
+        )
       }
     ),
     warning = function(w) {
@@ -1267,8 +1760,7 @@ for (i in seq_along(.cells)) {
   if (!is.na(needle) && startsWith(needle, "___t___")) {
     tgt <- sub("^___t___", "", needle)
     if (!is.null(value$brms)) {
-      ps <- try(as.data.frame(brms::prior_summary(value$brms)),
-                silent = TRUE)
+      ps <- try(as.data.frame(brms::prior_summary(value$brms)), silent = TRUE)
       res$prior_reached <- if (inherits(ps, "try-error")) {
         NA
       } else {
@@ -1276,10 +1768,15 @@ for (i in seq_along(.cells)) {
       }
       if (!inherits(ps, "try-error")) {
         res$prior_table <- paste(
-          paste0(ifelse(nzchar(ps$prior), ps$prior, "<flat>"), " @ ",
-                 ps$class,
-                 ifelse(nzchar(ps$group), paste0("/", ps$group), ""),
-                 " [", ps$source, "]"),
+          paste0(
+            ifelse(nzchar(ps$prior), ps$prior, "<flat>"),
+            " @ ",
+            ps$class,
+            ifelse(nzchar(ps$group), paste0("/", ps$group), ""),
+            " [",
+            ps$source,
+            "]"
+          ),
           collapse = " ;; "
         )
       }
@@ -1292,14 +1789,15 @@ for (i in seq_along(.cells)) {
         h <- cfam[[1L]]$hyper
         # INLA stamps an inla.read.only attribute on each field; a slot
         # still carrying the engine default is not an arrival.
-        hyper_set <- !is.null(h) && any(vapply(
-          h,
-          function(e) {
-            pv <- as.character(e$prior %||% "")[[1L]]
-            !pv %in% c("loggamma", "none", "")
-          },
-          logical(1L)
-        ))
+        hyper_set <- !is.null(h) &&
+          any(vapply(
+            h,
+            function(e) {
+              pv <- as.character(e$prior %||% "")[[1L]]
+              !pv %in% c("loggamma", "none", "")
+            },
+            logical(1L)
+          ))
       }
       res$prior_reached <- switch(
         tgt,
@@ -1310,10 +1808,18 @@ for (i in seq_along(.cells)) {
         "cor" = FALSE,
         NA
       )
-      res$prior_table <- substr(paste0(
-        "formula=", form, " ;; control.fixed=",
-        paste(names(cf), collapse = ","), " ;; family_hyper=", hyper_set
-      ), 1L, 1200L)
+      res$prior_table <- substr(
+        paste0(
+          "formula=",
+          form,
+          " ;; control.fixed=",
+          paste(names(cf), collapse = ","),
+          " ;; family_hyper=",
+          hyper_set
+        ),
+        1L,
+        1200L
+      )
     }
     return(res)
   }
@@ -1323,10 +1829,16 @@ for (i in seq_along(.cells)) {
     ps <- try(as.data.frame(brms::prior_summary(value$brms)), silent = TRUE)
     if (!inherits(ps, "try-error")) {
       res$prior_table <- paste(
-        paste0(ifelse(nzchar(ps$prior), ps$prior, "<flat>"), " @ ", ps$class,
-               ifelse(nzchar(ps$coef), paste0(":", ps$coef), ""),
-               ifelse(nzchar(ps$group), paste0("/", ps$group), ""),
-               " [", ps$source, "]"),
+        paste0(
+          ifelse(nzchar(ps$prior), ps$prior, "<flat>"),
+          " @ ",
+          ps$class,
+          ifelse(nzchar(ps$coef), paste0(":", ps$coef), ""),
+          ifelse(nzchar(ps$group), paste0("/", ps$group), ""),
+          " [",
+          ps$source,
+          "]"
+        ),
         collapse = " ;; "
       )
       if (identical(needle, "___route_specific___")) {
@@ -1360,7 +1872,8 @@ for (i in seq_along(.cells)) {
     )
     txt <- tolower(res$converge_json)
     res$diag_structured <- any(grepl(
-      "diverg|collapse|warn|fail|not converged|unreliable|ess", txt
+      "diverg|collapse|warn|fail|not converged|unreliable|ess",
+      txt
     ))
   }
 
@@ -1376,10 +1889,15 @@ for (i in seq_along(.cells)) {
   res <- tryCatch(
     callr::r(
       .child_worker,
-      args = list(preamble = .preamble, code = cell$code,
-                  needle = cell$needle,
-                  file_engine_families = .file_engine_families),
-      timeout = .cell_timeout, show = FALSE, spinner = FALSE
+      args = list(
+        preamble = .preamble,
+        code = cell$code,
+        needle = cell$needle,
+        file_engine_families = .file_engine_families
+      ),
+      timeout = .cell_timeout,
+      show = FALSE,
+      spinner = FALSE
     ),
     error = function(e) {
       cls <- paste(class(e), collapse = "|")
@@ -1388,16 +1906,28 @@ for (i in seq_along(.cells)) {
       } else {
         "crash"
       }
-      list(status = status, cond_class = cls, message = conditionMessage(e),
-           warn_class = "", warn_message = "", note_message = "",
-           prior_table = NA_character_, prior_reached = NA,
-           converge_json = NA_character_, diag_structured = NA)
+      list(
+        status = status,
+        cond_class = cls,
+        message = conditionMessage(e),
+        warn_class = "",
+        warn_message = "",
+        note_message = "",
+        prior_table = NA_character_,
+        prior_reached = NA,
+        converge_json = NA_character_,
+        diag_structured = NA
+      )
     }
   )
   wall <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
-  cat(sprintf("[%s] %-46s %-16s %6.1fs\n",
-              format(Sys.time(), "%H:%M:%S"), cell$cell_id, res$status,
-              wall))
+  cat(sprintf(
+    "[%s] %-46s %-16s %6.1fs\n",
+    format(Sys.time(), "%H:%M:%S"),
+    cell$cell_id,
+    res$status,
+    wall
+  ))
   utils::flush.console()
 
   data.frame(
@@ -1414,14 +1944,22 @@ for (i in seq_along(.cells)) {
     cond_class = res$cond_class %||% "",
     message = substr(gsub("[\r\n]+", " ", res$message %||% ""), 1L, 300L),
     warn_class = substr(res$warn_class %||% "", 1L, 200L),
-    warn_message = substr(gsub("[\r\n]+", " ", res$warn_message %||% ""),
-                          1L, 300L),
-    note_message = substr(gsub("[\r\n]+", " ", res$note_message %||% ""),
-                          1L, 200L),
+    warn_message = substr(
+      gsub("[\r\n]+", " ", res$warn_message %||% ""),
+      1L,
+      300L
+    ),
+    note_message = substr(
+      gsub("[\r\n]+", " ", res$note_message %||% ""),
+      1L,
+      200L
+    ),
     prior_reached = res$prior_reached %||% NA,
     prior_table = substr(res$prior_table %||% NA_character_, 1L, 1200L),
     converge_json = substr(
-      gsub("[\r\n]+", " ", res$converge_json %||% NA_character_), 1L, 600L
+      gsub("[\r\n]+", " ", res$converge_json %||% NA_character_),
+      1L,
+      600L
     ),
     diag_structured = res$diag_structured %||% NA,
     wall_sec = round(wall, 2),
@@ -1435,12 +1973,20 @@ cat("out  :", .out_dir, "\nraw  :", .raw_dir, "\n\n")
 
 if (nzchar(Sys.getenv("FB_GRID_DRYRUN"))) {
   for (cl in .cells) {
-    ok <- tryCatch({
-      parse(text = cl$code)
-      "parses"
-    }, error = function(e) paste("PARSE-FAIL:", conditionMessage(e)))
-    cat(sprintf("%-46s %-8s %-14s %s\n", cl$cell_id, cl$section,
-                cl$expected, ok))
+    ok <- tryCatch(
+      {
+        parse(text = cl$code)
+        "parses"
+      },
+      error = function(e) paste("PARSE-FAIL:", conditionMessage(e))
+    )
+    cat(sprintf(
+      "%-46s %-8s %-14s %s\n",
+      cl$cell_id,
+      cl$section,
+      cl$expected,
+      ok
+    ))
   }
   print(table(vapply(.cells, function(z) z$section, character(1L))))
   quit(save = "no")
@@ -1452,8 +1998,14 @@ if (nzchar(.only)) {
   keep <- vapply(.cells, function(z) grepl(.only, z$cell_id), logical(1L))
   .cells <- .cells[keep]
   .suffix <- "_smoke"
-  cat("SMOKE MODE: ", length(.cells), " cell(s) matching '", .only, "'\n\n",
-      sep = "")
+  cat(
+    "SMOKE MODE: ",
+    length(.cells),
+    " cell(s) matching '",
+    .only,
+    "'\n\n",
+    sep = ""
+  )
 }
 
 .t_start <- Sys.time()
@@ -1466,9 +2018,14 @@ if (nzchar(.only)) {
 if (any(.bad)) {
   cat("\nWARNING: ", sum(.bad), " cell(s) returned a non-data.frame:\n")
   for (i in which(.bad)) {
-    cat("  ", .cells[[i]]$cell_id, ": ",
-        paste(utils::capture.output(print(.rows[[i]]))[1L], collapse = ""),
-        "\n", sep = "")
+    cat(
+      "  ",
+      .cells[[i]]$cell_id,
+      ": ",
+      paste(utils::capture.output(print(.rows[[i]]))[1L], collapse = ""),
+      "\n",
+      sep = ""
+    )
   }
   .rows <- .rows[!.bad]
 }
@@ -1482,8 +2039,11 @@ results <- do.call(rbind, .rows)
 results$class <- ifelse(
   results$observed != "error",
   results$observed,
-  ifelse(grepl("flexybayes_", results$cond_class), "refuse_typed",
-         "error_untyped")
+  ifelse(
+    grepl("flexybayes_", results$cond_class),
+    "refuse_typed",
+    "error_untyped"
+  )
 )
 
 # The translation grid splits a completed fit on arrival. A fit whose
@@ -1493,7 +2053,9 @@ results$class <- ifelse(
 results$arrived <- results$prior_reached
 results$resolved <- results$class
 results$resolved[.t_fit] <- ifelse(
-  results$prior_reached[.t_fit] %in% TRUE, "translated", "silent_drop"
+  results$prior_reached[.t_fit] %in% TRUE,
+  "translated",
+  "silent_drop"
 )
 
 .matches_expectation <- function(expected, resolved) {
@@ -1511,7 +2073,8 @@ results$resolved[.t_fit] <- ifelse(
 
 results$verdict <- ifelse(
   mapply(.matches_expectation, results$expected, results$resolved),
-  "as_claimed", "DIVERGENT"
+  "as_claimed",
+  "DIVERGENT"
 )
 
 # --- artefacts --------------------------------------------------------- #
@@ -1555,7 +2118,8 @@ ledger <- data.frame(
 )
 
 utils::write.csv(
-  ledger, file.path(.out_dir, paste0("ledger", .suffix, ".csv")),
+  ledger,
+  file.path(.out_dir, paste0("ledger", .suffix, ".csv")),
   row.names = FALSE
 )
 
@@ -1580,49 +2144,68 @@ utils::write.csv(
   if (identical(row$class, "crash") || identical(row$class, "timeout")) {
     return("M2 raw-error")
   }
-  if (identical(row$section, "S3a") &&
-        identical(row$variant, "allowlist_probe")) {
+  if (
+    identical(row$section, "S3a") &&
+      identical(row$variant, "allowlist_probe")
+  ) {
     return("M4 allowlist-narrower")
   }
   "M3 claims-breach"
 }
 
-.open <- results[results$verdict == "DIVERGENT" |
-                   results$class == "error_untyped" |
-                   results$resolved == "silent_drop", , drop = FALSE]
+.open <- results[
+  results$verdict == "DIVERGENT" |
+    results$class == "error_untyped" |
+    results$resolved == "silent_drop",
+  ,
+  drop = FALSE
+]
 
 misses <- if (nrow(.open) == 0L) {
-  data.frame(miss_id = character(0), class = character(0),
-             cell = character(0), expected = character(0),
-             observed = character(0), detail = character(0),
-             sha = character(0), date = character(0),
-             stringsAsFactors = FALSE)
+  data.frame(
+    miss_id = character(0),
+    class = character(0),
+    cell = character(0),
+    expected = character(0),
+    observed = character(0),
+    detail = character(0),
+    sha = character(0),
+    date = character(0),
+    stringsAsFactors = FALSE
+  )
 } else {
   data.frame(
     miss_id = sprintf("EG-%s-%03d", .run_date, seq_len(nrow(.open))),
-    class = vapply(seq_len(nrow(.open)),
-                   function(i) .miss_class(.open[i, ]), character(1L)),
+    class = vapply(
+      seq_len(nrow(.open)),
+      function(i) .miss_class(.open[i, ]),
+      character(1L)
+    ),
     cell = .open$cell_id,
     expected = .open$expected,
     observed = .open$resolved,
-    detail = substr(paste0(.open$message, " | ", .open$expect_src),
-                    1L, 400L),
-    sha = .head_sha, date = .run_date,
+    detail = substr(paste0(.open$message, " | ", .open$expect_src), 1L, 400L),
+    sha = .head_sha,
+    date = .run_date,
     stringsAsFactors = FALSE
   )
 }
 
 utils::write.csv(
-  misses, file.path(.out_dir, paste0("misses", .suffix, ".csv")),
+  misses,
+  file.path(.out_dir, paste0("misses", .suffix, ".csv")),
   row.names = FALSE
 )
 
 # (5) The allowlist-versus-engine roster diff (G5). One row per family
 #     an installed engine carries and the entry allowlist refuses, with
 #     the layer that owns the boundary.
-.roster_probe <- results[results$section == "S3a" &
-                           results$variant == "allowlist_probe", ,
-                         drop = FALSE]
+.roster_probe <- results[
+  results$section == "S3a" &
+    results$variant == "allowlist_probe",
+  ,
+  drop = FALSE
+]
 .engine_txt <- if (file.exists(.file_engine_families)) {
   readLines(.file_engine_families, warn = FALSE)
 } else {
@@ -1656,11 +2239,14 @@ roster_diff$boundary_doc <- ifelse(
   "inst/KNOWN_ISSUES.md, Response families: where the boundary is"
 )
 roster_diff <- roster_diff[
-  roster_diff$brms_native | roster_diff$inla_native, , drop = FALSE
+  roster_diff$brms_native | roster_diff$inla_native,
+  ,
+  drop = FALSE
 ]
 
 utils::write.csv(
-  roster_diff, file.path(.out_dir, paste0("roster_diff", .suffix, ".csv")),
+  roster_diff,
+  file.path(.out_dir, paste0("roster_diff", .suffix, ".csv")),
   row.names = FALSE
 )
 
@@ -1668,34 +2254,43 @@ utils::write.csv(
 #     packages under test, so it names the engines the cells ran
 #     against instead of the dispatcher's bare session.
 writeLines(
-  callr::r(function(lib) {
-    .libPaths(c(lib, .libPaths()))
-    suppressMessages({
-      library(flexyBayes)
-      library(brms)
-      library(INLA)
-    })
-    out <- c(
-      paste0("flexyBayes Packaged: ",
-             sub(";.*$", "",
-                 utils::packageDescription("flexyBayes")$Packaged)),
-      paste0("flexyBayes version : ",
-             as.character(utils::packageVersion("flexyBayes"))),
-      "",
-      utils::capture.output(utils::sessionInfo())
-    )
-    # The artefact ships, so it records WHICH build was under test and
-    # never WHO ran it: the home directory collapses to `~` and the login
-    # name to `<user>`, and the library path is not written at all
-    # (a scratch install path is outside the home directory, so the `~`
-    # substitution alone would not have caught the name inside it).
-    out <- sub(path.expand("~"), "~", out, fixed = TRUE)
-    user <- Sys.info()[["user"]]
-    if (is.character(user) && nzchar(user)) {
-      out <- gsub(user, "<user>", out, fixed = TRUE)
-    }
-    out
-  }, args = list(lib = .lib), timeout = 180, show = FALSE, spinner = FALSE),
+  callr::r(
+    function(lib) {
+      .libPaths(c(lib, .libPaths()))
+      suppressMessages({
+        library(flexyBayes)
+        library(brms)
+        library(INLA)
+      })
+      out <- c(
+        paste0(
+          "flexyBayes Packaged: ",
+          sub(";.*$", "", utils::packageDescription("flexyBayes")$Packaged)
+        ),
+        paste0(
+          "flexyBayes version : ",
+          as.character(utils::packageVersion("flexyBayes"))
+        ),
+        "",
+        utils::capture.output(utils::sessionInfo())
+      )
+      # The artefact ships, so it records WHICH build was under test and
+      # never WHO ran it: the home directory collapses to `~` and the login
+      # name to `<user>`, and the library path is not written at all
+      # (a scratch install path is outside the home directory, so the `~`
+      # substitution alone would not have caught the name inside it).
+      out <- sub(path.expand("~"), "~", out, fixed = TRUE)
+      user <- Sys.info()[["user"]]
+      if (is.character(user) && nzchar(user)) {
+        out <- gsub(user, "<user>", out, fixed = TRUE)
+      }
+      out
+    },
+    args = list(lib = .lib),
+    timeout = 180,
+    show = FALSE,
+    spinner = FALSE
+  ),
   file.path(.out_dir, paste0("sessioninfo", .suffix, ".txt"))
 )
 
@@ -1716,8 +2311,11 @@ cat("\n-- error_untyped cells --\n")
 .eu <- results[results$class == "error_untyped", , drop = FALSE]
 if (nrow(.eu) > 0L) {
   for (i in seq_len(nrow(.eu))) {
-    cat(sprintf("  %-46s %s\n", .eu$cell_id[i],
-                substr(.eu$message[i], 1L, 110L)))
+    cat(sprintf(
+      "  %-46s %s\n",
+      .eu$cell_id[i],
+      substr(.eu$message[i], 1L, 110L)
+    ))
   }
 } else {
   cat("  none\n")
@@ -1726,7 +2324,9 @@ if (nrow(.eu) > 0L) {
 cat("\n-- silent drops (fit completed, prior never arrived) --\n")
 .sd <- results[results$resolved == "silent_drop", , drop = FALSE]
 if (nrow(.sd) > 0L) {
-  for (i in seq_len(nrow(.sd))) cat("  ", .sd$cell_id[i], "\n")
+  for (i in seq_len(nrow(.sd))) {
+    cat("  ", .sd$cell_id[i], "\n")
+  }
 } else {
   cat("  none\n")
 }
@@ -1735,9 +2335,13 @@ cat("\n-- DIVERGENT cells --\n")
 .div <- results[results$verdict == "DIVERGENT", , drop = FALSE]
 if (nrow(.div) > 0L) {
   for (i in seq_len(nrow(.div))) {
-    cat(sprintf("  %-46s expected %-13s observed %-14s :: %s\n",
-                .div$cell_id[i], .div$expected[i], .div$resolved[i],
-                substr(.div$message[i], 1L, 110L)))
+    cat(sprintf(
+      "  %-46s expected %-13s observed %-14s :: %s\n",
+      .div$cell_id[i],
+      .div$expected[i],
+      .div$resolved[i],
+      substr(.div$message[i], 1L, 110L)
+    ))
   }
 } else {
   cat("  none\n")
@@ -1745,13 +2349,18 @@ if (nrow(.div) > 0L) {
 
 cat("\n-- capability-matrix cells --\n")
 .m <- results[results$section == "M", , drop = FALSE]
-cat("  ", nrow(.m), "of", nrow(.matrix_cells),
-    "matrix cells executed;", sum(.m$verdict == "as_claimed"),
-    "as claimed\n")
+cat(
+  "  ",
+  nrow(.m),
+  "of",
+  nrow(.matrix_cells),
+  "matrix cells executed;",
+  sum(.m$verdict == "as_claimed"),
+  "as claimed\n"
+)
 
 cat("\n-- S1 prior arrival by route --\n")
-.pr <- results[results$section == "S1" & results$class == "fit", ,
-               drop = FALSE]
+.pr <- results[results$section == "S1" & results$class == "fit", , drop = FALSE]
 print(table(.pr$variant, .pr$prior_reached, useNA = "ifany"))
 
 cat("\nartefacts written to", .out_dir, "\n")

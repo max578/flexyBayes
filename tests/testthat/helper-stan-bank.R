@@ -153,6 +153,27 @@
         r_eff[as.integer(d$rep)] +
         stats::rnorm(nrow(d))
       list(d = d, K = K)
+    }),
+    # Drawn from the banded model chol(env, 1), G = U D U' with every D
+    # inside its range, for the bank of chol(f, k) (cairn 2026-11-22
+    # chol-k-bank-gate-on-cholsim).
+    cholsim = withr::with_seed(20261121L, {
+      lev <- paste0("E", 1:5)
+      n_gen <- 80L
+      U <- diag(5L)
+      U[cbind(2:5, 1:4)] <- c(0.7, -0.5, 0.6, 0.4)
+      G <- U %*% diag(c(1, 0.6, 0.9, 0.5, 0.8)) %*% t(U)
+      u <- matrix(stats::rnorm(n_gen * 5L), n_gen) %*% chol(G)
+      gl <- sprintf("V%02d", seq_len(n_gen))
+      d <- expand.grid(
+        rep = factor(1:2),
+        gen = factor(gl, levels = gl),
+        env = factor(lev, levels = lev)
+      )[, c("env", "gen", "rep")]
+      d$yield <- c(5, 6, 4, 5.5, 4.5)[as.integer(d$env)] +
+        u[cbind(as.integer(d$gen), as.integer(d$env))] +
+        stats::rnorm(nrow(d), 0, sqrt(0.5))
+      list(d = d)
     })
   )
 }
@@ -398,6 +419,45 @@
   dsum_sigma <- function(vc, d) {
     sqrt(.sb_per_level(vc, "env_", levels(d$env), "!R"))
   }
+  # chol(env, k):gen as ASReml reports it: the entries of U below the
+  # diagonal (in its first k sub-diagonals, by row and then by column) and
+  # D on the diagonal, both relative to the residual variance, so that
+  # G = R U D U'.
+  chol_band <- function(lev, k) {
+    w <- length(lev)
+    a <- unlist(lapply(2:w, function(i) rep(i, i - max(1L, i - k))))
+    b <- unlist(lapply(2:w, function(i) seq(max(1L, i - k), i - 1L)))
+    cbind(a, b)
+  }
+  chol_parts <- function(vc, d, k) {
+    lev <- levels(d$env)
+    pairs <- chol_band(lev, k)
+    name <- function(a, b) paste0("env:gen!env_", lev[a], ":", lev[b])
+    U <- diag(length(lev))
+    U[pairs] <- vapply(
+      seq_len(nrow(pairs)),
+      function(i) {
+        vc[[name(pairs[i, 1L], pairs[i, 2L])]]
+      },
+      numeric(1)
+    )
+    D <- vapply(seq_along(lev), function(a) vc[[name(a, a)]], numeric(1))
+    list(lev = lev, U = U, D = D, band = U[pairs])
+  }
+  chol_G <- function(k) {
+    function(vc, d) {
+      p <- chol_parts(vc, d, k)
+      G <- vc[["units!R"]] * p$U %*% diag(p$D) %*% t(p$U)
+      dimnames(G) <- list(p$lev, p$lev)
+      G
+    }
+  }
+  chol_native <- function(k) {
+    function(vc, d) {
+      p <- chol_parts(vc, d, k)
+      list(sd_1 = sqrt(vc[["units!R"]] * p$D), lband_1 = p$band)
+    }
+  }
 
   list(
     john(
@@ -611,6 +671,29 @@
       equi_native(corh_sd),
       equi_G(corh_sd),
       TRUE
+    ),
+    # chol(f, k) on one simulated data set, at k = 1 and k = 2 (cairn
+    # 2026-11-22 chol-k-bank-gate-on-cholsim): the real sets' banded REML
+    # maximum needs a negative D, which the module cannot take.
+    gxe(
+      "chol(f,k)",
+      "yield ~ env, ~ chol(env, 1):gen, units",
+      "cholsim",
+      "chol1_cholsim",
+      ~ chol(env, 1):gen,
+      chol_native(1L),
+      chol_G(1L),
+      FALSE
+    ),
+    gxe(
+      "chol(f,k)",
+      "yield ~ env, ~ chol(env, 2):gen, units",
+      "cholsim",
+      "chol2_cholsim",
+      ~ chol(env, 2):gen,
+      chol_native(2L),
+      chol_G(2L),
+      FALSE
     ),
     vm("vmsim", "vm_ide_vmsim"),
     vm("vmsim2", "vm_ide_vmsim2"),
@@ -934,6 +1017,22 @@ environment(.sb_laplace_child) <- baseenv()
       key = "dsum_units/yan/04_dsum_residual",
       class = "dsum: residual SDs in the reverse level order",
       map = rev_levels("dsum_units/yan/04_dsum_residual", "env")
+    ),
+    list(
+      key = "chol(f,k)/cholsim/chol1_cholsim",
+      class = "chol(f, k): D read as a variance, not relative to R",
+      map = replace("chol(f,k)/cholsim/chol1_cholsim", function(out, vc) {
+        out$sd_1 <- out$sd_1 / sqrt(vc[["units!R"]])
+        out
+      })
+    ),
+    list(
+      key = "chol(f,k)/cholsim/chol2_cholsim",
+      class = "chol(f, k): the band read in the reverse order",
+      map = replace("chol(f,k)/cholsim/chol2_cholsim", function(out, vc) {
+        out$lband_1 <- rev(out$lband_1)
+        out
+      })
     )
   )
 }

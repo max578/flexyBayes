@@ -570,8 +570,9 @@ residuals.flexybayes_inla <- function(object, ...) {
 #' Log-likelihood of a per-row INLA fit (not computed)
 #'
 #' INLA reports a *marginal* log-likelihood (the model evidence, available
-#' through [summary.flexybayes_inla()]), not the *conditional* model log-likelihood that the
-#' `logLik()` generic denotes and that the brms backend exposes.
+#' through [summary.flexybayes_inla()]), not the *conditional* model
+#' log-likelihood that the `logLik()` generic denotes and that the brms
+#' backend exposes.
 #' Returning the marginal quantity under the `logLik` name would conflate two
 #' different things, so this method returns `NA` (with the degrees of
 #' freedom and observation count filled in) and a one-line note. This also

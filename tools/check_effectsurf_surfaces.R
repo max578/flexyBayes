@@ -74,7 +74,11 @@ if (!file.exists("DESCRIPTION")) {
 args_vec <- commandArgs(trailingOnly = TRUE)
 .arg_value <- function(name, default) {
   hit <- grep(paste0("^--", name, "="), args_vec, value = TRUE)
-  if (length(hit) == 0L) default else sub(paste0("^--", name, "="), "", hit[[1L]])
+  if (length(hit) == 0L) {
+    default
+  } else {
+    sub(paste0("^--", name, "="), "", hit[[1L]])
+  }
 }
 engines <- strsplit(.arg_value("engines", "inla,brms"), ",", fixed = TRUE)[[1L]]
 out_dir <- .arg_value("out", file.path(tempdir(), "effectsurf-gate"))
@@ -86,9 +90,13 @@ installed <- "--installed" %in% args_vec
   quit(status = 2L, save = "no")
 }
 
-needed <- c("effectsurf", "marginaleffects", if ("inla" %in% engines) "INLA",
-            if ("brms" %in% engines) c("brms", "posterior"),
-            if (!installed) "pkgload")
+needed <- c(
+  "effectsurf",
+  "marginaleffects",
+  if ("inla" %in% engines) "INLA",
+  if ("brms" %in% engines) c("brms", "posterior"),
+  if (!installed) "pkgload"
+)
 absent <- needed[!vapply(needed, requireNamespace, logical(1L), quietly = TRUE)]
 if (length(absent) > 0L) {
   .cannot_run("not installed: ", paste(absent, collapse = ", "), ".")
@@ -110,11 +118,20 @@ if (!identical(isolation, "none")) {
   options(flexyBayes.isolation = isolation)
 }
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
-cat("[effectsurf-gate] flexyBayes ", as.character(utils::packageVersion("flexyBayes")),
-    " from ", find.package("flexyBayes"), "; effectsurf ",
-    as.character(utils::packageVersion("effectsurf")), "; marginaleffects ",
-    as.character(utils::packageVersion("marginaleffects")), "; isolation ",
-    getOption("flexyBayes.isolation", "none"), "\n", sep = "")
+cat(
+  "[effectsurf-gate] flexyBayes ",
+  as.character(utils::packageVersion("flexyBayes")),
+  " from ",
+  find.package("flexyBayes"),
+  "; effectsurf ",
+  as.character(utils::packageVersion("effectsurf")),
+  "; marginaleffects ",
+  as.character(utils::packageVersion("marginaleffects")),
+  "; isolation ",
+  getOption("flexyBayes.isolation", "none"),
+  "\n",
+  sep = ""
+)
 
 # ---- the known surface ----------------------------------------------- #
 
@@ -143,8 +160,14 @@ terms_here <- c("(Intercept)", "x1", "x2", "x1:x2")
 
 .surface <- function(fit) {
   es <- effectsurf::surf_prediction(
-    fit, x = "x1", y = "x2", x_range = c(0, 10), y_range = c(0, 5),
-    x_length = 25L, y_length = 20L, level = 0.95
+    fit,
+    x = "x1",
+    y = "x2",
+    x_range = c(0, 10),
+    y_range = c(0, 5),
+    x_length = 25L,
+    y_length = 20L,
+    level = 0.95
   )
   out <- as.data.frame(effectsurf::surf_data(es))
   out[order(out$x2, out$x1), , drop = FALSE]
@@ -158,13 +181,17 @@ terms_here <- c("(Intercept)", "x1", "x2", "x1:x2")
   y_star <- as.numeric(engine_data[[response_name]])
   ab <- stats::coef(stats::lm(dat$y ~ y_star))
   gap <- max(abs(dat$y - ab[[1L]] - ab[[2L]] * y_star))
-  divisor <- vapply(c("x1", "x2"), function(v) {
-    ratio <- dat[[v]] / as.numeric(engine_data[[v]])
-    if (diff(range(ratio)) > 1e-12 * max(abs(ratio))) {
-      .cannot_run("covariate ", v, " is not a constant multiple of the data.")
-    }
-    ratio[[1L]]
-  }, numeric(1L))
+  divisor <- vapply(
+    c("x1", "x2"),
+    function(v) {
+      ratio <- dat[[v]] / as.numeric(engine_data[[v]])
+      if (diff(range(ratio)) > 1e-12 * max(abs(ratio))) {
+        .cannot_run("covariate ", v, " is not a constant multiple of the data.")
+      }
+      ratio[[1L]]
+    },
+    numeric(1L)
+  )
   if (gap > 1e-8 * stats::sd(dat$y)) {
     .cannot_run("the engine's response is not an affine map of the data's.")
   }
@@ -192,15 +219,23 @@ terms_here <- c("(Intercept)", "x1", "x2", "x1:x2")
   log_post <- vapply(configs$config, function(k) k$log.posterior, numeric(1L))
   weight <- exp(log_post - max(log_post))
   weight <- weight / sum(weight)
-  beta_star <- Reduce(`+`, Map(
-    function(k, w) w * k$improved.mean[at], configs$config, weight
-  ))
+  beta_star <- Reduce(
+    `+`,
+    Map(
+      function(k, w) w * k$improved.mean[at],
+      configs$config,
+      weight
+    )
+  )
   mean_eta <- map$a + map$b * drop(X_star %*% beta_star)
 
   # The spread: INLA's own draws on the same coordinates.
   n_draws <- 4000L
   draws <- INLA::inla.posterior.sample(
-    n_draws, fit$inla, num.threads = "1:1", seed = 1L
+    n_draws,
+    fit$inla,
+    num.threads = "1:1",
+    seed = 1L
   )
   rows <- match(paste0(terms_here, ":1"), rownames(draws[[1L]]$latent))
   beta_draws <- vapply(draws, function(s) s$latent[rows, 1L], numeric(4L))
@@ -219,8 +254,10 @@ terms_here <- c("(Intercept)", "x1", "x2", "x1:x2")
   map <- .engine_map(engine_data, "y")
   X_star <- .engine_design(grid$x1, grid$x2, map)
   draws <- posterior::as_draws_matrix(fit$brms)
-  beta_draws <- t(unclass(draws)[, paste0("b_", c("Intercept", "x1", "x2", "x1:x2")),
-                                 drop = FALSE])
+  beta_draws <- t(unclass(draws)[,
+    paste0("b_", c("Intercept", "x1", "x2", "x1:x2")),
+    drop = FALSE
+  ])
   eta_draws <- map$a + map$b * (X_star %*% beta_draws)
   list(
     mean = rowMeans(eta_draws),
@@ -236,11 +273,19 @@ terms_here <- c("(Intercept)", "x1", "x2", "x1:x2")
 results <- list()
 .record <- function(engine, check, pass, detail) {
   results[[length(results) + 1L]] <<- data.frame(
-    engine = engine, check = check, pass = pass, detail = detail,
+    engine = engine,
+    check = check,
+    pass = pass,
+    detail = detail,
     stringsAsFactors = FALSE
   )
-  cat(sprintf("[effectsurf-gate] %-5s %-6s %s  %s\n", engine, check,
-              if (pass) "PASS" else "FAIL", detail))
+  cat(sprintf(
+    "[effectsurf-gate] %-5s %-6s %s  %s\n",
+    engine,
+    check,
+    if (pass) "PASS" else "FAIL",
+    detail
+  ))
 }
 
 # A warning from a fit or from effectsurf is printed, not swallowed.
@@ -248,8 +293,14 @@ results <- list()
   withCallingHandlers(
     suppressMessages(expr),
     warning = function(w) {
-      cat("[effectsurf-gate] warning from ", what, ": ", conditionMessage(w),
-          "\n", sep = "")
+      cat(
+        "[effectsurf-gate] warning from ",
+        what,
+        ": ",
+        conditionMessage(w),
+        "\n",
+        sep = ""
+      )
       invokeRestart("muffleWarning")
     }
   )
@@ -258,12 +309,25 @@ results <- list()
 for (engine in engines) {
   fit <- .noting_warnings(
     if (identical(engine, "inla")) {
-      flexybayes(y ~ x1 * x2, random = ~site, data = dat, backend = "inla",
-                 verbose = FALSE)
+      flexybayes(
+        y ~ x1 * x2,
+        random = ~site,
+        data = dat,
+        backend = "inla",
+        verbose = FALSE
+      )
     } else {
-      flexybayes(y ~ x1 * x2, random = ~site, data = dat, backend = "brms",
-                 chains = 2L, n_samples = 1000L, warmup = 500L, seed = 1L,
-                 verbose = FALSE)
+      flexybayes(
+        y ~ x1 * x2,
+        random = ~site,
+        data = dat,
+        backend = "brms",
+        chains = 2L,
+        n_samples = 1000L,
+        warmup = 500L,
+        seed = 1L,
+        verbose = FALSE
+      )
     },
     paste0("the ", engine, " fit")
   )
@@ -274,11 +338,19 @@ for (engine in engines) {
   grid_ok <- nrow(surface) == nrow(lattice) &&
     isTRUE(all.equal(surface$x1, lattice$x1, tolerance = 1e-12)) &&
     isTRUE(all.equal(surface$x2, lattice$x2, tolerance = 1e-12))
-  .record(engine, "grid", grid_ok, sprintf(
-    "%d points; x1 %s to %s, x2 %s to %s", nrow(surface),
-    format(min(surface$x1)), format(max(surface$x1)),
-    format(min(surface$x2)), format(max(surface$x2))
-  ))
+  .record(
+    engine,
+    "grid",
+    grid_ok,
+    sprintf(
+      "%d points; x1 %s to %s, x2 %s to %s",
+      nrow(surface),
+      format(min(surface$x1)),
+      format(max(surface$x1)),
+      format(min(surface$x2)),
+      format(max(surface$x2))
+    )
+  )
   if (!grid_ok) {
     next
   }
@@ -292,56 +364,101 @@ for (engine in engines) {
   # mean
   mean_gap <- max(abs(surface$estimate - post$mean) / post$sd)
   mean_tol <- if (identical(engine, "inla")) 1e-3 else 1e-8
-  .record(engine, "mean", mean_gap <= mean_tol, sprintf(
-    "max |estimate - posterior mean| = %.3g posterior sd (tolerance %.0e); engine map y = %.6g + %.6g y*",
-    mean_gap, mean_tol, post$map$a, post$map$b
-  ))
+  .record(
+    engine,
+    "mean",
+    mean_gap <= mean_tol,
+    sprintf(
+      "max |estimate - posterior mean| = %.3g posterior sd (tolerance %.0e); engine map y = %.6g + %.6g y*",
+      mean_gap,
+      mean_tol,
+      post$map$a,
+      post$map$b
+    )
+  )
 
   # band
   half <- (surface$conf.high - surface$conf.low) / 2
   half_here <- stats::qnorm(0.975) * post$sd
   band_gap <- max(abs(half / half_here - 1))
   band_tol <- if (identical(engine, "inla")) {
-    repeat_half <- vapply(seq_len(5L), function(i) {
-      again <- .noting_warnings(.surface(fit), "effectsurf")
-      (again$conf.high - again$conf.low) / 2
-    }, numeric(nrow(surface)))
+    repeat_half <- vapply(
+      seq_len(5L),
+      function(i) {
+        again <- .noting_warnings(.surface(fit), "effectsurf")
+        (again$conf.high - again$conf.low) / 2
+      },
+      numeric(nrow(surface))
+    )
     spread <- max(apply(repeat_half, 1L, stats::sd) / rowMeans(repeat_half))
     4 * sqrt(spread^2 + 1 / (2 * (post$n_draws - 1)))
   } else {
     1e-6
   }
-  quantile_gap <- max(abs(cbind(surface$conf.low, surface$conf.high) - post$q) / post$sd)
-  .record(engine, "band", band_gap <= band_tol, sprintf(
-    "max |half-width / (1.96 posterior sd) - 1| = %.3g (tolerance %.3g); bounds sit up to %.3g sd from the posterior quantiles (%d draws)",
-    band_gap, band_tol, quantile_gap, post$n_draws
-  ))
+  quantile_gap <- max(
+    abs(cbind(surface$conf.low, surface$conf.high) - post$q) / post$sd
+  )
+  .record(
+    engine,
+    "band",
+    band_gap <= band_tol,
+    sprintf(
+      "max |half-width / (1.96 posterior sd) - 1| = %.3g (tolerance %.3g); bounds sit up to %.3g sd from the posterior quantiles (%d draws)",
+      band_gap,
+      band_tol,
+      quantile_gap,
+      post$n_draws
+    )
+  )
 
   # truth
   truth <- .truth(surface$x1, surface$x2)
   truth_gap <- max(abs(surface$estimate - truth) / post$sd)
-  .record(engine, "truth", truth_gap <= 4, sprintf(
-    "max |estimate - simulated surface| = %.3g posterior sd; %.1f%% of the grid inside the band",
-    truth_gap, 100 * mean(truth >= surface$conf.low & truth <= surface$conf.high)
-  ))
+  .record(
+    engine,
+    "truth",
+    truth_gap <= 4,
+    sprintf(
+      "max |estimate - simulated surface| = %.3g posterior sd; %.1f%% of the grid inside the band",
+      truth_gap,
+      100 * mean(truth >= surface$conf.low & truth <= surface$conf.high)
+    )
+  )
 
   table_out <- data.frame(
-    x1 = surface$x1, x2 = surface$x2, estimate = surface$estimate,
-    conf_low = surface$conf.low, conf_high = surface$conf.high,
-    posterior_mean = post$mean, posterior_sd = post$sd,
-    posterior_q025 = post$q[, 1L], posterior_q975 = post$q[, 2L],
+    x1 = surface$x1,
+    x2 = surface$x2,
+    estimate = surface$estimate,
+    conf_low = surface$conf.low,
+    conf_high = surface$conf.high,
+    posterior_mean = post$mean,
+    posterior_sd = post$sd,
+    posterior_q025 = post$q[, 1L],
+    posterior_q975 = post$q[, 2L],
     simulated = truth
   )
   utils::write.csv(
-    table_out, file.path(out_dir, paste0("effectsurf_surface_", engine, ".csv")),
+    table_out,
+    file.path(out_dir, paste0("effectsurf_surface_", engine, ".csv")),
     row.names = FALSE
   )
 }
 
 summary_tab <- do.call(rbind, results)
-utils::write.csv(summary_tab, file.path(out_dir, "effectsurf_gate_summary.csv"),
-                 row.names = FALSE)
+utils::write.csv(
+  summary_tab,
+  file.path(out_dir, "effectsurf_gate_summary.csv"),
+  row.names = FALSE
+)
 n_fail <- sum(!summary_tab$pass)
-cat("[effectsurf-gate] ", nrow(summary_tab), " checks, ", n_fail, " failed; tables in ",
-    normalizePath(out_dir), "\n", sep = "")
+cat(
+  "[effectsurf-gate] ",
+  nrow(summary_tab),
+  " checks, ",
+  n_fail,
+  " failed; tables in ",
+  normalizePath(out_dir),
+  "\n",
+  sep = ""
+)
 quit(status = if (n_fail == 0L) 0L else 1L, save = "no")

@@ -47,24 +47,53 @@ wall <- as.numeric(difftime(Sys.time(), t0, units = "secs"))
 # condition; tabs and newlines are flattened so the record stays one line per
 # block.
 tab <- as.data.frame(res)
-tab$skip_reason <- vapply(res, function(r) {
-  sk <- Filter(function(e) inherits(e, "expectation_skip"), r$results)
-  if (length(sk)) conditionMessage(sk[[1L]]) else ""
-}, character(1))
+tab$skip_reason <- vapply(
+  res,
+  function(r) {
+    sk <- Filter(function(e) inherits(e, "expectation_skip"), r$results)
+    if (length(sk)) conditionMessage(sk[[1L]]) else ""
+  },
+  character(1)
+)
 tab$test <- gsub("[\t\r\n]", " ", tab$test)
 tab$skip_reason <- gsub("[\t\r\n]", " ", tab$skip_reason)
-cols <- c("file", "test", "nb", "failed", "skipped", "error", "warning",
-          "passed", "real", "skip_reason")
-utils::write.table(tab[, cols], record_path, sep = "\t", row.names = FALSE,
-                   quote = FALSE)
+cols <- c(
+  "file",
+  "test",
+  "nb",
+  "failed",
+  "skipped",
+  "error",
+  "warning",
+  "passed",
+  "real",
+  "skip_reason"
+)
+utils::write.table(
+  tab[, cols],
+  record_path,
+  sep = "\t",
+  row.names = FALSE,
+  quote = FALSE
+)
 
 long_held <- grepl("FLEXYBAYES_RUN_LONG", tab$skip_reason, fixed = TRUE)
 cat(sprintf(
-  paste0("SUITE files=%d blocks=%d blocks_run=%d expectations=%d ",
-         "failed=%d errored_blocks=%d warned=%d skipped_blocks=%d ",
-         "long_tier_skipped=%d wall_s=%.0f FLEXYBAYES_RUN_LONG=%s\n"),
-  length(unique(tab$file)), nrow(tab), sum(!tab$skipped), sum(tab$nb),
-  sum(tab$failed), sum(tab$error), sum(tab$warning), sum(tab$skipped),
-  sum(long_held), wall, Sys.getenv("FLEXYBAYES_RUN_LONG", "(unset)")
+  paste0(
+    "SUITE files=%d blocks=%d blocks_run=%d expectations=%d ",
+    "failed=%d errored_blocks=%d warned=%d skipped_blocks=%d ",
+    "long_tier_skipped=%d wall_s=%.0f FLEXYBAYES_RUN_LONG=%s\n"
+  ),
+  length(unique(tab$file)),
+  nrow(tab),
+  sum(!tab$skipped),
+  sum(tab$nb),
+  sum(tab$failed),
+  sum(tab$error),
+  sum(tab$warning),
+  sum(tab$skipped),
+  sum(long_held),
+  wall,
+  Sys.getenv("FLEXYBAYES_RUN_LONG", "(unset)")
 ))
 cat("record: ", record_path, "\n", sep = "")

@@ -15,7 +15,7 @@
 #
 # Every term here states its outer Cholesky factor and has the composer
 # (R/stan_compose.R) form its effects, vec(U) = (I (x) L_outer) vec(Z), with
-# the outer level fastest. The priors are those of the 2.3 review: a
+# the outer level fastest. The priors: a
 # half-normal on every standard deviation (the model's variance prior), LKJ
 # with shape 1 on the Cholesky factor of an unstructured correlation matrix,
 # and a uniform prior on the admissible interval of a single correlation,
@@ -369,7 +369,10 @@
       .fb_stan_compose(i, factors$outer, factors$inner),
       if (identical(kind, "us") && !.fb_stan_cc_is_chol(term)) {
         s(
-          "  matrix[W_%d, W_%d] Omega_%d = multiply_lower_tri_self_transpose(Lcorr_%d);"
+          paste0(
+            "  matrix[W_%d, W_%d] Omega_%d = ",
+            "multiply_lower_tri_self_transpose(Lcorr_%d);"
+          )
         )
       },
       if (.fb_stan_cc_is_chol(term)) {

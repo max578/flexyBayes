@@ -19,8 +19,13 @@ options(
 message("best of ", getOption("flexyBayes.inla_best_of", 3L))
 d <- .ap_data("03_diag_gxe")
 fit <- withCallingHandlers(
-  flexybayes(yield ~ env, random = ~ diag(env):gen, data = d,
-             backend = "inla", verbose = FALSE),
+  flexybayes(
+    yield ~ env,
+    random = ~ diag(env):gen,
+    data = d,
+    backend = "inla",
+    verbose = FALSE
+  ),
   warning = function(w) {
     message("warning: ", conditionMessage(w))
     invokeRestart("muffleWarning")
@@ -28,15 +33,18 @@ fit <- withCallingHandlers(
 )
 vc <- fit$extras$variance_comps
 med <- attr(vc, "posterior_median")[vc$component]
-print(data.frame(
-  component = vc$component,
-  sd_q2.5 = vc$q2.5,
-  sd_median = unname(med),
-  sd_q97.5 = vc$q97.5,
-  var_median = unname(med)^2,
-  ratio = (vc$q97.5 - vc$q2.5) / unname(med),
-  prior_share = unname(attr(vc, "prior_share")[vc$component])
-), digits = 4)
+print(
+  data.frame(
+    component = vc$component,
+    sd_q2.5 = vc$q2.5,
+    sd_median = unname(med),
+    sd_q97.5 = vc$q97.5,
+    var_median = unname(med)^2,
+    ratio = (vc$q97.5 - vc$q2.5) / unname(med),
+    prior_share = unname(attr(vc, "prior_share")[vc$component])
+  ),
+  digits = 4
+)
 print(summary(fit)$varcomp)
 print(fit$extras$reproducibility$best_of)
 saveRDS(vc, "tests/testthat/fixtures/besag_diag_gxe_varcomps.rds", version = 2)

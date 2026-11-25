@@ -7,6 +7,7 @@
 # Engine-free -----------------------------------------------------------------
 
 test_that("the SBC simulator draws every node from the program's prior slots", {
+  skip_on_cran()
   config <- sbc_native_configs()$scalar
   sim <- .fb_with_seed(1L, sbc_simulate(config))
   expect_named(

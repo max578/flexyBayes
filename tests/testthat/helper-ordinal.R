@@ -55,9 +55,10 @@
     t(chol(rho^abs(outer(seq_len(n), seq_len(n), "-"))))
   }
   z <- matrix(stats::rnorm(n_row * n_col), n_row, n_col)
-  s <- truth$s_field * ar1_chol(n_row, truth$rho_row) %*% z %*%
-    t(ar1_chol(n_col, truth$rho_col))
-  eta <- truth$d80 * (plots$depth == "80") +
+  s <- truth$s_field *
+    ar1_chol(n_row, truth$rho_row) %*% z %*% t(ar1_chol(n_col, truth$rho_col))
+  eta <- truth$d80 *
+    (plots$depth == "80") +
     truth$d120 * (plots$depth == "120") +
     stats::rnorm(3L, 0, truth$s_rep)[plots$rep] +
     stats::rnorm(nlevels(plots$mp), 0, truth$s_mp)[as.integer(plots$mp)] +

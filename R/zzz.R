@@ -271,7 +271,8 @@
     "    install.packages('INLA', repos = c(getOption('repos'),\n",
     "      INLA = 'https://inla.r-inla-download.org/R/stable'))\n",
     "    install.packages('brms')\n",
-    "    install.packages('cmdstanr', repos = c('https://stan-dev.r-universe.dev',\n",
+    "    install.packages('cmdstanr', repos = ",
+    "c('https://stan-dev.r-universe.dev',\n",
     "      getOption('repos'))), then cmdstanr::install_cmdstan()"
   )
 }

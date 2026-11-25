@@ -8,7 +8,7 @@
 # program fragments for one family or one random term. The fixed effects are
 # the one part every program has, and their fragments are written here. The
 # emitter only composes fragments, so a new module adds a manifest entry and
-# a file and touches nothing else. Every prior is stated in the program text
+# a file. Every prior is stated in the program text
 # with a normalised `_lpdf`, so the program's log density is the model's.
 #
 # A family, term or residual that no module lowers is refused by name.

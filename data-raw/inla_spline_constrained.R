@@ -37,8 +37,11 @@ simulate <- function(seed) {
     trt = factor(rep(c("a", "b", "c"), 24)),
     x = stats::rnorm(72)
   )
-  d$y <- 1 + c(0, 0.5, -0.3)[d$trt] + 0.4 * d$x +
-    stats::rnorm(6)[d$site] + stats::rnorm(72)
+  d$y <- 1 +
+    c(0, 0.5, -0.3)[d$trt] +
+    0.4 * d$x +
+    stats::rnorm(6)[d$site] +
+    stats::rnorm(72)
   d
 }
 
@@ -119,6 +122,9 @@ saveRDS(
   compress = "xz"
 )
 cat(
-  "written tests/testthat/fixtures/inla_spline_constrained.rds: seed", seed,
-  "failing configurations", paste(failing, collapse = ", "), "\n"
+  "written tests/testthat/fixtures/inla_spline_constrained.rds: seed",
+  seed,
+  "failing configurations",
+  paste(failing, collapse = ", "),
+  "\n"
 )
