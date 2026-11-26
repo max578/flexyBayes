@@ -340,19 +340,38 @@ test_that("r2d2m2() is emitted over the block alone, and reads back", {
   expect_true("  target += normal_lpdf(r2d2_zphi_1 | 0, 2.3807768298161);" %in% ln)
 })
 
-test_that("r2d2m2() over a term whose module states no share is refused by name", {
-  # The at()-sectioned AR1 field's module is the one random module left
-  # without a share; a nugget-free residual moves it to the random side.
+test_that("r2d2m2() over a separable residual is refused for its missing sigma", {
+  # A nugget-free residual moves its separable field to the random side.
+  # The field can never take a share, so the refusal names the residual,
+  # not a share still to come (5f, ruling D1 (a)).
   err <- .be_refusal(.fb_emit_stan(
     .be_ir(.be_r2d2("dirichlet"), random = NULL, residual = ~ ar1(f):ar1(g))
   ))
   expect_identical(err$reason_code, "native_stan_not_lowered")
   expect_match(
     conditionMessage(err),
-    "the term on ar1(f):ar1(g) (module ar1_separable)",
+    "an r2d2m2() budget with a nugget-free residual, which has no sigma",
     fixed = TRUE
   )
-  expect_match(conditionMessage(err), "share of the budget is not stated yet")
+  expect_no_match(conditionMessage(err), "not stated yet", fixed = TRUE)
+})
+
+test_that("r2d2m2() over a term whose module states no share is refused by name", {
+  # No real random module reaches this branch since 5f; a stub module
+  # without budget_share keeps it under test (ruling D2 (a)).
+  ir <- .be_ir(.be_r2d2("dirichlet"))
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
+  expect_null(.be_refusal(.fb_stan_budget_check(ir, modules)))
+  stub <- modules
+  stub[[1L]]$id <- "stub_no_share"
+  stub[[1L]]$budget_share <- NULL
+  err <- .be_refusal(.fb_stan_budget_check(ir, stub))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(
+    conditionMessage(err),
+    "the term on g (module stub_no_share), whose share of the budget is not stated yet",
+    fixed = TRUE
+  )
 })
 
 

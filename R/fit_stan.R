@@ -667,8 +667,11 @@
 #' to the linear predictor. An fa() term's loadings are not variances; a
 #' banded chol() term's standard deviation is not its marginal one; the
 #' nugget-free residual has no sigma to scale the budget by; and no source
-#' defines R2 under a residual sectioned by dsum(~ units | g). A module
-#' that states no share yet (`budget_share`) is refused too. A composed
+#' defines R2 under a residual sectioned by dsum(~ units | g). The residual
+#' is checked before the modules' shares: a nugget-free residual moves its
+#' separable field to the random side, and that field can never take a
+#' share, so it is refused for the missing sigma. A module that states no
+#' share (`budget_share`) is refused too. A composed
 #' term is divided as the module of its outer structure divides it, so a
 #' banded chol(f, k) outer side is refused as the banded term is. A str()
 #' term over a us() outer is refused: a row sums its correlated columns, so
@@ -742,8 +745,27 @@
       instead = instead
     )
   }
-  # A module joins the budget by stating its share (`budget_share`); the
-  # others are refused by name until their build step states it.
+  # The residual first: the separable field of a nugget-free residual has
+  # no share to state, so its refusal names the missing sigma.
+  if (.fb_stan_nugget_free(ir)) {
+    .fb_stan_not_lowered(
+      "an r2d2m2() budget with a nugget-free residual, which has no sigma",
+      instead = instead
+    )
+  }
+  by <- .fb_stan_residual_by(ir)
+  if (!is.null(by)) {
+    .fb_stan_not_lowered(
+      paste0(
+        "an r2d2m2() budget under the residual dsum(~ units | ",
+        by$var,
+        "), where R2 has no single residual variance to stand against"
+      ),
+      instead = instead
+    )
+  }
+  # A module joins the budget by stating its share (`budget_share`); one
+  # that states none is refused by name.
   unstated <- which(!vapply(
     modules,
     function(m) is.function(m$budget_share),
@@ -758,23 +780,6 @@
         " (module ",
         ids[[i]],
         "), whose share of the budget is not stated yet"
-      ),
-      instead = instead
-    )
-  }
-  if (.fb_stan_nugget_free(ir)) {
-    .fb_stan_not_lowered(
-      "an r2d2m2() budget with a nugget-free residual, which has no sigma",
-      instead = instead
-    )
-  }
-  by <- .fb_stan_residual_by(ir)
-  if (!is.null(by)) {
-    .fb_stan_not_lowered(
-      paste0(
-        "an r2d2m2() budget under the residual dsum(~ units | ",
-        by$var,
-        "), where R2 has no single residual variance to stand against"
       ),
       instead = instead
     )
