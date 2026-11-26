@@ -495,8 +495,10 @@
   # (1 | g), random intercept. Integer index + k-vector of u's.
   # NA level count escalates to representation_unknown, not
   # silently sizing the latent vector at 0, the group cardinality
-  # drives the latent block.
-  if (identical(rtype, "simple")) {
+  # drives the latent block. The asreml spellings id(g), ide(g) and
+  # idv(g) parse to type "ide" and are the same random intercept on
+  # every emitter, so they are sized here too.
+  if (rtype %in% c("simple", "ide", "id")) {
     if (is.na(k)) {
       return(.preflight_entry(
         label = label,

@@ -163,3 +163,37 @@ test_that("preflight on parsed y ~ f1 * f2 sizes the factor:factor block", {
   # = 8,264 bytes).
   expect_gt(fi_entries[[1L]]$design_memory_bytes, 100000)
 })
+
+test_that("preflight on parsed id(gen) and idv(gen) sizes a random intercept", {
+  set.seed(2026)
+  n <- 100000L
+  k <- 500L
+  dx <- data.frame(
+    y = stats::rnorm(n),
+    gen = factor(sprintf("g%05d", rep_len(seq_len(k), n)))
+  )
+  ds <- .fb_dataset(dx)
+
+  # Reference: the integer index column and the latent vector, sized by
+  # object.size() as in the estimate-accuracy tests above.
+  actual_bytes <-
+    as.numeric(utils::object.size(integer(n))) +
+    as.numeric(utils::object.size(numeric(k)))
+
+  for (spelling in c("id", "idv")) {
+    random <- stats::as.formula(paste0("~ ", spelling, "(gen)"))
+    fb <- fb_from_asreml(fixed = y ~ 1, random = random, data = dx)
+    expect_identical(fb$random_terms[[1L]]$type, "ide")
+
+    pf <- .fb_preflight(fb, ds)
+    expect_null(pf$refusal)
+    entry <- pf$per_term_estimate[[1L]]
+    expect_false(entry$unknown_representation)
+    expect_identical(entry$term_kind, "random_intercept")
+    expect_identical(
+      entry$representation_class,
+      .representation_class("indexed_random_intercept")
+    )
+    expect_equal(entry$design_memory_bytes, actual_bytes, tolerance = 0.05)
+  }
+})
