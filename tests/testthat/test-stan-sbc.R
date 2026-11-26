@@ -106,3 +106,116 @@ test_that("SBC finds the native program uniform and a planted prior defect", {
   expect_false(any(truth$flagged))
   expect_true(any(planted$flagged))
 })
+
+
+# Block priors (E1 step 6) ------------------------------------------------------
+#
+# Engine-free: the block configurations build, every slot has a sampler,
+# the fixed part and the budget-set SDs are drawn and ranked, and each
+# planted defect changes one prior statement. Long tier: each of the five
+# configurations is uniform, and its planted defect is flagged (plan
+# section 3, ruling D5 (a)).
+
+test_that("the block SBC simulator draws the fixed part and ranks its hyperparameters", {
+  skip_on_cran()
+  skip_if_not_installed("lme4")
+  configs <- sbc_block_configs()
+  expect_named(
+    configs,
+    c("ridge_reml", "group_ridge", "horseshoe", "r2d2m2_dirichlet", "r2d2m2_logistic")
+  )
+  expected <- list(
+    ridge_reml = "sb_1",
+    group_ridge = c("sb_1[1]", "sb_1[2]"),
+    horseshoe = c("hs_local_1[1]", "hs_global_1", "hs_slab_1"),
+    r2d2m2_dirichlet = c("r2d2_R2_1", "sd_1", sprintf("sd_2[%d]", 1:4)),
+    r2d2m2_logistic = c("r2d2_R2_1", "sd_1", sprintf("sd_2[%d]", 1:4))
+  )
+  for (name in names(configs)) {
+    sim <- .fb_with_seed(3L, sbc_simulate(configs[[name]]))
+    expect_true(all(sprintf("b[%d]", 1:4) %in% sim$rank), label = name)
+    expect_true(all(expected[[name]] %in% sim$rank), label = name)
+    expect_true("sigma" %in% sim$rank, label = name)
+    expect_false(anyDuplicated(names(sim$values)) > 0L, label = name)
+    expect_length(sim$y, 40L)
+    expect_true(all(is.finite(sim$values)), label = name)
+  }
+})
+
+test_that("under r2d2m2() the simulated SDs are the budget's shares, with C from lme4", {
+  skip_on_cran()
+  skip_if_not_installed("lme4")
+  config <- sbc_block_configs()$r2d2m2_dirichlet
+  d <- config$design$data
+  # The id() term has C = 1; the diag(f):g term has C_e = n_e / N.
+  expect_equal(sbc_scale_oracle(config$ir, 1L, d), 1, tolerance = 1e-12)
+  expect_equal(
+    sbc_scale_oracle(config$ir, 2L, d),
+    c(4, 8, 12, 16) / 40,
+    tolerance = 1e-12
+  )
+  # With sigma, R2 and the shares known, each SD is sigma sqrt(phi tau2 / C):
+  # over many draws, sd_2[e]^2 * C_e / sigma^2 sums with the block's and
+  # sd_1's to tau2 = R2 / (1 - R2).
+  sims <- .fb_with_seed(4L, lapply(1:50, function(s) sbc_simulate(config)))
+  for (sim in sims) {
+    v <- sim$values
+    tau2 <- v[["r2d2_R2_1"]] / (1 - v[["r2d2_R2_1"]])
+    random <- (v[["sd_1"]]^2 * 1 +
+      sum(v[sprintf("sd_2[%d]", 1:4)]^2 * c(4, 8, 12, 16) / 40)) /
+      v[["sigma"]]^2
+    expect_lte(random, tau2 * (1 + 1e-10))
+  }
+})
+
+test_that("each block configuration's planted defect changes one prior statement", {
+  skip_on_cran()
+  skip_if_not_installed("lme4")
+  configs <- sbc_block_configs()
+  plants <- sbc_block_plants()
+  expect_identical(names(plants), names(configs))
+  for (name in names(configs)) {
+    program <- sbc_program(configs[[name]])
+    planted <- plants[[name]](program)
+    expect_length(which(planted != program), 1L)
+  }
+})
+
+test_that("SBC finds each block-prior program uniform and its planted defect", {
+  skip_on_cran()
+  skip_if_not_long_tier()
+  skip_if_no_native_stan()
+  skip_if_not_installed("lme4")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  configs <- sbc_block_configs()
+  plants <- sbc_block_plants()
+  out <- withr::local_tempdir()
+  # S = 400 under r2d2m2(): at S = 100 neither planted R2 prior was flagged
+  # (p = 0.19 and 0.0018 against 0.000625); at S = 400 both are (2e-6 and
+  # 9e-11) and both true programs are not (tools/sbc_native.R, 2026-11-27).
+  sims <- function(name) if (startsWith(name, "r2d2m2")) 400L else 100L
+  for (name in names(configs)) {
+    config <- configs[[name]]
+    true_ranks <- sbc_run(
+      config,
+      S = sims(name),
+      dir = file.path(out, name, "true"),
+      verbose = FALSE
+    )
+    planted_ranks <- sbc_run(
+      config,
+      S = sims(name),
+      dir = file.path(out, name, "planted"),
+      plant = plants[[name]],
+      verbose = FALSE
+    )
+    expect_false(
+      any(sbc_uniformity(true_ranks, config$draws_kept)$flagged),
+      label = name
+    )
+    expect_true(
+      any(sbc_uniformity(planted_ranks, config$draws_kept)$flagged),
+      label = name
+    )
+  }
+})

@@ -35,7 +35,7 @@ options(
 # The runs: the true program and one planted defect per node type, each
 # the program's prior scale on that node halved.
 sbc_native_runs <- function() {
-  list(
+  runs <- list(
     scalar_true = list(config = "scalar", plant = NULL),
     scalar_planted_fixed = list(
       config = "scalar",
@@ -55,12 +55,21 @@ sbc_native_runs <- function() {
       plant = function(p) sbc_plant_scale(p, "sd_1", 0.5)
     )
   )
+  # The block priors (E1 step 6): each configuration's true program and
+  # its planted defect, the prior scale on one block hyperparameter times
+  # 0.25 (sbc_block_plants()).
+  plants <- sbc_block_plants()
+  for (name in names(plants)) {
+    runs[[paste0(name, "_true")]] <- list(config = name, plant = NULL)
+    runs[[paste0(name, "_planted")]] <- list(config = name, plant = plants[[name]])
+  }
+  runs
 }
 
 mode <- args[[1L]]
 out_dir <- args[[2L]]
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-configs <- sbc_native_configs()
+configs <- c(sbc_native_configs(), sbc_block_configs())
 
 if (identical(mode, "time")) {
   for (name in names(configs)) {

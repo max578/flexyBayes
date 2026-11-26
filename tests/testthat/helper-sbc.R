@@ -76,6 +76,21 @@ sbc_prior_samplers <- function() {
     },
     fb_half_normal = function(n, location, scale) {
       abs(stats::rnorm(n, 0, scale))
+    },
+    # The block priors' slots (E1 step 6). A half Student-t has location 0
+    # and takes its degrees of freedom from the slot's `df`; gamma and
+    # inv_gamma read `location` as the shape and `scale` as Stan's second
+    # argument, the rate of the gamma.
+    std_normal = function(n, location, scale) stats::rnorm(n),
+    fb_half_student_t = function(n, location, scale, df) {
+      abs(stats::rt(n, df)) * scale
+    },
+    beta = function(n, location, scale) stats::rbeta(n, location, scale),
+    gamma = function(n, location, scale) {
+      stats::rgamma(n, shape = location, rate = scale)
+    },
+    inv_gamma = function(n, location, scale) {
+      1 / stats::rgamma(n, shape = location, rate = scale)
     }
   )
 }
@@ -215,13 +230,24 @@ sbc_simulate <- function(config) {
         call. = FALSE
       )
     }
+    if ("df" %in% names(formals(sampler))) {
+      return(sampler(n, s$location, s$scale, df = s$df))
+    }
     sampler(n, s$location, s$scale)
   }
 
   # Fixed effects, the part every program has --------------------------------
-  b <- draw_prior("b", design$stan_data$K)
-  values <- stats::setNames(b, sprintf("b[%d]", seq_along(b)))
-  rank <- names(values)
+  if (is.null(.fb_stan_block_design(ir, design$data))) {
+    b <- draw_prior("b", design$stan_data$K)
+    values <- stats::setNames(b, sprintf("b[%d]", seq_along(b)))
+    rank <- names(values)
+  } else {
+    fixed <- sbc_block_fixed(ir, design, draw_prior)
+    b <- fixed$b
+    values <- fixed$values
+    rank <- fixed$rank
+    draw_prior <- fixed$draw_prior
+  }
   eta <- drop(design$X %*% b)
 
   # Random terms, then the family ---------------------------------------------
@@ -238,6 +264,179 @@ sbc_simulate <- function(config) {
     y = f$y,
     nodes = nodes,
     family = family
+  )
+}
+
+# The fixed part under block priors (E1 step 6). Written from the sources,
+# as .fb_stan_reference_fixed() states them, not from the program text:
+# each block's coefficient is its standardised coefficient times
+# sigma / sd(x), so sigma is drawn first. ridge_reml() and group_ridge()
+# scale a standard normal by the block's or the term's scale; the
+# regularised horseshoe (Piironen and Vehtari 2017, eq. 2.8) is
+# z * tau * lambda_tilde with tau = p0 / (D - p0) / sqrt(N) * (global
+# scale) and c^2 = slab_scale^2 * (slab variable); r2d2m2() (Aguilar and
+# Bürkner 2023; 2025, eq. 14) gives coefficient k the standardised SD
+# sqrt(phi_k * R2 / (1 - R2)), and the shares after the block's set the
+# random-term SDs sigma * sqrt(phi * R2 / (1 - R2) / C). C is taken from
+# lme4's Z (sbc_scale_oracle()), never from the module the run checks.
+#
+# Returns `b`, the true values and ranked names of the fixed part, and a
+# `draw_prior` that returns that same sigma, and each budget-set SD, when
+# the family and the covariance nodes ask for them.
+sbc_block_fixed <- function(ir, design, draw_prior) {
+  bd <- .fb_stan_block_design(ir, design$data)
+  X <- design$X
+  sigma <- draw_prior("sigma")
+  b <- numeric(ncol(X))
+  b[bd$fix] <- draw_prior("b_fix", length(bd$fix))
+  values <- numeric(0)
+  rank <- character(0)
+  set_sd <- list()
+  for (j in seq_along(bd$blocks)) {
+    block <- bd$blocks[[j]]
+    a <- block$args
+    n <- length(block$idx)
+    at <- function(name) sprintf("%s_%d", name, j)
+    z <- draw_prior(at("zb"), n)
+    standardised <- switch(
+      block$family,
+      ridge_reml = {
+        sb <- draw_prior(at("sb"))
+        values[[at("sb")]] <- sb
+        rank <- c(rank, at("sb"))
+        z * sb
+      },
+      group_ridge = {
+        sb <- draw_prior(at("sb"), max(block$group))
+        named <- sprintf("%s[%d]", at("sb"), seq_along(sb))
+        values[named] <- sb
+        rank <- c(rank, named)
+        z * sb[block$group]
+      },
+      horseshoe = {
+        lambda <- draw_prior(at("hs_local"), n)
+        global <- draw_prior(at("hs_global"))
+        slab <- draw_prior(at("hs_slab"))
+        tau <- a$p0 / (n - a$p0) / sqrt(design$N) * global
+        c2 <- a$slab_scale^2 * slab
+        named <- c(sprintf("%s[1]", at("hs_local")), at("hs_global"), at("hs_slab"))
+        values[named] <- c(lambda[[1L]], global, slab)
+        rank <- c(rank, named)
+        z * tau * sqrt(c2 * lambda^2 / (c2 + tau^2 * lambda^2))
+      },
+      r2d2m2 = {
+        C <- lapply(
+          seq_along(ir$random_terms),
+          function(i) sbc_scale_oracle(ir, i, design$data)
+        )
+        n_phi <- n + sum(lengths(C))
+        phi <- if (identical(a$decomposition, "dirichlet")) {
+          g <- draw_prior(at("r2d2_g"), n_phi)
+          g / sum(g)
+        } else {
+          e <- exp(c(draw_prior(at("r2d2_zphi"), n_phi - 1L), 0))
+          e / sum(e)
+        }
+        R2 <- draw_prior(at("r2d2_R2"))
+        tau2 <- R2 / (1 - R2)
+        start <- n
+        for (i in seq_along(C)) {
+          take <- start + seq_along(C[[i]])
+          start <- start + length(C[[i]])
+          set_sd[[sprintf("sd_%d", i)]] <- sigma * sqrt(phi[take] * tau2 / C[[i]])
+        }
+        values[[at("r2d2_R2")]] <- R2
+        rank <- c(rank, at("r2d2_R2"))
+        z * sqrt(phi[seq_len(n)] * tau2)
+      }
+    )
+    b[block$idx] <- standardised * sigma /
+      apply(X[, block$idx, drop = FALSE], 2L, stats::sd)
+  }
+  b_names <- sprintf("b[%d]", seq_along(b))
+  list(
+    b = b,
+    values = c(stats::setNames(b, b_names), values),
+    rank = c(b_names, rank),
+    draw_prior = function(parameter, n = 1L) {
+      if (identical(parameter, "sigma")) {
+        stopifnot(n == 1L)
+        return(sigma)
+      }
+      sd <- set_sd[[parameter]]
+      if (!is.null(sd)) {
+        stopifnot(length(sd) == n)
+        return(sd)
+      }
+      draw_prior(parameter, n)
+    }
+  )
+}
+
+# The scaling constant C of random term i, per variance it carries: the
+# mean over rows of the term's variance with that one unit variance
+# switched on, the diagonal of Z G Z' averaged, with Z from lme4 and G
+# built here (the 5e F2 pattern). An independent oracle for the modules'
+# reference_scale(): id() is (1 | g) with G = I; diag(f):g and us(f):g are
+# (0 + f | g), lme4 ordering Z by level of g and then of f, with
+# G = I (x) E_aa for level a of f; vm(g, K) is (1 | g) with G = K, K
+# supplied by the caller in the levels of g.
+sbc_scale_oracle <- function(ir, i, frame, K = NULL) {
+  term <- ir$random_terms[[i]]
+  id <- .fb_stan_term_module_ids(ir)[[i]]
+  frame$y_oracle_ <- seq_len(nrow(frame))
+  zt_of <- function(bar) {
+    lme4::lFormula(
+      stats::as.formula(paste0("y_oracle_ ~ 1 + (", bar, ")")),
+      data = frame,
+      control = lme4::lmerControl(
+        check.nobs.vs.nlev = "ignore",
+        check.nobs.vs.nRE = "ignore",
+        check.nlev.gtr.1 = "ignore"
+      )
+    )$reTrms$Zt
+  }
+  mean_var <- function(zt, G) {
+    mean(Matrix::diag(Matrix::crossprod(zt, G %*% zt)))
+  }
+  switch(
+    id,
+    id = {
+      zt <- zt_of(paste("1 |", term$var))
+      mean_var(zt, diag(nrow(zt)))
+    },
+    vm = {
+      zt <- zt_of(paste("1 |", term$var))
+      g_levels <- levels(factor(frame[[term$var]]))
+      mean_var(zt, K[g_levels, g_levels])
+    },
+    diag = ,
+    us = {
+      # Both IR types (at_simple, us_gxe) name f `outer` and g `inner`.
+      f <- term$outer
+      levels_f <- if (identical(id, "diag")) {
+        term$outer_levels
+      } else {
+        term$stan_outer_levels
+      }
+      frame[[f]] <- factor(as.character(frame[[f]]), levels = levels_f)
+      # lme4 would drop rows outside the kept levels, changing N.
+      if (anyNA(frame[[f]])) {
+        stop("The scale oracle covers terms that keep every level of ", f, ".", call. = FALSE)
+      }
+      zt <- zt_of(paste0("0 + ", f, " | ", term$inner))
+      nf <- nlevels(frame[[f]])
+      vapply(
+        seq_len(nf),
+        function(a) {
+          E <- matrix(0, nf, nf)
+          E[a, a] <- 1
+          mean_var(zt, kronecker(diag(nrow(zt) / nf), E))
+        },
+        numeric(1)
+      )
+    },
+    stop("No scale oracle for the module '", id, "'.", call. = FALSE)
   )
 }
 
