@@ -748,6 +748,19 @@
     },
     us = cov_part(term$var),
     us_gxe = paste0(cov_part(term$outer), ":", term$inner),
+    fa_gxe = {
+      fa <- paste0(
+        if (isTRUE(term$rr)) "rr(" else "fa(",
+        term$outer,
+        if (!is.null(term$k)) paste0(", ", term$k),
+        ")"
+      )
+      if (isFALSE(term$fa_left)) {
+        paste0(term$inner, ":", fa)
+      } else {
+        paste0(fa, ":", term$inner)
+      }
+    },
     ar1 = ar1_part(term$var, term$variance),
     ar1_spatial = paste0(
       if (!is.null(term$at_var)) paste0(term$at_var, ":") else "",

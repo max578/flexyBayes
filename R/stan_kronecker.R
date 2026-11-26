@@ -691,7 +691,10 @@
 #' its data or correlation; the standardised effects; the composer's line;
 #' and the rows' reading of the effects. A str() term reads, for each column
 #' k, the effect at `pos_i[n, k]` times the covariate `Xs_i[n, k]`. Every
-#' prior line is written from the model's slots.
+#' prior line is written from the model's slots. Under an r2d2m2() budget
+#' the outer module's standard deviation is dropped from its parameters:
+#' the fixed part declares and sets it from its share
+#' ([.fb_stan_kron_budget_share()]).
 #'
 #' @param ir An `fb_terms` object, its composed terms filled.
 #' @param i The term's position among the random terms.
@@ -703,10 +706,11 @@
   sides <- .fb_stan_kron_sides(term)
   o <- .fb_stan_kron_outer(ir, i)
   frag <- o$module$lower(o$pi, i)
-  keep <- function(lines) {
-    lines[!.fb_stan_declared_name(lines) %in% o$drop]
-  }
   s <- function(fmt) gsub("%d", i, fmt, fixed = TRUE)
+  drop <- c(o$drop, if (.fb_stan_budget_sets(ir, s("sd_%d"))) s("sd_%d"))
+  keep <- function(lines) {
+    lines[!.fb_stan_declared_name(lines) %in% drop]
+  }
   ws <- o$outer$size
   inner <- .fb_stan_kron_inner(term, i)
   str <- !is.null(sides$columns)
@@ -865,6 +869,7 @@
     )
     out[[sprintf("pos_%d", i)]] <- matrix(pos, nrow = nrow(data))
     out[[sprintf("Xs_%d", i)]] <- matrix(xs, nrow = nrow(data))
+    .fb_stan_kron_scale_check(ir, i, term, data)
     return(c(outer_data, out))
   }
 
@@ -884,7 +889,102 @@
   out[[sprintf("M_%d", i)]] <- length(obs)
   out[[sprintf("obs_%d", i)]] <- array(obs, dim = length(obs))
   out[[sprintf("idx_%d", i)]] <- array(a[obs] + (b - 1L) * w, dim = length(obs))
+  .fb_stan_kron_scale_check(ir, i, term, data)
   c(outer_data, out)
+}
+
+
+#' The scaling constants of composed term i, from the data
+#'
+#' Row n of the term has variance G_outer[a, a] G_inner[b, b] x_n^2 per
+#' unit variance of its standard deviation, with a its outer level (or a
+#' str() term's column), b its inner level and x_n the column's covariate
+#' (1 elsewhere). Every outer correlation has a unit diagonal, and G_inner
+#' [b, b] is K[b, b] for an inner vm(g, K) and 1 for id and ar1. So, with
+#' Ferrari and Ventrucci (2025, eq. 4) averaged over the N rows, the
+#' constant of outer position a is C_a = (1/N) sum over the rows in a of
+#' x_n^2 k_b, and a term with one standard deviation has the sum of them.
+#' Rows outside the levels at(f, levels) keeps add nothing but count in N.
+#' Joining K into C is our own extension, as for a lone vm() term
+#' (R/stan_vm.R). Computed from the data frame's columns and the recorded
+#' levels, not from the program's indices.
+#'
+#' @param term A filled composed term.
+#' @param frame The analysis data.
+#' @return One constant per outer position: per outer level, or per str()
+#'   column.
+#' @noRd
+#' @keywords internal
+.fb_stan_kron_scale <- function(term, frame) {
+  sides <- .fb_stan_kron_sides(term)
+  n <- nrow(frame)
+  vm <- identical(sides$inner$type, "vm")
+  if (vm && is.null(term$stan_K)) {
+    stop(
+      "flexyBayes internal error: the known matrix of ",
+      .fb_stan_kron_spelling(term),
+      " was not recorded before its scaling constants were computed.",
+      call. = FALSE
+    )
+  }
+  k_of <- function(v) {
+    b <- match(as.character(frame[[v]]), term$stan_inner_levels)
+    if (vm) diag(term$stan_K)[b] else rep(1, n)
+  }
+  if (!is.null(sides$columns)) {
+    return(vapply(
+      sides$columns,
+      function(col) {
+        x <- if (is.null(col$covariate)) 1 else frame[[col$covariate]]
+        sum(x^2 * k_of(col$factor)) / n
+      },
+      numeric(1L)
+    ))
+  }
+  a <- match(as.character(frame[[sides$outer$var]]), term$stan_outer_levels)
+  k <- k_of(sides$inner$var)
+  vapply(
+    seq_along(term$stan_outer_levels),
+    function(e) sum(k[which(a == e)]) / n,
+    numeric(1L)
+  )
+}
+
+
+#' Refuse a share of composed term i that the data give no variance
+#'
+#' Under an r2d2m2() budget an outer position whose scaling constant is 0
+#' would take an infinite standard deviation. A str() column whose
+#' covariate is 0 on every row is one. An outer level with no rows is
+#' another, as ruled for diag() and us(); here the outer levels are read
+#' from the data, so none is empty, and the one check covers both.
+#'
+#' @noRd
+#' @keywords internal
+.fb_stan_kron_scale_check <- function(ir, i, term, data) {
+  if (!.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+    return(invisible(NULL))
+  }
+  zero <- which(.fb_stan_kron_scale(term, data) == 0)
+  if (length(zero) > 0L) {
+    sides <- .fb_stan_kron_sides(term)
+    position <- term$stan_outer_levels[[zero[[1L]]]]
+    .fb_stan_not_lowered(
+      paste0(
+        "an r2d2m2() budget over ",
+        .fb_stan_kron_spelling(term),
+        ", whose ",
+        if (is.null(sides$columns)) {
+          paste0("level ", position, " of ", sides$outer$var)
+        } else {
+          paste0("column ", position)
+        },
+        " adds no variance in these data (its scaling constant is 0)"
+      ),
+      instead = "Drop that column or level from the term, or drop r2d2m2()."
+    )
+  }
+  invisible(NULL)
 }
 
 
@@ -936,6 +1036,88 @@
     )
   }
   rows
+}
+
+
+#' The share of composed term i in the r2d2m2() budget
+#'
+#' The outer structure's module states the standard deviation it shares,
+#' its size, count and declaration ([.fb_stan_budget_shares()]); this
+#' module states the scaling constants ([.fb_stan_kron_scale()]), counted
+#' in transformed data from the term's own rows. A row's outer position
+#' is `(idx_i - 1) % w + 1` and its inner level `(idx_i - 1) %/% w + 1`,
+#' with w the outer size; a str() term reads column k's inner level from
+#' `pos_i[n, k]` and its covariate from `Xs_i[n, k]`. For an inner
+#' vm(g, K), K[b, b] is `rows_dot_self(LKin_i)`, since LKin_i is the
+#' Cholesky factor of K. [.fb_stan_budget_check()] has refused an outer
+#' module with no share, and the banded chol(f, k).
+#'
+#' @param ir An `fb_terms` object, its composed terms filled.
+#' @param i The term's position among the random terms.
+#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @noRd
+#' @keywords internal
+.fb_stan_kron_budget_share <- function(ir, i) {
+  term <- .fb_stan_kron_term(ir, i)
+  sides <- .fb_stan_kron_sides(term)
+  o <- .fb_stan_kron_outer(ir, i)
+  share <- o$module$budget_share(o$pi, i)
+  s <- function(fmt) gsub("%d", i, fmt, fixed = TRUE)
+  ws <- o$outer$size
+  vm <- identical(sides$inner$type, "vm")
+  per_position <- !is.null(share$size)
+  # K[b, b] of a row's inner level b, or 1 for an inner id or ar1.
+  k <- function(b) if (vm) sprintf("kin_%d[%s]", i, b) else "1.0"
+  inner_of <- function(cell) sprintf("((%s - 1) %%/%% %s) + 1", cell, ws)
+  body <- if (!is.null(sides$columns)) {
+    c(
+      "    for (n in 1:N) {",
+      sprintf("      for (k in 1:%s) {", ws),
+      sprintf(
+        "        C_%d[k] += square(Xs_%d[n, k]) * %s / N;",
+        i,
+        i,
+        k(inner_of(s("pos_%d[n, k]")))
+      ),
+      "      }",
+      "    }"
+    )
+  } else {
+    c(
+      s("    for (m in 1:M_%d) {"),
+      sprintf(
+        "      C_%d%s += %s / N;",
+        i,
+        if (per_position) {
+          sprintf("[((idx_%d[m] - 1) %% %s) + 1]", i, ws)
+        } else {
+          ""
+        },
+        k(inner_of(s("idx_%d[m]")))
+      ),
+      "    }"
+    )
+  }
+  share$scale <- s("C_%d")
+  share$scale_data <- c(
+    if (per_position) {
+      sprintf("  vector[%s] C_%d = rep_vector(0, %s);", ws, i, ws)
+    } else {
+      s("  real C_%d = 0;")
+    },
+    "  {",
+    if (vm) s("    vector[Q_%d] kin_%d = rows_dot_self(LKin_%d);"),
+    body,
+    "  }"
+  )
+  # The term is read again from the frame, which records its known matrix
+  # as the data and the reference do.
+  share$reference_scale <- function(frame) {
+    filled <- .fb_stan_kron_term(.fb_stan_cov_fill(ir, frame), i)
+    C <- .fb_stan_kron_scale(filled, frame)
+    if (per_position) C else sum(C)
+  }
+  share
 }
 
 
@@ -1027,7 +1209,9 @@
 #'
 #' The outer module's parameters less its standardised effects, the inner
 #' AR1 correlation, and the standardised effects of the whole term, in the
-#' program's declaration order.
+#' program's declaration order. Under an r2d2m2() budget the standard
+#' deviation is not a parameter of the term: the fixed part sets it from
+#' its share.
 #'
 #' @noRd
 #' @keywords internal
@@ -1039,6 +1223,9 @@
   ref$frame <- .fb_stan_kron_frame(term, data$frame)
   layout <- o$module$reference_layout(o$pi, i, ref)
   layout$z <- NULL
+  if (.fb_stan_budget_sets(ir, sprintf("sd_%d", i))) {
+    layout$sd <- NULL
+  }
   if (identical(.fb_stan_kron_sides(term)$inner$type, "ar1")) {
     layout$rhoin <- list(size = 1L, lower = -1, upper = 1)
   }
@@ -1131,7 +1318,9 @@
 #' through a dense design over the cells, the outer level fastest: the
 #' row's indicator of its cell, or for a str() term the sum over the
 #' columns of the covariate times the indicator of the row's level in that
-#' column. The prior of each slot is read from the model's slots.
+#' column. The prior of each slot is read from the model's slots; a
+#' standard deviation the r2d2m2() budget sets adds no density of its own
+#' ([.fb_stan_reference_sd_prior()]).
 #'
 #' @noRd
 #' @keywords internal
@@ -1175,7 +1364,12 @@
   prior <- sum(vapply(
     slots$parameter,
     function(p) {
-      .fb_stan_reference_prior(ir, p, theta[[sub("_[0-9]+$", "", p)]])
+      value <- theta[[sub("_[0-9]+$", "", p)]]
+      if (identical(p, sprintf("sd_%d", i))) {
+        .fb_stan_reference_sd_prior(ir, p, value)
+      } else {
+        .fb_stan_reference_prior(ir, p, value)
+      }
     },
     numeric(1L)
   ))
@@ -1204,6 +1398,7 @@
     lower = .fb_stan_kron_lower,
     stan_data = .fb_stan_kron_data,
     prior_slots = .fb_stan_kron_prior_slots,
+    budget_share = .fb_stan_kron_budget_share,
     draw_names = .fb_stan_kron_draw_names,
     reference_layout = .fb_stan_kron_reference_layout,
     reference_density = .fb_stan_kron_reference_density

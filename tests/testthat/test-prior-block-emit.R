@@ -1,4 +1,4 @@
-# Block priors in the native Stan program (0.21.0, E1 build steps 3 to 5d).
+# Block priors in the native Stan program (0.21.0, E1 build steps 3 to 5e).
 #
 # ridge_reml(), group_ridge() and horseshoe() on b(c(...)) are emitted
 # non-centred: b is a transformed parameter, the block's coefficient is its
@@ -341,11 +341,17 @@ test_that("r2d2m2() is emitted over the block alone, and reads back", {
 })
 
 test_that("r2d2m2() over a term whose module states no share is refused by name", {
+  # The at()-sectioned AR1 field's module is the one random module left
+  # without a share; a nugget-free residual moves it to the random side.
   err <- .be_refusal(.fb_emit_stan(
-    .be_ir(.be_r2d2("dirichlet"), random = ~ us(f):ar1(g))
+    .be_ir(.be_r2d2("dirichlet"), random = NULL, residual = ~ ar1(f):ar1(g))
   ))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "(module kronecker)", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "the term on ar1(f):ar1(g) (module ar1_separable)",
+    fixed = TRUE
+  )
   expect_match(conditionMessage(err), "share of the budget is not stated yet")
 })
 
@@ -1141,5 +1147,381 @@ test_that("flexybayes() fits r2d2m2() over us() and cor() terms and reports SDs 
     variables <- posterior::variables(posterior::as_draws(fit))
     expect_true(all(expected %in% variables), label = form)
     expect_false(any(grepl("^(zb|r2d2_|sd_1|C_1)", variables)), label = form)
+  }
+})
+
+
+# r2d2m2() over the composed terms (E1 build step 5e) ---------------------------
+#
+# A composed term outer(f):inner(g) shares as its outer module does: one share
+# per outer level (diag, us, corgh, chol, corh) or str() column, and one for a
+# single standard deviation (id, cor, ar1). Row n has variance
+# G_outer[a, a] G_inner[b, b] x_n^2 per unit variance, and every outer
+# correlation has a unit diagonal, so C_a = (1/N) sum over the rows in a of
+# x_n^2 K[b, b], with K[b, b] = 1 for an inner id or ar1 (plan e1_step5e v0.1,
+# section 2). K's diagonal runs from 0.5 to 3, the levels of f and g are of
+# uneven size and x is not centred, so the counts alone, the wrong index and an
+# unsquared covariate each give another C.
+
+.be_data_kr <- function() {
+  d <- .be_data_vm()
+  d$x <- d$x3
+  d
+}
+
+.be_ir_kr <- function(prior, random) {
+  .be_ir_vm(prior, random, .be_data_kr())
+}
+
+.be_lkj <- "  target += fb_lkj_corr_cholesky_lpdf(Lcorr_1 | 1);"
+.be_rhoin <- "  target += fb_uniform_lpdf(rhoin_1 | -1, 1);"
+
+test_that("r2d2m2() gives a composed term the shares of its outer module", {
+  cases <- list(
+    list(random = ~ us(f):vm(g, K), vector = TRUE, priors = .be_lkj),
+    list(random = ~ corgh(f):vm(g, K), vector = TRUE, priors = .be_lkj),
+    list(random = ~ chol(f):vm(g, K), vector = TRUE, priors = .be_lkj),
+    list(random = ~ corh(f):vm(g, K), vector = TRUE, priors = "rho_1"),
+    list(random = ~ us(f):ar1(g), vector = TRUE, priors = c(.be_lkj, .be_rhoin)),
+    list(random = ~ diag(f):ar1(g), vector = TRUE, priors = .be_rhoin),
+    list(random = ~ cor(f):vm(g, K), vector = FALSE, priors = "rho_1"),
+    list(random = ~ ar1(f):vm(g, K), vector = FALSE, priors = "rho_1"),
+    list(random = ~ id(f):vm(g, K), vector = FALSE, priors = character(0)),
+    list(
+      random = ~ str(~ g + g:x, ~ diag(2):vm(g, K)),
+      vector = TRUE,
+      priors = character(0)
+    )
+  )
+  for (case in cases) {
+    label <- deparse(case$random)
+    ir <- .be_ir_kr(.be_r2d2("dirichlet"), case$random)
+    program <- .fb_emit_stan(ir)
+    data_block <- .fb_stan_block(program, "transformed data")
+    transformed <- .fb_stan_block(program, "transformed parameters")
+    expect_false(
+      any(grepl("sd_1", .fb_stan_block(program, "parameters"))),
+      label = label
+    )
+    if (case$vector) {
+      expect_true("  vector[W_1] C_1 = rep_vector(0, W_1);" %in% data_block, label = label)
+      expect_true("  vector<lower=0>[W_1] sd_1;" %in% transformed, label = label)
+      expect_true(
+        "    sd_1 = sigma * sqrt(segment(phi, K_b_1 + 1, W_1) * tau2 ./ C_1);" %in%
+          transformed,
+        label = label
+      )
+    } else {
+      expect_true("  real C_1 = 0;" %in% data_block, label = label)
+      expect_true("  real<lower=0> sd_1;" %in% transformed, label = label)
+      expect_true(
+        "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed,
+        label = label
+      )
+    }
+    expect_identical(
+      "    vector[Q_1] kin_1 = rows_dot_self(LKin_1);" %in% data_block,
+      grepl("vm(", label, fixed = TRUE),
+      label = label
+    )
+    expect_false(any(grepl("target \\+= .*\\(sd_1", program)), label = label)
+    # The correlations and the inner AR1 keep their own priors, outside it.
+    for (p in case$priors) {
+      found <- if (startsWith(p, "  ")) {
+        p %in% program
+      } else {
+        any(startsWith(program, paste0("  target += fb_uniform_lpdf(", p, " |")))
+      }
+      expect_true(found, label = paste(label, p))
+    }
+    manifest <- .fb_manifest_stan(ir, program)
+    expect_true(manifest$readback_complete, label = label)
+    expect_false(any(manifest$slots$source == "unexpected"), label = label)
+  }
+})
+
+test_that("a composed term's constants sum x^2 K[b, b] over its rows, over N", {
+  d <- .be_data_kr()
+  n <- nrow(d)
+  k <- diag(.be_K())[as.character(d$g)]
+  share <- function(random) {
+    .fb_stan_kron_budget_share(.be_ir_kr(.be_r2d2("dirichlet"), random), 1L)
+  }
+  us <- share(~ us(f):vm(g, K))
+  expect_identical(us$parameter, "sd_1")
+  expect_identical(us$reference, "sd")
+  expect_identical(us$size, "W_1")
+  expect_identical(us$count, 4L)
+  by_level <- vapply(1:4, function(e) sum(k[d$f == e]), numeric(1)) / n
+  expect_equal(us$reference_scale(d), by_level, tolerance = 1e-14)
+  # The counts alone, n_a / N, are another constant on this design.
+  expect_gt(max(abs(by_level - c(6, 10, 14, 18) / n)), 0.05)
+  # One standard deviation: the sum over every row. id(f):vm(g, K) gives the
+  # same constant in either order.
+  for (random in list(~ cor(f):vm(g, K), ~ ar1(f):vm(g, K), ~ id(f):vm(g, K), ~ vm(g, K):id(f))) {
+    s <- share(random)
+    expect_identical(s$count, 1L, label = deparse(random))
+    expect_null(s$size, label = deparse(random))
+    expect_equal(s$reference_scale(d), sum(k) / n, tolerance = 1e-14, label = deparse(random))
+  }
+  # An inner id or ar1 gives the counts, and at() keeps its levels' rows over
+  # all N rows.
+  expect_equal(share(~ diag(f):ar1(g))$reference_scale(d), c(6, 10, 14, 18) / n)
+  at <- share(~ at(f, c(1, 3)):ar1(g))
+  expect_identical(at$count, 2L)
+  expect_equal(at$reference_scale(d), c(6, 14) / n)
+  # str(): one constant per column, the covariate squared.
+  st <- share(~ str(~ g + g:x, ~ diag(2):vm(g, K)))
+  expect_identical(st$count, 2L)
+  expect_equal(st$reference_scale(d), c(sum(k), sum(d$x^2 * k)) / n, tolerance = 1e-14)
+  expect_gt(abs(sum(d$x^2 * k) - sum(abs(d$x) * k)) / n, 1)
+})
+
+test_that("under r2d2m2() a banded chol() outer side and a column with no variance are refused", {
+  ir <- .be_ir_kr(.be_r2d2("dirichlet"), ~ chol(f, 1):vm(g, K))
+  err <- .be_refusal(.fb_emit_stan(ir))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(
+    conditionMessage(err),
+    "the term on chol(f, 1):vm(g, K), whose standard deviation is not the marginal one",
+    fixed = TRUE
+  )
+  # The refusal comes from reading the composed term through its outer
+  # module: unmapped, the composer states a share and would pass.
+  modules <- .fb_stan_modules()[.fb_stan_term_module_ids(ir)]
+  expect_false(is.null(.be_refusal(.fb_stan_budget_check(ir, modules))))
+  unmapped <- modules
+  unmapped[[1L]]$id <- "kronecker_unmapped"
+  expect_null(.be_refusal(.fb_stan_budget_check(ir, unmapped)))
+
+  d <- .be_data_kr()
+  d$x <- 0
+  random <- ~ str(~ g + g:x, ~ diag(2):vm(g, K))
+  ir <- .be_ir_vm(.be_r2d2("dirichlet"), random, d)
+  err <- .be_refusal(.fb_stan_kron_data(ir, 1L, d))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(
+    conditionMessage(err),
+    "whose column x adds no variance in these data",
+    fixed = TRUE
+  )
+  expect_match(
+    conditionMessage(err),
+    "str(~g + g:x, ~diag(2):vm(g, K))",
+    fixed = TRUE
+  )
+  # Without the budget the same data are not refused here.
+  plain <- fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1))
+  expect_type(.fb_stan_kron_data(.be_ir_vm(plain, random, d), 1L, d), "list")
+})
+
+test_that("a budget refusal names the term as written", {
+  err <- .be_refusal(.fb_emit_stan(
+    .be_ir(.be_r2d2("dirichlet"), .be_data_cc(), random = ~ chol(f, 1):g)
+  ))
+  expect_match(
+    conditionMessage(err),
+    "the term on chol(f, 1):g, whose standard deviation",
+    fixed = TRUE
+  )
+})
+
+test_that("under r2d2m2() a str() term over us() is refused, and one over diag() is not", {
+  # A row sums its columns, so under us() its variance carries the columns'
+  # covariance, which the budget leaves out; under diag() it carries none.
+  us <- ~ str(~ g + g:x, ~ us(2):vm(g, K))
+  err <- .be_refusal(.fb_emit_stan(.be_ir_kr(.be_r2d2("dirichlet"), us)))
+  expect_identical(err$reason_code, "native_stan_not_lowered")
+  expect_match(
+    conditionMessage(err),
+    paste0(
+      "the term on str(~g + g:x, ~us(2):vm(g, K)), a str() term whose us() ",
+      "columns are correlated within a row"
+    ),
+    fixed = TRUE
+  )
+  plain <- fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1))
+  expect_type(.fb_emit_stan(.be_ir_kr(plain, us)), "character")
+  expect_type(
+    .fb_emit_stan(.be_ir_kr(
+      .be_r2d2("dirichlet"),
+      ~ str(~ g + g:x, ~ diag(2):vm(g, K))
+    )),
+    "character"
+  )
+})
+
+test_that("the constants' loops read the outer position and the inner level as gated", {
+  # The live gate checks these lines against the reference; pinned here, a
+  # change to the index arithmetic fails without Stan too.
+  cases <- list(
+    list(
+      random = ~ us(f):vm(g, K),
+      line = "      C_1[((idx_1[m] - 1) % W_1) + 1] += kin_1[((idx_1[m] - 1) %/% W_1) + 1] / N;"
+    ),
+    list(
+      random = ~ id(f):vm(g, K),
+      line = "      C_1 += kin_1[((idx_1[m] - 1) %/% J_1) + 1] / N;"
+    ),
+    list(
+      random = ~ str(~ g + g:x, ~ diag(2):vm(g, K)),
+      line = "        C_1[k] += square(Xs_1[n, k]) * kin_1[((pos_1[n, k] - 1) %/% W_1) + 1] / N;"
+    )
+  )
+  for (case in cases) {
+    program <- .fb_emit_stan(.be_ir_kr(.be_r2d2("dirichlet"), case$random))
+    expect_true(case$line %in% program, label = deparse(case$random))
+  }
+})
+
+test_that("a composed term's constants are its rows' mean variance, from lme4's Z", {
+  # Grounded outside the share code: lme4 builds Z, the test builds G, and
+  # C is the mean of diag(Z G Z') with one unit variance switched on.
+  skip_if_not_installed("lme4")
+  d <- .be_data_kr()
+  d$f <- factor(d$f)
+  d$y_ <- seq_len(nrow(d))
+  K <- .be_K()[levels(d$g), levels(d$g)]
+  share <- function(random) {
+    .fb_stan_kron_budget_share(
+      .be_ir_kr(.be_r2d2("dirichlet"), random),
+      1L
+    )$reference_scale(.be_data_kr())
+  }
+  mean_var <- function(zt, G) mean(Matrix::diag(Matrix::crossprod(zt, G %*% zt)))
+  # us(f):vm(g, K) is (0 + f | g); lme4 orders Z by level of g, then of f.
+  zt <- lme4::lFormula(y_ ~ 1 + (0 + f | g), data = d)$reTrms$Zt
+  nf <- nlevels(d$f)
+  ground <- vapply(seq_len(nf), function(a) {
+    E <- matrix(0, nf, nf)
+    E[a, a] <- 1
+    mean_var(zt, kronecker(K, E))
+  }, numeric(1))
+  expect_equal(share(~ us(f):vm(g, K)), ground, tolerance = 1e-12)
+  # str(~ g + g:x, ~ diag(2):vm(g, K)) is (1 | g) + (0 + x | g).
+  re <- lme4::lFormula(y_ ~ 1 + (1 | g) + (0 + x | g), data = d)$reTrms
+  ground <- vapply(re$Ztlist, mean_var, numeric(1), G = K)
+  expect_equal(
+    share(~ str(~ g + g:x, ~ diag(2):vm(g, K))),
+    unname(ground[c("1 | g", "0 + x | g")]),
+    tolerance = 1e-12
+  )
+})
+
+test_that("a composed term's draws keep the outer module's names under the budget", {
+  plain <- fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1))
+  for (random in list(~ us(f):vm(g, K), ~ id(f):vm(g, K), ~ str(~ g + g:x, ~ diag(2):vm(g, K)))) {
+    expect_identical(
+      .fb_stan_kron_draw_names(.be_ir_kr(.be_r2d2("dirichlet"), random), 1L),
+      .fb_stan_kron_draw_names(.be_ir_kr(plain, random), 1L),
+      label = deparse(random)
+    )
+  }
+})
+
+test_that("the native log density matches the reference for r2d2m2() over composed terms", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_kr()
+  gate <- function(random, decomposition = "dirichlet") {
+    ir <- .be_ir_kr(.be_r2d2(decomposition), random)
+    .be_gate(.fb_emit_stan(ir), ir, d)
+  }
+  for (random in list(
+    ~ us(f):vm(g, K), # (a) uneven levels of f
+    ~ us(f):ar1(g),
+    ~ corgh(f):vm(g, K), # (b)
+    ~ chol(f):vm(g, K),
+    ~ corh(f):vm(g, K), # (c)
+    ~ cor(f):vm(g, K),
+    ~ diag(f):ar1(g), # (d) and rows outside the kept levels
+    ~ at(f, c(1, 3)):ar1(g),
+    ~ ar1(f):vm(g, K), # (e)
+    ~ id(f):vm(g, K), # (f) both orders
+    ~ vm(g, K):id(f),
+    ~ str(~ g + g:x, ~ diag(2):vm(g, K)) # (g) x not centred
+  )) {
+    expect_lt(gate(random), 1e-8, label = deparse(random))
+  }
+  # (h) with id() and diag() terms in one budget, both decompositions.
+  for (decomposition in c("dirichlet", "logistic_normal")) {
+    expect_lt(
+      gate(~ g + diag(f):g + us(f):vm(g, K), decomposition),
+      1e-8,
+      label = decomposition
+    )
+  }
+})
+
+test_that("the gate fails on each planted defect in the composed shares", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_kr()
+  ir <- .be_ir_kr(.be_r2d2("dirichlet"), ~ us(f):vm(g, K))
+  program <- .fb_emit_stan(ir)
+  # 1. K[b, b] ignored: the constant from the counts alone.
+  planted <- .be_plant(
+    program,
+    "+= kin_1[((idx_1[m] - 1) %/% W_1) + 1] / N;",
+    "+= 1.0 / N;"
+  )
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # 2. The outer position read in place of the inner level (in range here).
+  planted <- .be_plant(
+    program,
+    "kin_1[((idx_1[m] - 1) %/% W_1) + 1]",
+    "kin_1[((idx_1[m] - 1) % W_1) + 1]"
+  )
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+  # 3. The str() covariate not squared: x, and |x|.
+  ir_str <- .be_ir_kr(.be_r2d2("dirichlet"), ~ str(~ g + g:x, ~ diag(2):vm(g, K)))
+  program_str <- .fb_emit_stan(ir_str)
+  for (to in c("Xs_1[n, k]", "abs(Xs_1[n, k])")) {
+    planted <- .be_plant(program_str, "square(Xs_1[n, k])", to)
+    expect_gt(.be_gate(planted, ir_str, d), 1e-8, label = to)
+  }
+  # 4. Divided by the kept rows, not N: rows outside at() still count.
+  ir_at <- .be_ir_kr(.be_r2d2("dirichlet"), ~ at(f, c(1, 3)):ar1(g))
+  planted <- .be_plant(.fb_emit_stan(ir_at), "+= 1.0 / N;", "+= 1.0 / M_1;")
+  expect_gt(.be_gate(planted, ir_at, d), 1e-8)
+  # 5, the banded chol() outer side, is a refusal: its falsifier is above.
+  # 6. The LKJ prior dropped from the correlation under the budget.
+  planted <- .be_plant(program, .be_lkj, "")
+  expect_gt(.be_gate(planted, ir, d), 1e-8)
+})
+
+test_that("flexybayes() fits r2d2m2() over composed terms and reports the outer module's names", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  skip_if_not_installed("posterior")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  d <- .be_data_kr()
+  for (random in list(~ us(f):vm(g, K), ~ str(~ g + g:x, ~ diag(2):vm(g, K)))) {
+    label <- deparse(random)
+    expected <- unname(.fb_stan_kron_draw_names(
+      .be_ir_kr(.be_r2d2("dirichlet"), random),
+      1L
+    )$parameters)
+    expect_true(length(expected) > 1L, label = label)
+    fit <- suppressMessages(flexybayes(
+      y ~ x1 + x2 + x3 + f,
+      random = random,
+      data = d,
+      known_matrices = list(K = .be_K()),
+      prior = .be_r2d2("dirichlet"),
+      backend = "stan",
+      chains = 1,
+      warmup = 200,
+      n_samples = 200,
+      seed = 7L,
+      verbose = FALSE
+    ))
+    expect_s3_class(fit, "flexybayes_stan")
+    expect_true(fit$extras$manifest$readback_complete, label = label)
+    variables <- posterior::variables(posterior::as_draws(fit))
+    expect_true(all(expected %in% variables), label = label)
+    expect_false(any(grepl("^(zb|r2d2_|sd_1|C_1|kin_1)", variables)), label = label)
   }
 })

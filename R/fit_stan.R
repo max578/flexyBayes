@@ -668,9 +668,13 @@
 #' banded chol() term's standard deviation is not its marginal one; the
 #' nugget-free residual has no sigma to scale the budget by; and no source
 #' defines R2 under a residual sectioned by dsum(~ units | g). A module
-#' that states no share yet (`budget_share`) is refused too.
+#' that states no share yet (`budget_share`) is refused too. A composed
+#' term is divided as the module of its outer structure divides it, so a
+#' banded chol(f, k) outer side is refused as the banded term is. A str()
+#' term over a us() outer is refused: a row sums its correlated columns, so
+#' its variance depends on their correlation, which the budget leaves out.
 #'
-#' @param ir An `fb_terms` object.
+#' @param ir An `fb_terms` object, its composed terms filled.
 #' @param modules The module of each random term, in term order.
 #' @return `invisible(NULL)`, or a `native_stan_not_lowered` refusal.
 #' @noRd
@@ -680,6 +684,45 @@
     "Drop r2d2m2(), or use a block prior without a budget: ridge_reml(), ",
     "group_ridge() or horseshoe()."
   )
+  composed <- vapply(
+    modules,
+    function(m) identical(m$id, "kronecker"),
+    logical(1)
+  )
+  modules[composed] <- lapply(
+    ir$random_terms[composed],
+    .fb_stan_kron_delegate
+  )
+  # The term as written: a composed term by its spelling, another by its
+  # group or, without one, by its native spelling.
+  written <- function(i) {
+    term <- ir$random_terms[[i]]
+    if (composed[[i]]) {
+      return(.fb_stan_kron_spelling(term))
+    }
+    term$var %||% .fb_native_only_spelling(term)
+  }
+  # A str() row sums its columns, so a us() outer adds the columns'
+  # covariances to the row's variance; a diag() outer adds none.
+  for (i in which(composed)) {
+    sides <- .fb_stan_kron_sides(ir$random_terms[[i]])
+    if (!is.null(sides$columns) && identical(sides$outer$type, "us")) {
+      .fb_stan_not_lowered(
+        paste0(
+          "an r2d2m2() budget over the term on ",
+          written(i),
+          ", a str() term whose us() columns are correlated within a row, ",
+          "so its variance depends on their correlation"
+        ),
+        instead = paste0(
+          "Write its outer structure as diag(",
+          length(sides$columns),
+          "), drop r2d2m2(), or use a block prior without a budget: ",
+          "ridge_reml(), group_ridge() or horseshoe()."
+        )
+      )
+    }
+  }
   ids <- vapply(modules, function(m) m$id %||% "", character(1))
   why <- c(
     fa_k1 = "whose loadings are not variances",
@@ -692,7 +735,7 @@
     .fb_stan_not_lowered(
       paste0(
         "an r2d2m2() budget over the term on ",
-        ir$random_terms[[i]]$var,
+        written(i),
         ", ",
         why[[ids[[i]]]]
       ),
@@ -708,11 +751,10 @@
   ))
   if (length(unstated) > 0L) {
     i <- unstated[[1L]]
-    term <- ir$random_terms[[i]]
     .fb_stan_not_lowered(
       paste0(
         "an r2d2m2() budget over the term on ",
-        term$var %||% paste(c(term$outer, term$inner), collapse = ":"),
+        written(i),
         " (module ",
         ids[[i]],
         "), whose share of the budget is not stated yet"

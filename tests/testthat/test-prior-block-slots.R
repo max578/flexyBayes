@@ -182,10 +182,15 @@ test_that("a stated prior on an SD the budget sets is refused", {
 test_that("the budget refuses the terms and residuals it cannot divide", {
   prior <- fb_prior(sigma ~ half_normal(2), b(c("x1", "x2")) ~ r2d2m2())
   cases <- list(
-    fa = list(random = ~ fa(env, 1):gen, why = "loadings are not variances"),
+    fa = list(
+      random = ~ fa(env, 1):gen,
+      why = "loadings are not variances",
+      written = "the term on fa(env, 1):gen, "
+    ),
     chol_banded = list(
       random = ~ chol(env, 1):gen,
-      why = "not the marginal one"
+      why = "not the marginal one",
+      written = "the term on chol(env, 1):gen, "
     )
   )
   for (case in names(cases)) {
@@ -193,6 +198,13 @@ test_that("the budget refuses the terms and residuals it cannot divide", {
       .bs_ir(prior, random = cases[[case]]$random)
     ))
     expect_identical(err$reason_code, "native_stan_not_lowered", label = case)
+    # The term as the user wrote it, never a blank or an internal type name.
+    expect_match(
+      conditionMessage(err),
+      cases[[case]]$written,
+      fixed = TRUE,
+      label = case
+    )
     expect_match(
       conditionMessage(err),
       cases[[case]]$why,
