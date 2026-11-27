@@ -114,7 +114,7 @@
 #'
 #' @param ir An `fb_terms` object.
 #' @param i The term's position among the random terms.
-#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @return A share entry, as `.fb_stan_budget_shares()` lists it.
 #' @noRd
 #' @keywords internal
 .fb_stan_diag_budget_share <- function(ir, i) {

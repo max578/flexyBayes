@@ -64,8 +64,8 @@
 #' the canonical names of its reported `parameters` and of its `effects`,
 #' each keyed by the program's names. A module with `budget_share(ir, i)`
 #' joins an r2d2m2() budget: it declares its standard deviation through
-#' [.fb_stan_sd_declaration()] and states its share
-#' ([.fb_stan_budget_shares()]); an r2d2m2() model with a term whose
+#' `.fb_stan_sd_declaration()` and states its share
+#' (`.fb_stan_budget_shares()`); an r2d2m2() model with a term whose
 #' module has none is refused.
 #'
 #' A family module may carry `stan_data(ir, data)`, its program data beyond
@@ -266,7 +266,7 @@
 #'
 #' @param ir An `fb_terms` object.
 #' @param i The position of the term among the IR's random terms.
-#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @return A share entry, as `.fb_stan_budget_shares()` lists it.
 #' @noRd
 #' @keywords internal
 .fb_stan_id_budget_share <- function(ir, i) {
@@ -348,8 +348,8 @@
 #'   with the correlations dropped, and eq. 14). Each random term's
 #'   standard deviation takes a share after the block's, as a transformed
 #'   parameter `sigma * sqrt(phi_k * tau2 / C_k)`, with C_k stated by its
-#'   module ([.fb_stan_budget_shares()]); a term whose module states no
-#'   share is refused ([.fb_stan_budget_check()]). Without random terms
+#'   module (`.fb_stan_budget_shares()`); a term whose module states no
+#'   share is refused (`.fb_stan_budget_check()`). Without random terms
 #'   `phi` is the block's alone.
 #'
 #' Draws keep the name `b[k]`. The scaling by sigma needs one residual

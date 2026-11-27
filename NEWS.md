@@ -1,5 +1,27 @@
 # flexyBayes (development version)
 
+* Block priors on fixed-effect coefficients, on the native Stan route:
+  `fb_prior(b(c("x1", "x2", "x3")) ~ ridge_reml())`, and in the same way
+  `group_ridge()`, `horseshoe(p0 = 1)` and `r2d2m2()`. Each is stated on the
+  standardised coefficient, so it does not depend on the units of the
+  covariates. `backend = "auto"` sends such a model to Stan. INLA and brms
+  refuse it with `prior_block_native_stan_only`.
+* Under `r2d2m2()` the R2 budget also sets each random-term standard
+  deviation, as its share of the budget, and a prior row on one is refused.
+  Shares are defined for random intercepts (`g`, `id()`, `ide()`, `idv()`),
+  interactions such as `A:B`, and `diag()`, `vm()`, `ped()`, `us()`,
+  `corgh()`, `chol()`, `corh()`, `cor()` and `ar1()` terms, and for the terms
+  composed from them. A model with an `fa()` term, a banded `chol(f, k)`
+  term, a `str()` term over `us()`, or a residual with no nugget or sectioned
+  by `dsum()` is refused by name.
+* `r2d2m2()` fits often report divergent transitions on small data sets.
+  Simulation-based calibration holds with them present. See
+  `KNOWN_ISSUES.md`, item 32.
+* `ped(g, A)` now fits on the native Stan route, as `vm(g, A)` does.
+* A model on more than 100,000 rows with a random term written `id()`,
+  `ide()` or `idv()` is no longer refused before fitting as
+  `representation_unknown_for_preflight`. The memory check now sizes such a
+  term as a random intercept.
 * `mcmc_verbose` now shows the sampler's progress on `backend = "stan"`.
   It was ignored on that route before.
 * `inst/TRANSLATION.md` lists what flexyBayes adds beyond ASReml in a table

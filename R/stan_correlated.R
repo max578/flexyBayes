@@ -674,7 +674,7 @@
 #'
 #' @param ir An `fb_terms` object, its correlated terms filled.
 #' @param i The term's position among the random terms.
-#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @return A share entry, as `.fb_stan_budget_shares()` lists it.
 #' @noRd
 #' @keywords internal
 .fb_stan_cc_budget_share <- function(ir, i) {

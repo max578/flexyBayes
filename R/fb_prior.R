@@ -188,6 +188,13 @@
 #' Coefficients outside every block keep the fixed-effect prior they would
 #' otherwise have. The intercept cannot be in a block.
 #'
+#' Under `r2d2m2()` the R2 budget also covers the random terms. Each
+#' random-term standard deviation is set by its share of the budget and takes
+#' no prior of its own, so a prior row on one is refused. The budget refuses
+#' a model it cannot divide: one with an `fa()` term, a banded `chol(f, k)`
+#' term, a `str()` term over `us()`, a residual with no nugget, or a residual
+#' sectioned by `dsum(~ units | g)`.
+#'
 #' Fits with `r2d2m2()` often report divergent transitions on small data
 #' sets, more often under `decomposition = "logistic_normal"` than under
 #' `"dirichlet"`. Simulation-based calibration of both decompositions

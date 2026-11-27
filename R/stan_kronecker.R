@@ -694,7 +694,7 @@
 #' prior line is written from the model's slots. Under an r2d2m2() budget
 #' the outer module's standard deviation is dropped from its parameters:
 #' the fixed part declares and sets it from its share
-#' ([.fb_stan_kron_budget_share()]).
+#' (`.fb_stan_kron_budget_share()`).
 #'
 #' @param ir An `fb_terms` object, its composed terms filled.
 #' @param i The term's position among the random terms.
@@ -896,11 +896,11 @@
 
 #' The scaling constants of composed term i, from the data
 #'
-#' Row n of the term has variance G_outer[a, a] G_inner[b, b] x_n^2 per
+#' Row n of the term has variance `G_outer[a, a] G_inner[b, b]` x_n^2 per
 #' unit variance of its standard deviation, with a its outer level (or a
 #' str() term's column), b its inner level and x_n the column's covariate
 #' (1 elsewhere). Every outer correlation has a unit diagonal, and G_inner
-#' [b, b] is K[b, b] for an inner vm(g, K) and 1 for id and ar1. So, with
+#' `[b, b]` is `K[b, b]` for an inner vm(g, K) and 1 for id and ar1. So, with
 #' Ferrari and Ventrucci (2025, eq. 4) averaged over the N rows, the
 #' constant of outer position a is C_a = (1/N) sum over the rows in a of
 #' x_n^2 k_b, and a term with one standard deviation has the sum of them.
@@ -1042,19 +1042,19 @@
 #' The share of composed term i in the r2d2m2() budget
 #'
 #' The outer structure's module states the standard deviation it shares,
-#' its size, count and declaration ([.fb_stan_budget_shares()]); this
-#' module states the scaling constants ([.fb_stan_kron_scale()]), counted
+#' its size, count and declaration (`.fb_stan_budget_shares()`); this
+#' module states the scaling constants (`.fb_stan_kron_scale()`), counted
 #' in transformed data from the term's own rows. A row's outer position
 #' is `(idx_i - 1) % w + 1` and its inner level `(idx_i - 1) %/% w + 1`,
 #' with w the outer size; a str() term reads column k's inner level from
 #' `pos_i[n, k]` and its covariate from `Xs_i[n, k]`. For an inner
-#' vm(g, K), K[b, b] is `rows_dot_self(LKin_i)`, since LKin_i is the
-#' Cholesky factor of K. [.fb_stan_budget_check()] has refused an outer
+#' vm(g, K), `K[b, b]` is `rows_dot_self(LKin_i)`, since LKin_i is the
+#' Cholesky factor of K. `.fb_stan_budget_check()` has refused an outer
 #' module with no share, and the banded chol(f, k).
 #'
 #' @param ir An `fb_terms` object, its composed terms filled.
 #' @param i The term's position among the random terms.
-#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @return A share entry, as `.fb_stan_budget_shares()` lists it.
 #' @noRd
 #' @keywords internal
 .fb_stan_kron_budget_share <- function(ir, i) {
@@ -1320,7 +1320,7 @@
 #' columns of the covariate times the indicator of the row's level in that
 #' column. The prior of each slot is read from the model's slots; a
 #' standard deviation the r2d2m2() budget sets adds no density of its own
-#' ([.fb_stan_reference_sd_prior()]).
+#' (`.fb_stan_reference_sd_prior()`).
 #'
 #' @noRd
 #' @keywords internal

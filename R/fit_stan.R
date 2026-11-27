@@ -544,7 +544,7 @@
 #'
 #' @param ir An `fb_terms` object.
 #' @param blocks The block-prior rows of its `fb_prior()`.
-#' @return Slot rows in the columns of [.fb_stan_ir_prior_slots()],
+#' @return Slot rows in the columns of `.fb_stan_ir_prior_slots()`,
 #'   section `"block"`, possibly none.
 #' @noRd
 #' @keywords internal
@@ -809,7 +809,7 @@
 #' The seam every covariance module declares its standard deviation
 #' through. Under an r2d2m2() budget the standard deviation is not a
 #' parameter: the fixed part declares it in transformed parameters and
-#' computes it from its share ([.fb_stan_fixed_fragments()]).
+#' computes it from its share (`.fb_stan_fixed_fragments()`).
 #'
 #' @param ir An `fb_terms` object.
 #' @param parameter The program's name of the standard deviation.
@@ -825,7 +825,7 @@
 #' The reference prior density of a random term's standard deviation
 #'
 #' A share of the r2d2m2() budget has no density of its own (the budget's
-#' slots carry it), so it adds 0 here; [.fb_stan_reference_prior()] still
+#' slots carry it), so it adds 0 here; `.fb_stan_reference_prior()` still
 #' refuses a share slot, so no other caller scores one silently.
 #'
 #' @param ir An `fb_terms` object.
@@ -853,7 +853,7 @@
 #' lines that state C; `reference`, the name of the standard deviation in
 #' the module's reference parameters; and `reference_scale(frame)`, C
 #' written from the model and the data for the reference.
-#' [.fb_stan_budget_check()] has refused every module with no
+#' `.fb_stan_budget_check()` has refused every module with no
 #' `budget_share`.
 #'
 #' @param ir An `fb_terms` object.
@@ -1070,14 +1070,14 @@
 
 #' The canonical name of each native draw
 #'
-#' The random effects are named "r_<group>[<level>]", one per level of the
+#' The random effects are named `r_<group>[<level>]`, one per level of the
 #' grouping factor in its recorded order. The standardised effects `z_<i>`
 #' have no canonical name, nor do an fa term's sampled loadings and specific
 #' SDs, which are read through [.fb_stan_fa_derived_draws()]. A term whose
 #' module carries `draw_names()` takes the names it states.
 #'
 #' @param ir An `fb_terms` object, its correlated terms filled
-#'   ([.fb_stan_cov_fill()]).
+#'   (`.fb_stan_cov_fill()`).
 #' @param fixed_names The fixed-effect column names, in program order.
 #' @return A named character vector: canonical names keyed by the
 #'   program's names.

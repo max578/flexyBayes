@@ -167,6 +167,13 @@ shown, and \code{decomposition} is \code{"dirichlet"} or \code{"logistic_normal"
 Coefficients outside every block keep the fixed-effect prior they would
 otherwise have. The intercept cannot be in a block.
 
+Under \code{r2d2m2()} the R2 budget also covers the random terms. Each
+random-term standard deviation is set by its share of the budget and takes
+no prior of its own, so a prior row on one is refused. The budget refuses
+a model it cannot divide: one with an \code{fa()} term, a banded \code{chol(f, k)}
+term, a \code{str()} term over \code{us()}, a residual with no nugget, or a residual
+sectioned by \code{dsum(~ units | g)}.
+
 Fits with \code{r2d2m2()} often report divergent transitions on small data
 sets, more often under \code{decomposition = "logistic_normal"} than under
 \code{"dirichlet"}. Simulation-based calibration of both decompositions

@@ -242,7 +242,7 @@
 #'
 #' One share, for its one standard deviation. The scaling constant is the
 #' expected marginal variance of the term's contribution per unit variance,
-#' averaged over the N rows: the mean of K[g_n, g_n] over the rows n
+#' averaged over the N rows: the mean of `K[g_n, g_n]` over the rows n
 #' (Ferrari and Ventrucci 2025, eq. 4; plan v0.2, section 2), which is 1
 #' when K is the identity, as for id(g). Joining a known relationship
 #' matrix to the budget through this constant is an extension of our own:
@@ -251,7 +251,7 @@
 #'
 #' @param ir An `fb_terms` object, its vm terms filled.
 #' @param i The term's position among the random terms.
-#' @return A share entry, as [.fb_stan_budget_shares()] lists it.
+#' @return A share entry, as `.fb_stan_budget_shares()` lists it.
 #' @noRd
 #' @keywords internal
 .fb_stan_vm_budget_share <- function(ir, i) {
