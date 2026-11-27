@@ -1,4 +1,4 @@
-# flexyBayes (development version)
+# flexyBayes 0.21.0
 
 * Block priors on fixed-effect coefficients, on the native Stan route:
   `fb_prior(b(c("x1", "x2", "x3")) ~ ridge_reml())`, and in the same way

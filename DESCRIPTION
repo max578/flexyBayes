@@ -1,6 +1,6 @@
 Package: flexyBayes
 Title: Bayesian Mixed Models with 'ASReml' Syntax via 'INLA' and 'Stan'
-Version: 0.20.1
+Version: 0.21.0
 Authors@R: c(
     person("Max", "Moldovan", email = "max.moldovan@adelaide.edu.au",
            role = c("aut", "cre"),
