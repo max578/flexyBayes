@@ -167,6 +167,12 @@ shown, and \code{decomposition} is \code{"dirichlet"} or \code{"logistic_normal"
 Coefficients outside every block keep the fixed-effect prior they would
 otherwise have. The intercept cannot be in a block.
 
+Fits with \code{r2d2m2()} often report divergent transitions on small data
+sets, more often under \code{decomposition = "logistic_normal"} than under
+\code{"dirichlet"}. Simulation-based calibration of both decompositions
+passed with these divergences present, and each such fit is flagged by
+the convergence check. See \code{KNOWN_ISSUES.md}, item 32.
+
 Only the native Stan route fits a block prior: \code{backend = "auto"} sends
 the model there, and \code{backend = "inla"} or \code{"brms"} refuses with
 \code{prior_block_native_stan_only}. A set of names with any other

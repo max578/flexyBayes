@@ -606,6 +606,21 @@ has priority.
     *What is open*: a real data set whose banded REML estimate has every D
     positive.
 
+32. **An `r2d2m2()` block prior often gives divergent transitions on small
+    data sets.** In simulation-based calibration on a 40-row design with
+    adapt_delta 0.99, 30% of fits under `decomposition = "dirichlet"` and
+    72% under `"logistic_normal"` had at least one divergent transition
+    (400 fits each). The divergences sit in the tail of large R2. The
+    calibration held: no rank test was flagged over the 16 quantities of
+    either run, and the same check flagged a planted defect in the R2
+    prior. The emitted program matches the R2D2M2 model of the source
+    paper, and the reparameterisations tried did not remove the
+    divergences. flexyBayes reports divergent fits in its convergence
+    check. *Workaround*: raise `adapt_delta`, prefer `"dirichlet"`, and
+    read the convergence check before the estimates.
+    *What is open*: a parameterisation of the R2 tail that samples without
+    divergences.
+
 ## Closed since the previous revision
 
 These were open in the previous revision of this file.
