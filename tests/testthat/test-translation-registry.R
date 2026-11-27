@@ -139,6 +139,21 @@ test_that("spl() is registered as an analogue, not as a translation", {
   expect_equal(row$class[[1]], "analogue")
 })
 
+test_that("the rows beyond ASReml render in their own table, apart from the translations", {
+  reg <- .fb_translation_registry()
+  md <- .fb_translation_markdown(markers = FALSE)
+  split <- which(md == "### Beyond ASReml")
+  expect_length(split, 1L)
+  row_line <- function(s) {
+    which(startsWith(md, paste0("| ", .fb_md_escape(.fb_squish(s)), " |")))
+  }
+  at <- vapply(reg$structure, row_line, integer(1))
+  beyond <- reg$vintage == .FB_TRANSLATION_BEYOND
+  expect_true(any(beyond))
+  expect_true(all(at[beyond] > split), label = "extensions after the split")
+  expect_true(all(at[!beyond] < split), label = "translations before it")
+})
+
 test_that("inst/TRANSLATION.md matches a fresh render", {
   skip_if_covr()
   root <- .tr_root()

@@ -14,7 +14,8 @@
 #              residual-side at() in favour of dsum(), and ped() in favour of
 #              vm(). Both spellings still work here, and both are now labelled
 #              as the ASReml 3 forms they are instead of presented as current
-#              syntax.
+#              syntax. `flexyBayes extension` marks what flexyBayes adds
+#              beyond ASReml; those rows render in a table of their own.
 #
 #   class      what the lowering promises:
 #
@@ -98,6 +99,7 @@
   "Unstructured covariance over a factor, on brms" =
     "one-to-one: one standard-deviation row for the group",
   "Unstructured covariance over a factor, on INLA" = "refused",
+  "Block shrinkage priors on fixed coefficients" = "refused",
   "Factor-analytic covariance" =
     "one-to-many: one field per common factor and one per level",
   "Known covariance or precision carrier" =
@@ -639,6 +641,28 @@
       anchor = "test-predict-new-levels-asreml.R"
     ),
     list(
+      structure = "Block shrinkage priors on fixed coefficients",
+      spelling = paste(
+        "`b(c(...)) ~ ridge_reml()`, `group_ridge()`, `horseshoe(p0 = 1)`,",
+        "`r2d2m2()`"
+      ),
+      vintage = "flexyBayes extension",
+      engine = "inla, brms",
+      class = "refused",
+      condition = paste(
+        "One prior on a set of fixed-effect coefficients, stated on",
+        "b_j * sd(x_j) / sigma. ASReml has no such prior to translate.",
+        "INLA and brms refuse it by name. backend = \"auto\" sends the",
+        "model to the native Stan route, where the horseshoe() and",
+        "r2d2m2() posteriors agree with brms 2.23's",
+        "(test-stan-brms-posterior.R, with brms's program restating its",
+        "prior on the same scale) and ridge_reml() and group_ridge() have",
+        "no external comparison."
+      ),
+      oracle = "Refusal is the claim; asserted by name",
+      anchor = "test-translation-registry.R"
+    ),
+    list(
       structure = "Heterogeneous variance with one common correlation",
       spelling = "`corh(f):g`",
       vintage = "ASReml 4",
@@ -961,7 +985,19 @@
 )
 
 
-# Render the registry as a Markdown table, with the native Stan column when
+# The vintage of the rows that are not translations, and the paragraph that
+# opens their table.
+.FB_TRANSLATION_BEYOND <- "flexyBayes extension"
+.FB_TRANSLATION_BEYOND_NOTE <- paste(
+  "The rows below are not translations of an ASReml model. Each is a prior,",
+  "a prediction rule, a missing-data policy or a basis that flexyBayes adds",
+  "beyond what ASReml fits, and they are listed apart so that none of them",
+  "is read as ASReml's model."
+)
+
+
+# Render the registry as two Markdown tables, the translations of ASReml
+# structures and the rows beyond ASReml, with the native Stan column when
 # `native` carries the cells.
 #
 # @noRd
@@ -1012,10 +1048,20 @@
     },
     character(1)
   )
+  beyond <- reg$vintage == .FB_TRANSLATION_BEYOND
   out <- c(
     if (with_native) c(.FB_TRANSLATION_NATIVE_NOTE, ""),
+    "### Translations of ASReml structures",
+    "",
     header,
-    body
+    body[!beyond],
+    "",
+    "### Beyond ASReml",
+    "",
+    .FB_TRANSLATION_BEYOND_NOTE,
+    "",
+    header,
+    body[beyond]
   )
   if (markers) {
     out <- c(.FB_TRANSLATION_MARKER_BEGIN, out, .FB_TRANSLATION_MARKER_END)

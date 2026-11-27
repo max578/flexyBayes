@@ -1,3 +1,12 @@
+# flexyBayes (development version)
+
+* `mcmc_verbose` now shows the sampler's progress on `backend = "stan"`.
+  It was ignored on that route before.
+* `inst/TRANSLATION.md` lists what flexyBayes adds beyond ASReml in a table
+  of its own, apart from the translations of ASReml structures. The block
+  shrinkage priors `ridge_reml()`, `group_ridge()`, `horseshoe()` and
+  `r2d2m2()` now have a row there.
+
 # flexyBayes 0.20.1
 
 * No change to what the package fits or returns.

@@ -365,6 +365,52 @@
         )
       )
     ),
+    "Block shrinkage priors on fixed coefficients" = list(
+      p(
+        "ridge_reml()",
+        flexybayes(
+          y ~ env + x + z,
+          data = met,
+          prior = fb_prior(
+            sigma ~ half_normal(2),
+            b(c("x", "z")) ~ ridge_reml()
+          )
+        )
+      ),
+      p(
+        "group_ridge()",
+        flexybayes(
+          y ~ env + x + z,
+          data = met,
+          prior = fb_prior(
+            sigma ~ half_normal(2),
+            b(c("x", "env")) ~ group_ridge()
+          )
+        )
+      ),
+      p(
+        "horseshoe(p0 = 1)",
+        flexybayes(
+          y ~ env + x + z,
+          data = met,
+          prior = fb_prior(
+            sigma ~ half_normal(2),
+            b(c("x", "z")) ~ horseshoe(p0 = 1)
+          )
+        )
+      ),
+      p(
+        "r2d2m2()",
+        flexybayes(
+          y ~ env + x + z,
+          data = met,
+          prior = fb_prior(
+            sigma ~ half_normal(2),
+            b(c("x", "z")) ~ r2d2m2()
+          )
+        )
+      )
+    ),
     "Kronecker composition of two structures" = list(
       p(
         "us(trait):vm(g, K)",
