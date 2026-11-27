@@ -638,7 +638,8 @@ test_that("a verbose native fit prints its run-time estimate before sampling", {
       warmup = 200L,
       n_samples = 200L,
       seed = 3L,
-      verbose = verbose
+      verbose = verbose,
+      mcmc_verbose = FALSE
     )))
   }
   expect_output(run(TRUE), "estimated sampling time: .* to .*2 chains of 400")

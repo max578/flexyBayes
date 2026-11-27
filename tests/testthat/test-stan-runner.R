@@ -247,3 +247,75 @@ test_that("the probe measures a gradient and leaves the user's stream alone", {
     est$seconds_per_gradient * 1000 * 10 * est$waves
   )
 })
+
+
+# Sampler progress ------------------------------------------------------------
+
+test_that("progress prints a line per tenth of a chain, or only errors", {
+  expect_identical(.fb_stan_refresh(FALSE, 1500L), 0L)
+  expect_identical(.fb_stan_refresh(TRUE, 1500L), 150L)
+  expect_identical(.fb_stan_refresh(TRUE, 5L), 1L)
+})
+
+test_that("the sampler passes the progress settings to cmdstanr", {
+  seen <- NULL
+  model <- list(sample = function(...) {
+    seen <<- list(...)
+    NULL
+  })
+  .fb_stan_sample(
+    model,
+    ri_data,
+    seed = 1L,
+    iter_warmup = 100L,
+    iter_sampling = 100L
+  )
+  expect_identical(seen$refresh, 0L)
+  expect_false(seen$show_messages)
+
+  .fb_stan_sample(
+    model,
+    ri_data,
+    seed = 1L,
+    iter_warmup = 100L,
+    iter_sampling = 100L,
+    progress = TRUE
+  )
+  expect_identical(seen$refresh, 20L)
+  expect_true(seen$show_messages)
+})
+
+test_that("mcmc_verbose shows the sampler's progress on backend = \"stan\"", {
+  skip_on_cran()
+  skip_if_no_native_stan()
+  withr::local_options(
+    flexyBayes.stan_cache_dir = withr::local_tempdir(),
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.silence_convergence_warning = TRUE
+  )
+  d <- data.frame(g = factor(ri_data$g), y = ri_data$y)
+  printed <- function(mcmc_verbose) {
+    lines <- character(0)
+    out <- utils::capture.output(withCallingHandlers(
+      flexybayes(
+        fixed = y ~ 1,
+        random = ~g,
+        data = d,
+        backend = "stan",
+        chains = 1L,
+        warmup = 100L,
+        n_samples = 100L,
+        seed = 5L,
+        verbose = FALSE,
+        mcmc_verbose = mcmc_verbose
+      ),
+      message = function(m) {
+        lines <<- c(lines, conditionMessage(m))
+        invokeRestart("muffleMessage")
+      }
+    ))
+    paste(c(out, lines), collapse = "\n")
+  }
+  expect_match(printed(TRUE), "Iteration:", fixed = TRUE)
+  expect_no_match(printed(FALSE), "Iteration:", fixed = TRUE)
+})

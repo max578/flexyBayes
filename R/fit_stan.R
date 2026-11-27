@@ -1330,7 +1330,8 @@ register_canonical_mapper("stan", .mapper_stan)
         seed = seed,
         chains = as.integer(chains),
         iter_warmup = as.integer(warmup),
-        iter_sampling = as.integer(n_samples)
+        iter_sampling = as.integer(n_samples),
+        progress = isTRUE(mcmc_verbose)
       ),
       sample_args
     )

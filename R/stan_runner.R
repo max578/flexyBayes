@@ -227,12 +227,30 @@
 }
 
 
+#' How often CmdStan prints a chain's progress
+#'
+#' @param progress `TRUE` to print progress.
+#' @param iterations Warmup plus sampling iterations, per chain.
+#' @return `0L` (errors only) without progress, else the number of
+#'   iterations between lines: a tenth of the run, at least 1.
+#' @noRd
+#' @keywords internal
+.fb_stan_refresh <- function(progress, iterations) {
+  if (!isTRUE(progress)) {
+    return(0L)
+  }
+  max(1L, as.integer(iterations) %/% 10L)
+}
+
+
 #' Sample from a compiled program
 #'
 #' @param model A `CmdStanModel` from [.fb_stan_compile()].
 #' @param data A named list of the program's data.
 #' @param seed The sampler's seed, a whole number.
 #' @param chains,iter_warmup,iter_sampling Passed to cmdstanr.
+#' @param progress `TRUE` to print each chain's progress, one line per tenth
+#'   of its iterations; `FALSE` prints only errors.
 #' @param ... Further arguments of cmdstanr's `$sample()`.
 #' @return A `CmdStanMCMC`.
 #' @noRd
@@ -244,6 +262,7 @@
   chains = 4L,
   iter_warmup = 1000L,
   iter_sampling = 1000L,
+  progress = FALSE,
   ...
 ) {
   .fb_stan_keep_user_seed(model$sample(
@@ -254,8 +273,8 @@
     parallel_chains = .fb_stan_parallel_chains(chains),
     iter_warmup = iter_warmup,
     iter_sampling = iter_sampling,
-    refresh = 0L,
-    show_messages = FALSE,
+    refresh = .fb_stan_refresh(progress, iter_warmup + iter_sampling),
+    show_messages = isTRUE(progress),
     ...
   ))
 }
