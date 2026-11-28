@@ -61,7 +61,10 @@ sbc_native_runs <- function() {
   plants <- sbc_block_plants()
   for (name in names(plants)) {
     runs[[paste0(name, "_true")]] <- list(config = name, plant = NULL)
-    runs[[paste0(name, "_planted")]] <- list(config = name, plant = plants[[name]])
+    runs[[paste0(name, "_planted")]] <- list(
+      config = name,
+      plant = plants[[name]]
+    )
   }
   runs
 }

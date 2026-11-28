@@ -74,6 +74,9 @@ test_that("a planted scale that counts rows without dividing by N fails the orac
     module <- .fb_stan_budget_shares(ir)[[1L]]$reference_scale(d)
     stub <- module * nrow(d)
     oracle <- sbc_scale_oracle(ir, 1L, d, K = NULL)
-    expect_false(isTRUE(all.equal(stub, oracle, tolerance = 1e-12)), label = case$id)
+    expect_false(
+      isTRUE(all.equal(stub, oracle, tolerance = 1e-12)),
+      label = case$id
+    )
   }
 })

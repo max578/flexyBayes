@@ -203,8 +203,14 @@ test_that("ped(g, K) lowers as vm(g, K): the same program, data and names", {
     ped <- bd_ir(stats::as.formula(paste0("~ ped(g, K)", rest)), d, list(K = K))
     vm <- bd_ir(stats::as.formula(paste0("~ vm(g, K)", rest)), d, list(K = K))
     expect_identical(ped$random_terms[[1L]]$type, "ped")
-    expect_identical(.fb_stan_lowering_plan(ped)$terms, .fb_stan_lowering_plan(vm)$terms)
-    expect_identical(as.character(.fb_emit_stan(ped)), as.character(.fb_emit_stan(vm)))
+    expect_identical(
+      .fb_stan_lowering_plan(ped)$terms,
+      .fb_stan_lowering_plan(vm)$terms
+    )
+    expect_identical(
+      as.character(.fb_emit_stan(ped)),
+      as.character(.fb_emit_stan(vm))
+    )
     fixed <- .fb_to_fixed_only_formula(vm)
     expect_identical(.fb_stan_data(ped, d, fixed), .fb_stan_data(vm, d, fixed))
     expect_identical(

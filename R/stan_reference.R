@@ -109,7 +109,12 @@
       })
 
       # Densities -------------------------------------------------------------
-      fixed <- .fb_stan_reference_fixed(fb, thetas[[1L]], thetas[[2L]]$sigma, ref)
+      fixed <- .fb_stan_reference_fixed(
+        fb,
+        thetas[[1L]],
+        thetas[[2L]]$sigma,
+        ref
+      )
       eta <- drop(ref$X %*% fixed$b)
       log_density <- fixed$log_density
       marginal <- vapply(
@@ -120,7 +125,10 @@
       for (k in seq_along(parts)[-c(1L, 2L)]) {
         # A standard deviation the r2d2m2() budget sets joins the term's
         # parameters from the fixed part.
-        thetas[[k]] <- c(thetas[[k]], fixed$shares[[as.character(parts[[k]]$i)]])
+        thetas[[k]] <- c(
+          thetas[[k]],
+          fixed$shares[[as.character(parts[[k]]$i)]]
+        )
         if (marginal[[k]]) {
           next
         }
@@ -193,12 +201,13 @@
       r2d2m2 = {
         # One share per coefficient, then one per random-term standard
         # deviation the budget sets (a diag() term has one per kept level).
-        n_phi <- n + sum(vapply(
-          .fb_stan_budget_shares(ir),
-          `[[`,
-          integer(1),
-          "count"
-        ))
+        n_phi <- n +
+          sum(vapply(
+            .fb_stan_budget_shares(ir),
+            `[[`,
+            integer(1),
+            "count"
+          ))
         c(
           list(r2d2_R2 = list(size = 1L, lower = 0, upper = 1)),
           if (identical(block$args$decomposition, "dirichlet")) {
@@ -271,7 +280,9 @@
       group_ridge = z * at("sb")[block$group],
       horseshoe = {
         D <- length(block$idx)
-        tau <- block$args$p0 / (D - block$args$p0) / sqrt(n_obs) *
+        tau <- block$args$p0 /
+          (D - block$args$p0) /
+          sqrt(n_obs) *
           at("hs_global")
         c_sq <- block$args$slab_scale^2 * at("hs_slab")
         lambda <- at("hs_local")
@@ -294,7 +305,9 @@
           take <- at_share + seq_len(s$count)
           at_share <- at_share + s$count
           shares[[as.character(s$i)]] <- stats::setNames(
-            list(sigma * sqrt(phi[take] * tau2 / s$reference_scale(data$frame))),
+            list(
+              sigma * sqrt(phi[take] * tau2 / s$reference_scale(data$frame))
+            ),
             s$reference
           )
         }
@@ -309,7 +322,11 @@
       horseshoe = c("hs_local", "hs_global", "hs_slab"),
       r2d2m2 = c(
         "r2d2_R2",
-        if (identical(block$args$decomposition, "dirichlet")) "r2d2_g" else "r2d2_zphi"
+        if (identical(block$args$decomposition, "dirichlet")) {
+          "r2d2_g"
+        } else {
+          "r2d2_zphi"
+        }
       )
     )
     for (p in c("zb", scale_names)) {

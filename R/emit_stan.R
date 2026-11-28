@@ -487,12 +487,15 @@
             v("K_b"),
             v("hs_local")
           ),
+          # nolint start: line_length_linter. One Stan statement, kept whole
+          # so the emitted line reads as written.
           sprintf(
             "    b[%s] = %s .* sqrt(c2 * lambda2 ./ (c2 + square(tau) * lambda2)) * tau%s",
             v("idx_b"),
             v("zb"),
             unscale
           ),
+          # nolint end
           "  }"
         )
         scale_names <- c(v("hs_local"), v("hs_global"), v("hs_slab"))
@@ -521,7 +524,12 @@
         is_vector <- vapply(shares, function(s) !is.null(s$size), logical(1))
         scalars <- cumsum(!is_vector)
         named <- lapply(seq_len(n_s), function(k) {
-          vapply(shares[seq_len(k)][is_vector[seq_len(k)]], `[[`, character(1), "size")
+          vapply(
+            shares[seq_len(k)][is_vector[seq_len(k)]],
+            `[[`,
+            character(1),
+            "size"
+          )
         })
         n_named <- if (n_s == 0L) character(0) else named[[n_s]]
         n_scalar <- if (n_s == 0L) 0L else scalars[[n_s]]
@@ -663,7 +671,9 @@
       )
     }
     args <- specs[[j]]$spec$args
-    if (identical(specs[[j]]$spec$family, "horseshoe") && args$p0 >= length(idx)) {
+    if (
+      identical(specs[[j]]$spec$family, "horseshoe") && args$p0 >= length(idx)
+    ) {
       stop(.fb_refusal_condition(
         reason_code = "prior_hyperparameter_out_of_domain",
         message = paste0(

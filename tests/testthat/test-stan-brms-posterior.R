@@ -248,7 +248,9 @@ test_that("the horseshoe posterior agrees with brms, and a slab scale of 0.5 doe
   # Planted: the slab scale 2 written as 0.5. A slab of 1 was caught on
   # sigma alone, at |z| 4.6 against 4; 0.5 shrinks the two non-zero
   # coefficients enough to fail on them as well.
-  slab_half <- function(p) sub("square(2) * hs_slab_1", "square(0.5) * hs_slab_1", p, fixed = TRUE)
+  slab_half <- function(p) {
+    sub("square(2) * hs_slab_1", "square(0.5) * hs_slab_1", p, fixed = TRUE)
+  }
   planted <- .bp_agree(
     .bp_native(d, block, edit = slab_half, rename = rename),
     incumbent,
@@ -307,7 +309,13 @@ test_that("the R2D2M2 posterior over the block and one id() term agrees with brm
   # Planted: the block's coefficients not divided by sd(x).
   no_sdx <- function(p) sub(" * sigma ./ sdx_1;", " * sigma;", p, fixed = TRUE)
   planted <- .bp_agree(
-    on_brms_scale(.bp_native(d, block, random = ~g, edit = no_sdx, rename = rename)),
+    on_brms_scale(.bp_native(
+      d,
+      block,
+      random = ~g,
+      edit = no_sdx,
+      rename = rename
+    )),
     incumbent,
     pars
   )

@@ -319,7 +319,11 @@ sbc_block_fixed <- function(ir, design, draw_prior) {
         slab <- draw_prior(at("hs_slab"))
         tau <- a$p0 / (n - a$p0) / sqrt(design$N) * global
         c2 <- a$slab_scale^2 * slab
-        named <- c(sprintf("%s[1]", at("hs_local")), at("hs_global"), at("hs_slab"))
+        named <- c(
+          sprintf("%s[1]", at("hs_local")),
+          at("hs_global"),
+          at("hs_slab")
+        )
         values[named] <- c(lambda[[1L]], global, slab)
         rank <- c(rank, named)
         z * tau * sqrt(c2 * lambda^2 / (c2 + tau^2 * lambda^2))
@@ -343,14 +347,16 @@ sbc_block_fixed <- function(ir, design, draw_prior) {
         for (i in seq_along(C)) {
           take <- start + seq_along(C[[i]])
           start <- start + length(C[[i]])
-          set_sd[[sprintf("sd_%d", i)]] <- sigma * sqrt(phi[take] * tau2 / C[[i]])
+          set_sd[[sprintf("sd_%d", i)]] <- sigma *
+            sqrt(phi[take] * tau2 / C[[i]])
         }
         values[[at("r2d2_R2")]] <- R2
         rank <- c(rank, at("r2d2_R2"))
         z * sqrt(phi[seq_len(n)] * tau2)
       }
     )
-    b[block$idx] <- standardised * sigma /
+    b[block$idx] <- standardised *
+      sigma /
       apply(X[, block$idx, drop = FALSE], 2L, stats::sd)
   }
   b_names <- sprintf("b[%d]", seq_along(b))
@@ -422,7 +428,12 @@ sbc_scale_oracle <- function(ir, i, frame, K = NULL) {
       frame[[f]] <- factor(as.character(frame[[f]]), levels = levels_f)
       # lme4 would drop rows outside the kept levels, changing N.
       if (anyNA(frame[[f]])) {
-        stop("The scale oracle covers terms that keep every level of ", f, ".", call. = FALSE)
+        stop(
+          "The scale oracle covers terms that keep every level of ",
+          f,
+          ".",
+          call. = FALSE
+        )
       }
       zt <- zt_of(paste0("0 + ", f, " | ", term$inner))
       nf <- nlevels(frame[[f]])

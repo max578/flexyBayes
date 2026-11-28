@@ -89,7 +89,7 @@
       }
     }
   }
-  family <-.fb_stan_modules()[[.fb_stan_lowering_plan(ir)$family]]
+  family <- .fb_stan_modules()[[.fb_stan_lowering_plan(ir)$family]]
   if (!is.null(family$stan_data)) {
     out <- c(out, family$stan_data(ir, data))
   }
@@ -556,7 +556,12 @@
   for (j in seq_along(blocks)) {
     s <- blocks[[j]]
     names <- s$target$name
-    written <- paste0(.format_prior_target(s$target), " ~ ", s$spec$family, "()")
+    written <- paste0(
+      .format_prior_target(s$target),
+      " ~ ",
+      s$spec$family,
+      "()"
+    )
     unknown <- setdiff(names, labels)
     if (length(unknown) > 0L) {
       stop(.fb_refusal_condition(
@@ -612,8 +617,13 @@
         ))
       }
     }
-    row <- function(parameter, distribution, df = NA_real_,
-                    location = NA_real_, scale = NA_real_) {
+    row <- function(
+      parameter,
+      distribution,
+      df = NA_real_,
+      location = NA_real_,
+      scale = NA_real_
+    ) {
       data.frame(
         parameter = sprintf("%s_%d", parameter, j),
         section = "block",
@@ -635,7 +645,12 @@
       horseshoe = rbind(
         row("hs_local", "fb_half_student_t", 1, scale = 1),
         row("hs_global", "fb_half_student_t", 1, scale = 1),
-        row("hs_slab", "inv_gamma", location = a$slab_df / 2, scale = a$slab_df / 2)
+        row(
+          "hs_slab",
+          "inv_gamma",
+          location = a$slab_df / 2,
+          scale = a$slab_df / 2
+        )
       ),
       r2d2m2 = rbind(
         row(
@@ -766,11 +781,13 @@
   }
   # A module joins the budget by stating its share (`budget_share`); one
   # that states none is refused by name.
-  unstated <- which(!vapply(
-    modules,
-    function(m) is.function(m$budget_share),
-    logical(1)
-  ))
+  unstated <- which(
+    !vapply(
+      modules,
+      function(m) is.function(m$budget_share),
+      logical(1)
+    )
+  )
   if (length(unstated) > 0L) {
     i <- unstated[[1L]]
     .fb_stan_not_lowered(
@@ -935,7 +952,8 @@
       log(s$scale),
     beta = stats::dbeta(value, s$location, s$scale, log = TRUE),
     gamma = stats::dgamma(value, s$location, rate = s$scale, log = TRUE),
-    inv_gamma = s$location * log(s$scale) -
+    inv_gamma = s$location *
+      log(s$scale) -
       lgamma(s$location) -
       (s$location + 1) * log(value) -
       s$scale / value,

@@ -19,12 +19,22 @@
   )
 }
 
-.be_ir <- function(prior, d = .be_data(), fixed = y ~ x1 + x2 + x3 + f,
-                   residual = NULL, random = ~g) {
+.be_ir <- function(
+  prior,
+  d = .be_data(),
+  fixed = y ~ x1 + x2 + x3 + f,
+  residual = NULL,
+  random = ~g
+) {
   ir <- if (is.null(residual)) {
     fb_from_asreml(fixed = fixed, random = random, data = d)
   } else {
-    fb_from_asreml(fixed = fixed, random = random, residual = residual, data = d)
+    fb_from_asreml(
+      fixed = fixed,
+      random = random,
+      residual = residual,
+      data = d
+    )
   }
   ir$priors <- prior
   .fb_stan_fa_fill(.fb_stan_cov_fill(ir, d), d)
@@ -231,7 +241,10 @@ test_that("block priors without one residual SD, a constant column, or p0 too la
   )
   err <- .be_refusal(.fb_stan_data(ir, d, .fb_to_fixed_only_formula(ir)))
   expect_identical(err$reason_code, "prior_hyperparameter_out_of_domain")
-  expect_match(conditionMessage(err), "below the block's number of coefficients, 2")
+  expect_match(
+    conditionMessage(err),
+    "below the block's number of coefficients, 2"
+  )
 })
 
 
@@ -260,7 +273,11 @@ test_that("the gate fails on each planted defect in a block", {
   planted <- .be_plant(program, "sb_1 * sigma ./ sdx_1", "sb_1 ./ sdx_1")
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # sd(x) taken as the variance.
-  planted <- .be_plant(program, "sd(X[:, idx_b_1[k]])", "variance(X[:, idx_b_1[k]])")
+  planted <- .be_plant(
+    program,
+    "sd(X[:, idx_b_1[k]])",
+    "variance(X[:, idx_b_1[k]])"
+  )
   expect_gt(.be_gate(planted, ir, d), 1e-8)
 
   ir <- .be_ir(.be_priors$group_ridge, d)
@@ -331,13 +348,20 @@ test_that("r2d2m2() is emitted over the block alone, and reads back", {
     )
     manifest <- .fb_manifest_stan(ir, program)
     expect_true(manifest$readback_complete, label = decomposition)
-    expect_false(any(manifest$slots$source == "unexpected"), label = decomposition)
+    expect_false(
+      any(manifest$slots$source == "unexpected"),
+      label = decomposition
+    )
   }
   ln <- .fb_emit_stan(.be_ir(.be_r2d2("logistic_normal"), random = NULL))
   expect_true("  vector[K_b_1 - 1] r2d2_zphi_1;" %in% ln)
-  expect_true("    vector[K_b_1] phi = softmax(append_row(r2d2_zphi_1, 0));" %in% ln)
+  expect_true(
+    "    vector[K_b_1] phi = softmax(append_row(r2d2_zphi_1, 0));" %in% ln
+  )
   # sqrt(2 * trigamma(0.7)), Aguilar and Bürkner (2025), eq. 13.
-  expect_true("  target += normal_lpdf(r2d2_zphi_1 | 0, 2.3807768298161);" %in% ln)
+  expect_true(
+    "  target += normal_lpdf(r2d2_zphi_1 | 0, 2.3807768298161);" %in% ln
+  )
 })
 
 test_that("r2d2m2() over a separable residual is refused for its missing sigma", {
@@ -388,7 +412,9 @@ test_that("r2d2m2() gives an id() term's standard deviation a share after the bl
     parameters <- .fb_stan_block(program, "parameters")
     transformed <- .fb_stan_block(program, "transformed parameters")
     expect_false(any(grepl("sd_1", parameters)), label = decomposition)
-    expect_true("  real C_1 = 1;" %in% .fb_stan_block(program, "transformed data"))
+    expect_true(
+      "  real C_1 = 1;" %in% .fb_stan_block(program, "transformed data")
+    )
     expect_true("  real<lower=0> sd_1;" %in% transformed)
     expect_true(
       any(startsWith(transformed, "    vector[K_b_1 + 1] phi = ")),
@@ -398,10 +424,14 @@ test_that("r2d2m2() gives an id() term's standard deviation a share after the bl
       "    b[idx_b_1] = zb_1 .* sqrt(phi[1:K_b_1] * tau2) * sigma ./ sdx_1;" %in%
         transformed
     )
-    expect_true("    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed)
+    expect_true(
+      "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed
+    )
     # sd_1 is set before the term's effects read it.
     expect_lt(
-      which(transformed == "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);"),
+      which(
+        transformed == "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);"
+      ),
       grep("u_1 = ", transformed, fixed = TRUE)
     )
     expect_true(
@@ -413,7 +443,10 @@ test_that("r2d2m2() gives an id() term's standard deviation a share after the bl
     )
     manifest <- .fb_manifest_stan(ir, program)
     expect_true(manifest$readback_complete, label = decomposition)
-    expect_false(any(manifest$slots$source == "unexpected"), label = decomposition)
+    expect_false(
+      any(manifest$slots$source == "unexpected"),
+      label = decomposition
+    )
   }
   # An A:B term lowers through the id() fragments and shares the same seam.
   ab <- .fb_emit_stan(.be_ir(.be_r2d2("dirichlet"), random = ~ f:g))
@@ -537,7 +570,11 @@ test_that("the gate fails on each planted defect in r2d2m2()", {
   ir <- .be_ir(.be_r2d2("logistic_normal"), d, random = NULL)
   program <- .fb_emit_stan(ir)
   # The reference log-ratio fixed at 1 rather than 0.
-  planted <- .be_plant(program, "append_row(r2d2_zphi_1, 0)", "append_row(r2d2_zphi_1, 1)")
+  planted <- .be_plant(
+    program,
+    "append_row(r2d2_zphi_1, 0)",
+    "append_row(r2d2_zphi_1, 1)"
+  )
   expect_gt(.be_gate(planted, ir, d), 1e-8)
 })
 
@@ -613,14 +650,22 @@ test_that("r2d2m2() gives a diag() term one share per level, after the shares be
     parameters <- .fb_stan_block(program, "parameters")
     transformed <- .fb_stan_block(program, "transformed parameters")
     expect_false(any(grepl("sd_2", parameters)), label = decomposition)
-    expect_true(all(c(
-      "  vector[W_2] C_2 = rep_vector(0, W_2);",
-      "  for (m in 1:M_2) {",
-      "    C_2[((idx_2[m] - 1) % W_2) + 1] += 1.0 / N;"
-    ) %in% .fb_stan_block(program, "transformed data")))
+    expect_true(all(
+      c(
+        "  vector[W_2] C_2 = rep_vector(0, W_2);",
+        "  for (m in 1:M_2) {",
+        "    C_2[((idx_2[m] - 1) % W_2) + 1] += 1.0 / N;"
+      ) %in%
+        .fb_stan_block(program, "transformed data")
+    ))
     expect_true("  vector<lower=0>[W_2] sd_2;" %in% transformed)
-    expect_true(any(startsWith(transformed, "    vector[K_b_1 + W_2 + 1] phi = ")))
-    expect_true("    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed)
+    expect_true(any(startsWith(
+      transformed,
+      "    vector[K_b_1 + W_2 + 1] phi = "
+    )))
+    expect_true(
+      "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed
+    )
     expect_true(
       "    sd_2 = sigma * sqrt(segment(phi, K_b_1 + 2, W_2) * tau2 ./ C_2);" %in%
         transformed
@@ -634,7 +679,10 @@ test_that("r2d2m2() gives a diag() term one share per level, after the shares be
     )
     manifest <- .fb_manifest_stan(ir, program)
     expect_true(manifest$readback_complete, label = decomposition)
-    expect_false(any(manifest$slots$source == "unexpected"), label = decomposition)
+    expect_false(
+      any(manifest$slots$source == "unexpected"),
+      label = decomposition
+    )
   }
   # A diag() term first: its shares start straight after the block's.
   first <- .fb_stan_block(
@@ -642,9 +690,12 @@ test_that("r2d2m2() gives a diag() term one share per level, after the shares be
     "transformed parameters"
   )
   expect_true(
-    "    sd_1 = sigma * sqrt(segment(phi, K_b_1 + 1, W_1) * tau2 ./ C_1);" %in% first
+    "    sd_1 = sigma * sqrt(segment(phi, K_b_1 + 1, W_1) * tau2 ./ C_1);" %in%
+      first
   )
-  expect_true("    sd_2 = sigma * sqrt(phi[K_b_1 + W_1 + 1] * tau2 / C_2);" %in% first)
+  expect_true(
+    "    sd_2 = sigma * sqrt(phi[K_b_1 + W_1 + 1] * tau2 / C_2);" %in% first
+  )
 })
 
 test_that("the r2d2m2() reference divides R2 / (1 - R2) among the block and a diag() term", {
@@ -681,7 +732,11 @@ test_that("a kept level of f with no rows is refused under an r2d2m2() budget", 
   ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ diag(f):g)
   err <- .be_refusal(.fb_stan_diag_data(ir, 1L, d[d$f != "2", ]))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "whose level 2 of f has no rows", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "whose level 2 of f has no rows",
+    fixed = TRUE
+  )
   # Without the budget the same data are not refused here.
   ir_plain <- .be_ir(
     fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1)),
@@ -700,7 +755,11 @@ test_that("the native log density matches the reference for r2d2m2() over diag()
     ir <- .be_ir(.be_r2d2(decomposition), d, random = ~ diag(f):g)
     expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = decomposition)
   }
-  for (random in list(~ g + diag(f):g, ~ diag(f):g + g, ~ at(f, c("2", "4")):g)) {
+  for (random in list(
+    ~ g + diag(f):g,
+    ~ diag(f):g + g,
+    ~ at(f, c("2", "4")):g
+  )) {
     ir <- .be_ir(.be_r2d2("dirichlet"), d, random = random)
     expect_lt(.be_gate(.fb_emit_stan(ir), ir, d), 1e-8, label = deparse(random))
   }
@@ -718,14 +777,22 @@ test_that("the gate fails on each planted defect in the diag() shares", {
   planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # C = 1 / W for every level: right on balanced levels, wrong here.
-  planted <- .be_plant(program, "rep_vector(0, W_2)", "rep_vector(1.0 / W_2, W_2)")
+  planted <- .be_plant(
+    program,
+    "rep_vector(0, W_2)",
+    "rep_vector(1.0 / W_2, W_2)"
+  )
   planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # C = n_e, the 1 / N dropped.
   planted <- .be_plant(program, "+= 1.0 / N;", "+= 1.0;")
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # The slice one share early, overlapping the id() term's share.
-  planted <- .be_plant(program, "segment(phi, K_b_1 + 2, W_2)", "segment(phi, K_b_1 + 1, W_2)")
+  planted <- .be_plant(
+    program,
+    "segment(phi, K_b_1 + 2, W_2)",
+    "segment(phi, K_b_1 + 1, W_2)"
+  )
   expect_gt(.be_gate(planted, ir, d), 1e-8)
 })
 
@@ -814,7 +881,8 @@ test_that("r2d2m2() gives a vm() or ped() term one share, after the shares befor
       )
       expect_true("  real<lower=0> sd_2;" %in% transformed, label = label)
       expect_true(
-        "    sd_2 = sigma * sqrt(phi[K_b_1 + 2] * tau2 / C_2);" %in% transformed,
+        "    sd_2 = sigma * sqrt(phi[K_b_1 + 2] * tau2 / C_2);" %in%
+          transformed,
         label = label
       )
       expect_false(any(grepl("target \\+= .*sd_2", program)), label = label)
@@ -828,8 +896,12 @@ test_that("r2d2m2() gives a vm() or ped() term one share, after the shares befor
     .fb_emit_stan(.be_ir_vm(.be_r2d2("dirichlet"), ~ vm(g, K) + g)),
     "transformed parameters"
   )
-  expect_true("    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% first)
-  expect_true("    sd_2 = sigma * sqrt(phi[K_b_1 + 2] * tau2 / C_2);" %in% first)
+  expect_true(
+    "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% first
+  )
+  expect_true(
+    "    sd_2 = sigma * sqrt(phi[K_b_1 + 2] * tau2 / C_2);" %in% first
+  )
 })
 
 test_that("the r2d2m2() reference divides R2 / (1 - R2) among the block and a vm() term", {
@@ -952,12 +1024,21 @@ test_that("r2d2m2() gives a us(), corgh(), chol() or corh() term one share per l
       transformed <- .fb_stan_block(program, "transformed parameters")
       label <- paste(decomposition, form)
       expect_false(any(grepl("sd_2", parameters)), label = label)
-      expect_true(all(c(
-        "  vector[W_2] C_2 = rep_vector(0, W_2);",
-        "  for (n in 1:N) {",
-        "    C_2[((idx_2[n] - 1) % W_2) + 1] += 1.0 / N;"
-      ) %in% .fb_stan_block(program, "transformed data")), label = label)
-      expect_true("  vector<lower=0>[W_2] sd_2;" %in% transformed, label = label)
+      expect_true(
+        all(
+          c(
+            "  vector[W_2] C_2 = rep_vector(0, W_2);",
+            "  for (n in 1:N) {",
+            "    C_2[((idx_2[n] - 1) % W_2) + 1] += 1.0 / N;"
+          ) %in%
+            .fb_stan_block(program, "transformed data")
+        ),
+        label = label
+      )
+      expect_true(
+        "  vector<lower=0>[W_2] sd_2;" %in% transformed,
+        label = label
+      )
       expect_true(
         "    sd_2 = sigma * sqrt(segment(phi, K_b_1 + 2, W_2) * tau2 ./ C_2);" %in%
           transformed,
@@ -986,23 +1067,41 @@ test_that("r2d2m2() gives a us(), corgh(), chol() or corh() term one share per l
 
 test_that("r2d2m2() gives a cor() or ar1 term one share with C = 1", {
   d <- .be_data_cc()
-  for (random in list(~ cor(f):g, ~ ar1(row), ~ ar1(row):col, ~ ar1(row):ar1(col))) {
+  for (random in list(
+    ~ cor(f):g,
+    ~ ar1(row),
+    ~ ar1(row):col,
+    ~ ar1(row):ar1(col)
+  )) {
     ir <- .be_ir(.be_r2d2("dirichlet"), d, random = random)
     program <- .fb_emit_stan(ir)
     label <- deparse(random)
-    expect_true("  real C_1 = 1;" %in% .fb_stan_block(program, "transformed data"), label = label)
-    expect_false(any(grepl("sd_1", .fb_stan_block(program, "parameters"))), label = label)
+    expect_true(
+      "  real C_1 = 1;" %in% .fb_stan_block(program, "transformed data"),
+      label = label
+    )
+    expect_false(
+      any(grepl("sd_1", .fb_stan_block(program, "parameters"))),
+      label = label
+    )
     expect_true(
       "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in%
         .fb_stan_block(program, "transformed parameters"),
       label = label
     )
-    expect_true(any(grepl("target += fb_uniform_lpdf(rho_1 |", program, fixed = TRUE)), label = label)
+    expect_true(
+      any(grepl("target += fb_uniform_lpdf(rho_1 |", program, fixed = TRUE)),
+      label = label
+    )
     manifest <- .fb_manifest_stan(ir, program)
     expect_true(manifest$readback_complete, label = label)
     expect_false(any(manifest$slots$source == "unexpected"), label = label)
   }
-  both <- .fb_emit_stan(.be_ir(.be_r2d2("dirichlet"), d, random = ~ ar1(row):ar1(col)))
+  both <- .fb_emit_stan(.be_ir(
+    .be_r2d2("dirichlet"),
+    d,
+    random = ~ ar1(row):ar1(col)
+  ))
   expect_true("  target += fb_uniform_lpdf(rho2_1 | -1, 1);" %in% both)
 })
 
@@ -1056,7 +1155,11 @@ test_that("a recorded level of f with no rows is refused under an r2d2m2() budge
   ir <- .be_ir(.be_r2d2("dirichlet"), d, random = ~ us(f):g)
   err <- .be_refusal(.fb_stan_cc_data(ir, 1L, d[d$f != "2", ]))
   expect_identical(err$reason_code, "native_stan_not_lowered")
-  expect_match(conditionMessage(err), "whose level 2 of f has no rows", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "whose level 2 of f has no rows",
+    fixed = TRUE
+  )
   # Without the budget the same data are not refused here.
   ir_plain <- .be_ir(
     fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1)),
@@ -1069,7 +1172,11 @@ test_that("a recorded level of f with no rows is refused under an r2d2m2() budge
   for (form in c("corh", "cor")) {
     random <- stats::as.formula(sprintf("~ %s(f):g", form))
     ir <- .be_ir(.be_r2d2("dirichlet"), d, random = random)
-    expect_identical(.fb_stan_cc_data(ir, 1L, d[d$f != "2", ])$W_1, 3L, label = form)
+    expect_identical(
+      .fb_stan_cc_data(ir, 1L, d[d$f != "2", ])$W_1,
+      3L,
+      label = form
+    )
   }
 })
 
@@ -1100,7 +1207,11 @@ test_that("the native log density matches the reference for r2d2m2() over correl
   # (d) us() with diag() and vm() terms in one budget, (e) both decompositions.
   dv <- .be_data_vm()
   for (decomposition in c("dirichlet", "logistic_normal")) {
-    ir <- .be_ir_vm(.be_r2d2(decomposition), ~ us(f):g + diag(f):g + vm(g, K), dv)
+    ir <- .be_ir_vm(
+      .be_r2d2(decomposition),
+      ~ us(f):g + diag(f):g + vm(g, K),
+      dv
+    )
     expect_lt(.be_gate(.fb_emit_stan(ir), ir, dv), 1e-8, label = decomposition)
   }
 })
@@ -1117,7 +1228,11 @@ test_that("the gate fails on each planted defect in the correlated shares", {
   planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # C = 1 / W for every level: the mean over levels, not rows.
-  planted <- .be_plant(program, "rep_vector(0, W_2)", "rep_vector(1.0 / W_2, W_2)")
+  planted <- .be_plant(
+    program,
+    "rep_vector(0, W_2)",
+    "rep_vector(1.0 / W_2, W_2)"
+  )
   planted <- .be_plant(planted, "+= 1.0 / N;", "+= 0;")
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # The inner level read in place of the outer (kept in range by % W).
@@ -1131,7 +1246,11 @@ test_that("the gate fails on each planted defect in the correlated shares", {
   planted <- .be_plant(program, "+= 1.0 / N;", "+= 1.0;")
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # The LKJ prior dropped from the correlation under the budget.
-  planted <- .be_plant(program, "  target += fb_lkj_corr_cholesky_lpdf(Lcorr_2 | 1);", "")
+  planted <- .be_plant(
+    program,
+    "  target += fb_lkj_corr_cholesky_lpdf(Lcorr_2 | 1);",
+    ""
+  )
   expect_gt(.be_gate(planted, ir, d), 1e-8)
 })
 
@@ -1144,10 +1263,12 @@ test_that("flexybayes() fits r2d2m2() over us() and cor() terms and reports SDs 
   for (form in c("us", "cor")) {
     random <- stats::as.formula(sprintf("~ %s(f):g", form))
     # The names the module gives the term's draws, with or without a budget.
-    expected <- unname(.fb_stan_cc_draw_names(
-      .be_ir(.be_r2d2("dirichlet"), d, random = random),
-      1L
-    )$parameters)
+    expected <- unname(
+      .fb_stan_cc_draw_names(
+        .be_ir(.be_r2d2("dirichlet"), d, random = random),
+        1L
+      )$parameters
+    )
     expect_true(length(expected) > 1L, label = form)
     fit <- suppressMessages(flexybayes(
       y ~ x1 + x2 + x3 + f,
@@ -1201,7 +1322,11 @@ test_that("r2d2m2() gives a composed term the shares of its outer module", {
     list(random = ~ corgh(f):vm(g, K), vector = TRUE, priors = .be_lkj),
     list(random = ~ chol(f):vm(g, K), vector = TRUE, priors = .be_lkj),
     list(random = ~ corh(f):vm(g, K), vector = TRUE, priors = "rho_1"),
-    list(random = ~ us(f):ar1(g), vector = TRUE, priors = c(.be_lkj, .be_rhoin)),
+    list(
+      random = ~ us(f):ar1(g),
+      vector = TRUE,
+      priors = c(.be_lkj, .be_rhoin)
+    ),
     list(random = ~ diag(f):ar1(g), vector = TRUE, priors = .be_rhoin),
     list(random = ~ cor(f):vm(g, K), vector = FALSE, priors = "rho_1"),
     list(random = ~ ar1(f):vm(g, K), vector = FALSE, priors = "rho_1"),
@@ -1223,8 +1348,14 @@ test_that("r2d2m2() gives a composed term the shares of its outer module", {
       label = label
     )
     if (case$vector) {
-      expect_true("  vector[W_1] C_1 = rep_vector(0, W_1);" %in% data_block, label = label)
-      expect_true("  vector<lower=0>[W_1] sd_1;" %in% transformed, label = label)
+      expect_true(
+        "  vector[W_1] C_1 = rep_vector(0, W_1);" %in% data_block,
+        label = label
+      )
+      expect_true(
+        "  vector<lower=0>[W_1] sd_1;" %in% transformed,
+        label = label
+      )
       expect_true(
         "    sd_1 = sigma * sqrt(segment(phi, K_b_1 + 1, W_1) * tau2 ./ C_1);" %in%
           transformed,
@@ -1234,7 +1365,8 @@ test_that("r2d2m2() gives a composed term the shares of its outer module", {
       expect_true("  real C_1 = 0;" %in% data_block, label = label)
       expect_true("  real<lower=0> sd_1;" %in% transformed, label = label)
       expect_true(
-        "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in% transformed,
+        "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in%
+          transformed,
         label = label
       )
     }
@@ -1249,7 +1381,10 @@ test_that("r2d2m2() gives a composed term the shares of its outer module", {
       found <- if (startsWith(p, "  ")) {
         p %in% program
       } else {
-        any(startsWith(program, paste0("  target += fb_uniform_lpdf(", p, " |")))
+        any(startsWith(
+          program,
+          paste0("  target += fb_uniform_lpdf(", p, " |")
+        ))
       }
       expect_true(found, label = paste(label, p))
     }
@@ -1277,11 +1412,21 @@ test_that("a composed term's constants sum x^2 K[b, b] over its rows, over N", {
   expect_gt(max(abs(by_level - c(6, 10, 14, 18) / n)), 0.05)
   # One standard deviation: the sum over every row. id(f):vm(g, K) gives the
   # same constant in either order.
-  for (random in list(~ cor(f):vm(g, K), ~ ar1(f):vm(g, K), ~ id(f):vm(g, K), ~ vm(g, K):id(f))) {
+  for (random in list(
+    ~ cor(f):vm(g, K),
+    ~ ar1(f):vm(g, K),
+    ~ id(f):vm(g, K),
+    ~ vm(g, K):id(f)
+  )) {
     s <- share(random)
     expect_identical(s$count, 1L, label = deparse(random))
     expect_null(s$size, label = deparse(random))
-    expect_equal(s$reference_scale(d), sum(k) / n, tolerance = 1e-14, label = deparse(random))
+    expect_equal(
+      s$reference_scale(d),
+      sum(k) / n,
+      tolerance = 1e-14,
+      label = deparse(random)
+    )
   }
   # An inner id or ar1 gives the counts, and at() keeps its levels' rows over
   # all N rows.
@@ -1292,7 +1437,11 @@ test_that("a composed term's constants sum x^2 K[b, b] over its rows, over N", {
   # str(): one constant per column, the covariate squared.
   st <- share(~ str(~ g + g:x, ~ diag(2):vm(g, K)))
   expect_identical(st$count, 2L)
-  expect_equal(st$reference_scale(d), c(sum(k), sum(d$x^2 * k)) / n, tolerance = 1e-14)
+  expect_equal(
+    st$reference_scale(d),
+    c(sum(k), sum(d$x^2 * k)) / n,
+    tolerance = 1e-14
+  )
   expect_gt(abs(sum(d$x^2 * k) - sum(abs(d$x) * k)) / n, 1)
 })
 
@@ -1407,15 +1556,21 @@ test_that("a composed term's constants are its rows' mean variance, from lme4's 
       1L
     )$reference_scale(.be_data_kr())
   }
-  mean_var <- function(zt, G) mean(Matrix::diag(Matrix::crossprod(zt, G %*% zt)))
+  mean_var <- function(zt, G) {
+    mean(Matrix::diag(Matrix::crossprod(zt, G %*% zt)))
+  }
   # us(f):vm(g, K) is (0 + f | g); lme4 orders Z by level of g, then of f.
   zt <- lme4::lFormula(y_ ~ 1 + (0 + f | g), data = d)$reTrms$Zt
   nf <- nlevels(d$f)
-  ground <- vapply(seq_len(nf), function(a) {
-    E <- matrix(0, nf, nf)
-    E[a, a] <- 1
-    mean_var(zt, kronecker(K, E))
-  }, numeric(1))
+  ground <- vapply(
+    seq_len(nf),
+    function(a) {
+      E <- matrix(0, nf, nf)
+      E[a, a] <- 1
+      mean_var(zt, kronecker(K, E))
+    },
+    numeric(1)
+  )
   expect_equal(share(~ us(f):vm(g, K)), ground, tolerance = 1e-12)
   # str(~ g + g:x, ~ diag(2):vm(g, K)) is (1 | g) + (0 + x | g).
   re <- lme4::lFormula(y_ ~ 1 + (1 | g) + (0 + x | g), data = d)$reTrms
@@ -1429,7 +1584,11 @@ test_that("a composed term's constants are its rows' mean variance, from lme4's 
 
 test_that("a composed term's draws keep the outer module's names under the budget", {
   plain <- fb_prior(sigma ~ half_normal(2), sd(group = "g") ~ half_normal(1))
-  for (random in list(~ us(f):vm(g, K), ~ id(f):vm(g, K), ~ str(~ g + g:x, ~ diag(2):vm(g, K)))) {
+  for (random in list(
+    ~ us(f):vm(g, K),
+    ~ id(f):vm(g, K),
+    ~ str(~ g + g:x, ~ diag(2):vm(g, K))
+  )) {
     expect_identical(
       .fb_stan_kron_draw_names(.be_ir_kr(.be_r2d2("dirichlet"), random), 1L),
       .fb_stan_kron_draw_names(.be_ir_kr(plain, random), 1L),
@@ -1495,7 +1654,10 @@ test_that("the gate fails on each planted defect in the composed shares", {
   )
   expect_gt(.be_gate(planted, ir, d), 1e-8)
   # 3. The str() covariate not squared: x, and |x|.
-  ir_str <- .be_ir_kr(.be_r2d2("dirichlet"), ~ str(~ g + g:x, ~ diag(2):vm(g, K)))
+  ir_str <- .be_ir_kr(
+    .be_r2d2("dirichlet"),
+    ~ str(~ g + g:x, ~ diag(2):vm(g, K))
+  )
   program_str <- .fb_emit_stan(ir_str)
   for (to in c("Xs_1[n, k]", "abs(Xs_1[n, k])")) {
     planted <- .be_plant(program_str, "square(Xs_1[n, k])", to)
@@ -1519,10 +1681,12 @@ test_that("flexybayes() fits r2d2m2() over composed terms and reports the outer 
   d <- .be_data_kr()
   for (random in list(~ us(f):vm(g, K), ~ str(~ g + g:x, ~ diag(2):vm(g, K)))) {
     label <- deparse(random)
-    expected <- unname(.fb_stan_kron_draw_names(
-      .be_ir_kr(.be_r2d2("dirichlet"), random),
-      1L
-    )$parameters)
+    expected <- unname(
+      .fb_stan_kron_draw_names(
+        .be_ir_kr(.be_r2d2("dirichlet"), random),
+        1L
+      )$parameters
+    )
     expect_true(length(expected) > 1L, label = label)
     fit <- suppressMessages(flexybayes(
       y ~ x1 + x2 + x3 + f,
@@ -1541,6 +1705,9 @@ test_that("flexybayes() fits r2d2m2() over composed terms and reports the outer 
     expect_true(fit$extras$manifest$readback_complete, label = label)
     variables <- posterior::variables(posterior::as_draws(fit))
     expect_true(all(expected %in% variables), label = label)
-    expect_false(any(grepl("^(zb|r2d2_|sd_1|C_1|kin_1)", variables)), label = label)
+    expect_false(
+      any(grepl("^(zb|r2d2_|sd_1|C_1|kin_1)", variables)),
+      label = label
+    )
   }
 })

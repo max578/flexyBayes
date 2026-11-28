@@ -577,7 +577,11 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     horseshoe = list(
       params = c("p0", "slab_df", "slab_scale"),
       required = "p0",
-      domain = c(p0 = "positive", slab_df = "positive", slab_scale = "positive"),
+      domain = c(
+        p0 = "positive",
+        slab_df = "positive",
+        slab_scale = "positive"
+      ),
       defaults = list(slab_df = 4, slab_scale = 2)
     ),
     r2d2m2 = list(
@@ -984,7 +988,10 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     }
     # In the table's order, so a spec reads the same however it was written.
     params <- .fb_prior_family_table()[[fn]]$params
-    args <- args[c(intersect(params, names(args)), setdiff(names(args), params))]
+    args <- args[c(
+      intersect(params, names(args)),
+      setdiff(names(args), params)
+    )]
   }
 
   # Required arguments, scalar-ness, and the per-argument domain.

@@ -234,7 +234,11 @@ test_that("a block names fixed terms, each in one block, and one budget", {
   err <- .bs_refusal(slots_of(b(c("x1", "nope")) ~ ridge_reml()))
   expect_identical(err$reason_code, "prior_target_unsupported")
   expect_match(conditionMessage(err), "\"nope\", which is not", fixed = TRUE)
-  expect_match(conditionMessage(err), "\"x1\", \"x2\", \"x3\", \"f\"", fixed = TRUE)
+  expect_match(
+    conditionMessage(err),
+    "\"x1\", \"x2\", \"x3\", \"f\"",
+    fixed = TRUE
+  )
 
   err <- .bs_refusal(slots_of(
     b(c("x1", "x2")) ~ ridge_reml(),
@@ -312,7 +316,9 @@ test_that("a statement with no arguments is written and read back", {
   # Planted: the block scale's degrees of freedom changed.
   planted <- sub("sb_1 | 4, 0.5", "sb_1 | 3, 0.5", program, fixed = TRUE)
   manifest <- .fb_manifest_stan(ir, planted)
-  expect_false(manifest$slots$readback_agrees[manifest$slots$engine_slot == "sb_1"])
+  expect_false(manifest$slots$readback_agrees[
+    manifest$slots$engine_slot == "sb_1"
+  ])
   expect_false(manifest$readback_complete)
 })
 
@@ -347,7 +353,9 @@ test_that("a share agrees only when the program states no prior on it", {
     after = length(planted) - 1L
   )
   manifest <- .fb_manifest_stan(ir, planted)
-  expect_false(manifest$slots$readback_agrees[manifest$slots$engine_slot == "sd_1"])
+  expect_false(manifest$slots$readback_agrees[
+    manifest$slots$engine_slot == "sd_1"
+  ])
   expect_false(manifest$readback_complete)
 })
 
@@ -407,7 +415,11 @@ test_that("the program states an id() term's share and states no prior on it (st
   ))
   program <- .fb_emit_stan(ir)
   expect_false(any(grepl("sd_1", .fb_stan_block(program, "parameters"))))
-  expect_false(any(grepl("_lpdf(sd_1", .fb_stan_block(program, "model"), fixed = TRUE)))
+  expect_false(any(grepl(
+    "_lpdf(sd_1",
+    .fb_stan_block(program, "model"),
+    fixed = TRUE
+  )))
   expect_true(
     "    sd_1 = sigma * sqrt(phi[K_b_1 + 1] * tau2 / C_1);" %in%
       .fb_stan_block(program, "transformed parameters")

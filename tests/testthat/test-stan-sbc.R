@@ -122,7 +122,13 @@ test_that("the block SBC simulator draws the fixed part and ranks its hyperparam
   configs <- sbc_block_configs()
   expect_named(
     configs,
-    c("ridge_reml", "group_ridge", "horseshoe", "r2d2m2_dirichlet", "r2d2m2_logistic")
+    c(
+      "ridge_reml",
+      "group_ridge",
+      "horseshoe",
+      "r2d2m2_dirichlet",
+      "r2d2m2_logistic"
+    )
   )
   expected <- list(
     ridge_reml = "sb_1",
@@ -161,7 +167,8 @@ test_that("under r2d2m2() the simulated SDs are the budget's shares, with C from
   for (sim in sims) {
     v <- sim$values
     tau2 <- v[["r2d2_R2_1"]] / (1 - v[["r2d2_R2_1"]])
-    random <- (v[["sd_1"]]^2 * 1 +
+    random <- (v[["sd_1"]]^2 *
+      1 +
       sum(v[sprintf("sd_2[%d]", 1:4)]^2 * c(4, 8, 12, 16) / 40)) /
       v[["sigma"]]^2
     expect_lte(random, tau2 * (1 + 1e-10))
