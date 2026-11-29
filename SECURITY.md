@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are made on the 0.21.x line (0.21.0 and later 0.21.x
+Security fixes are made on the 0.21.x line (0.21.1 and later 0.21.x
 releases) and on the latest CRAN release once there is one. Older versions
 are not patched.
 

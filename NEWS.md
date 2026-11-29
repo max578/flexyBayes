@@ -1,4 +1,4 @@
-# flexyBayes (development version)
+# flexyBayes 0.21.1
 
 * On `backend = "stan"`, `vm(g, K)` and a `vm()` inside `str()` or a
   composed term now give an effect to every level of `K`, including levels
