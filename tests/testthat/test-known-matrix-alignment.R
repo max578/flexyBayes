@@ -309,3 +309,64 @@ test_that("flexyBayes.trust_pd = TRUE skips the PD probe", {
     }
   )
 })
+
+# ---------------------------------------------------------------- #
+# INLA vm(): a known matrix naming levels without data rows          #
+# ---------------------------------------------------------------- #
+
+test_that("INLA vm() names the levels without rows and points to Stan", {
+  lev <- sprintf("c%d", 1:8)
+  Q <- mk_pd_matrix(8L)
+  dimnames(Q) <- list(lev, lev)
+  err <- expect_error(
+    flexyBayes:::.fb_inla_vm_refuse_unrecorded(
+      Q,
+      name = "Q",
+      group_var = "g",
+      fit_levels = setdiff(lev, c("c4", "c8"))
+    ),
+    "names 8 levels, and the data have rows for 6 of them (none for c4, c8)",
+    fixed = TRUE
+  )
+  expect_identical(err$reason_code, "known_matrix_dim_mismatch")
+  expect_identical(err$unrecorded_levels, c("c4", "c8"))
+  expect_match(conditionMessage(err), "backend = \"stan\"", fixed = TRUE)
+  expect_no_match(conditionMessage(err), "must be 6 x 6", fixed = TRUE)
+})
+
+test_that("INLA vm() unrecorded-levels check leaves other matrices alone", {
+  lev <- sprintf("c%d", 1:4)
+  Q <- mk_pd_matrix(4L)
+  expect_null(flexyBayes:::.fb_inla_vm_refuse_unrecorded(Q, "Q", "g", lev))
+  dimnames(Q) <- list(lev, lev)
+  expect_null(flexyBayes:::.fb_inla_vm_refuse_unrecorded(Q, "Q", "g", lev))
+  expect_null(
+    flexyBayes:::.fb_inla_vm_refuse_unrecorded(Q, "Q", "g", c(lev, "c5"))
+  )
+})
+
+test_that("INLA route refuses vm() with unrecorded levels by the new message", {
+  skip_if_not_installed("INLA")
+  lev <- sprintf("c%d", 1:8)
+  Q <- mk_pd_matrix(8L)
+  dimnames(Q) <- list(lev, lev)
+  set.seed(20261129)
+  d <- data.frame(
+    g = factor(rep(setdiff(lev, c("c4", "c8")), each = 5L), levels = lev),
+    y = stats::rnorm(30L)
+  )
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  err <- expect_error(
+    flexybayes(
+      fixed = y ~ 1,
+      random = ~ vm(g, precision = Q),
+      data = d,
+      known_matrices = list(Q = Q),
+      backend = "inla",
+      verbose = FALSE
+    ),
+    "none for c4, c8",
+    fixed = TRUE
+  )
+  expect_identical(err$reason_code, "known_matrix_dim_mismatch")
+})

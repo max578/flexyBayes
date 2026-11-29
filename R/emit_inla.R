@@ -817,6 +817,9 @@ emit_inla <- function(
           cov$format %in% c("precision", "pedigree_sparse_precision")
       ) {
         Q <- known_matrices[[cov$data]]
+        if (identical(term$type, "vm")) {
+          .fb_inla_vm_refuse_unrecorded(Q, cov$data, term$var, levels(f))
+        }
         .validate_precision_input(
           Q,
           name = cov$data,

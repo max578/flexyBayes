@@ -819,6 +819,46 @@
   invisible(NULL)
 }
 
+# INLA's generic0 index runs over the levels with data rows, so a known
+# matrix that names further levels cannot be fitted there. ASReml and the
+# native Stan route keep those levels; the refusal says so, and says that
+# a precision matrix is cut down by inverting the subset covariance.
+.fb_inla_vm_refuse_unrecorded <- function(M, name, group_var, fit_levels) {
+  matrix_levels <- rownames(M)
+  if (
+    is.null(matrix_levels) ||
+      length(matrix_levels) <= length(fit_levels) ||
+      !all(fit_levels %in% matrix_levels)
+  ) {
+    return(invisible(NULL))
+  }
+  unrecorded <- setdiff(matrix_levels, fit_levels)
+  .stop_structured_cov_refusal(
+    reason_code = "known_matrix_dim_mismatch",
+    message = paste0(
+      "vm(",
+      group_var,
+      "): the known matrix '",
+      name,
+      "' names ",
+      length(matrix_levels),
+      " levels, and the data have rows for ",
+      length(fit_levels),
+      " of them (none for ",
+      paste(utils::head(unrecorded, 5L), collapse = ", "),
+      if (length(unrecorded) > 5L) ", ...",
+      "). The INLA route fits only levels with rows. ASReml and ",
+      "backend = \"stan\" keep the others. Fit with backend = \"stan\", ",
+      "or, if their predictions are not needed, subset the covariance ",
+      "matrix to the levels with rows and invert it (subsetting the ",
+      "precision matrix itself changes the model)."
+    ),
+    expected_n = length(fit_levels),
+    actual_dim = dim(M),
+    unrecorded_levels = unrecorded
+  )
+}
+
 # Dimname-driven level alignment (v0.3.8). When the matrix carries
 # dimnames, we can enforce that the rows / columns correspond
 # positionally to levels(<group>). When dimnames are absent the

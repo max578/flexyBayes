@@ -4,6 +4,10 @@
   composed term now give an effect to every level of `K`, including levels
   with no rows in the data. A message names those levels.
   Before, such levels were dropped without a word.
+* On `backend = "inla"`, the refusal of `vm(g, precision = Q)` when `Q`
+  names levels without rows now names those levels and points to
+  `backend = "stan"`. Before, it said the factor carried only the levels
+  with rows and asked for a smaller matrix.
 * On `backend = "stan"`, a missing response on a model that only the native
   Stan route fits is no longer refused with advice to use INLA, which cannot
   fit that model either.
