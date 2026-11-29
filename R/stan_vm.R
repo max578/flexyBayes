@@ -58,6 +58,82 @@
 }
 
 
+#' The levels of a vm term: the data's, then the rest of K's
+#'
+#' A level K names that has no records keeps its effect, predicted through
+#' K. A factor level unused in the data is not enough to carry it, since the
+#' levels are read with `levels(factor(x))`. The
+#' data's levels come first, in their own order, and K's other levels follow
+#' in K's row order. A K without names, or one that misses a level of the
+#' data, leaves the data's levels as they are, for [.fb_stan_vm_matrix()] to
+#' check and refuse.
+#'
+#' @param node A vm term, or the inner vm() node of a composed term.
+#' @param known_matrices The fit's `known_matrices`.
+#' @param data_levels The levels of the term's variable in the data.
+#' @return A character vector of levels.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_levels <- function(node, known_matrices, data_levels) {
+  sym <- node$cov_representation$data %||% node$mat
+  k_levels <- rownames(known_matrices[[sym]])
+  if (is.null(k_levels) || !all(data_levels %in% k_levels)) {
+    return(data_levels)
+  }
+  c(data_levels, setdiff(k_levels, data_levels))
+}
+
+
+#' Say which levels of each known matrix have no records
+#'
+#' One message per vm() term, plain or the inner structure of a composed
+#' term, whose levels [.fb_stan_vm_levels()] extended past the data's.
+#'
+#' @param fb The prepared `fb_terms` object.
+#' @param data The analysis data.
+#' @return `NULL`, invisibly.
+#' @noRd
+#' @keywords internal
+.fb_stan_vm_note_unrecorded <- function(fb, data) {
+  for (term in fb$random_terms) {
+    sides <- .fb_stan_kron_sides(term)
+    if (!is.null(sides) && identical(sides$inner$type, "vm")) {
+      node <- sides$inner
+      kept <- term$stan_inner_levels
+    } else if (term$type %in% c("vm", "ped") && !is.null(term$stan_K)) {
+      node <- term
+      kept <- term$var_levels
+    } else {
+      next
+    }
+    unrecorded <- setdiff(kept, as.character(data[[node$var]]))
+    if (length(unrecorded) == 0L) {
+      next
+    }
+    sym <- node$cov_representation$data %||% node$mat
+    shown <- utils::head(unrecorded, 5L)
+    message(
+      "vm(",
+      node$var,
+      ", ",
+      sym,
+      ") on the native Stan route: ",
+      length(unrecorded),
+      if (length(unrecorded) == 1L) " level" else " levels",
+      " of ",
+      sym,
+      " without records (",
+      paste(shown, collapse = ", "),
+      if (length(unrecorded) > length(shown)) ", ...",
+      ") keep an effect, predicted through ",
+      sym,
+      "."
+    )
+  }
+  invisible(NULL)
+}
+
+
 #' The known matrix of a vm term, in the order of its levels
 #'
 #' The matrix is aligned by its row and column names to the term's levels,
@@ -165,6 +241,12 @@
     if (!term$type %in% c("vm", "ped") || !.fb_stan_vm_selects(term)) {
       next
     }
+    term$var_levels <- .fb_stan_vm_levels(
+      term,
+      known_matrices,
+      term$var_levels
+    )
+    term$var_n <- length(term$var_levels)
     term$stan_K <- .fb_stan_vm_matrix(term, known_matrices)
     ir$random_terms[[i]] <- term
   }

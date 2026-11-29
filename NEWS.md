@@ -1,3 +1,13 @@
+# flexyBayes (development version)
+
+* On `backend = "stan"`, `vm(g, K)` and a `vm()` inside `str()` or a
+  composed term now give an effect to every level of `K`, including levels
+  with no rows in the data. A message names those levels.
+  Before, such levels were dropped without a word.
+* On `backend = "stan"`, a missing response on a model that only the native
+  Stan route fits is no longer refused with advice to use INLA, which cannot
+  fit that model either.
+
 # flexyBayes 0.21.0
 
 * Block priors on fixed-effect coefficients, on the native Stan route:

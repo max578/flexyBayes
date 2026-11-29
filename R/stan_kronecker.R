@@ -430,7 +430,8 @@
 #' outer structure's term, filled for its module) and, for an inner vm()
 #' structure whose known matrices were recorded ([.fb_stan_vm_fill()]),
 #' `stan_K`, the matrix over the inner levels. Levels follow
-#' `levels(factor(x))`, as on the other native modules.
+#' `levels(factor(x))`, as on the other native modules, and an inner vm()
+#' structure adds the levels of K without records ([.fb_stan_vm_levels()]).
 #'
 #' @param ir An `fb_terms` object.
 #' @param data The analysis data.
@@ -473,6 +474,16 @@
       )
     }
     inner_levels <- levels(factor(data[[sides$inner$var]]))
+    if (
+      identical(sides$inner$type, "vm") &&
+        !is.null(term$stan_known_matrices)
+    ) {
+      inner_levels <- .fb_stan_vm_levels(
+        sides$inner,
+        term$stan_known_matrices,
+        inner_levels
+      )
+    }
     term$stan_outer_levels <- outer_levels
     term$stan_inner_levels <- inner_levels
 

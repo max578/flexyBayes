@@ -57,10 +57,17 @@
         if (n_missing == 1L) " row" else " rows",
         ")"
       ),
-      instead = paste0(
-        "na_action = \"omit\" fits the observed rows, and backend = ",
-        "\"inla\" carries a missing response as latent."
-      )
+      instead = if (.fb_model_native_only(ir)) {
+        paste0(
+          "na_action = \"omit\" fits the observed rows. No other engine ",
+          "fits this model, so none carries its missing response."
+        )
+      } else {
+        paste0(
+          "na_action = \"omit\" fits the observed rows, and backend = ",
+          "\"inla\" carries a missing response as latent."
+        )
+      }
     )
   }
   incomplete <- colnames(X)[colSums(is.na(X)) > 0L]
@@ -1322,6 +1329,7 @@ register_canonical_mapper("stan", .mapper_stan)
   if (isTRUE(return_code)) {
     return(paste(program, collapse = "\n"))
   }
+  .fb_stan_vm_note_unrecorded(fb, data)
   .fb_stan_fit_surface_check(fb)
   stan_data <- .fb_stan_data(fb, data, .fb_to_fixed_only_formula(fb))
   sample_args <- .fb_stan_control(control)

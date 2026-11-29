@@ -1626,7 +1626,9 @@
       ),
       rejected_routes = native_routing$rejected_routes %||% list()
     )
-    fit$extras$fb_terms <- fb
+    # The fit keeps the terms its program was written from, which carry the
+    # levels its draws are named over (a vm() term adds K's unrecorded ones).
+    fit$extras$fb_terms <- fit$extras$fb_terms %||% fb
     if (!is.null(fb_dataset_meta_for_fit)) {
       fit$extras$fb_dataset <- fb_dataset_meta_for_fit
     }
