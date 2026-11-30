@@ -1,3 +1,9 @@
+# flexyBayes (development version)
+
+* `fb_marginal_cov()` builds V again for a fit with `vm(g, K)` or
+  `ped(g, A)`. Since 0.20.0 it looked for the term under its old names and
+  refused, as the term is now named `sd_vm_<g>`.
+
 # flexyBayes 0.21.1
 
 * On `backend = "stan"`, `vm(g, K)` and a `vm()` inside `str()` or a

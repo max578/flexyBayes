@@ -847,7 +847,7 @@ print.fb_marginal_cov <- function(x, ...) {
   list(.fb_sel_cov_slot(
     name = var,
     label = paste0(t$type, "(", var, ")"),
-    components = c(paste0("sd_", var, "_id"), paste0("sd_", var)),
+    components = paste0("sd_vm_", var),
     index = levels$index,
     n_levels = length(levels$levels),
     columns = var,

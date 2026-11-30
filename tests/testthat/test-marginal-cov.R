@@ -208,6 +208,44 @@ test_that("a known covariance matrix K is added whole", {
   expect_false(x$groups$applicable)
 })
 
+test_that("vm() and ped() on a precision matrix: V = sigma^2 I + sigma_vm^2 Z K Z'", {
+  skip_if_not_installed("INLA")
+  fbmc_quiet()
+  levs <- sprintf("g%02d", 1:8)
+  d <- withr::with_seed(34L, {
+    m <- matrix(stats::rnorm(8L * 12L), 8L)
+    k <- tcrossprod(m) / 12 + diag(0.2, 8L)
+    dimnames(k) <- list(levs, levs)
+    out <- data.frame(gen = factor(rep(levs, each = 4L)))
+    u <- as.numeric(t(chol(k)) %*% stats::rnorm(8L))
+    out$y <- 3 + u[as.integer(out$gen)] + stats::rnorm(nrow(out), sd = 0.5)
+    attr(out, "k") <- k
+    out
+  })
+  k <- attr(d, "k")
+  q <- solve(k)
+  carriers <- list(
+    vm = ~ vm(gen, cov = fb_cov(q, type = "precision")),
+    ped = ~ ped(gen, q, use_sparse_precision = TRUE)
+  )
+  for (nm in names(carriers)) {
+    fit <- fbmc_fit(
+      y ~ 1,
+      random = carriers[[nm]],
+      data = d,
+      known_matrices = list(q = q)
+    )
+    s <- fbmc_values(fit)$var
+    # 0.20.0 names the term sd_vm_<g> on every engine, ped() included.
+    expect_true("sd_vm_gen" %in% names(s), label = nm)
+    want <- diag(s[["sigma"]], nrow(d)) +
+      s[["sd_vm_gen"]] * k[as.character(d$gen), as.character(d$gen)]
+    dimnames(want) <- NULL
+    x <- fb_marginal_cov(fit)
+    expect_lt(fbmc_rel(as.matrix(x), want), 1e-12, label = nm)
+  }
+})
+
 
 # --- (b) Kronecker factors -------------------------------------------------- #
 
