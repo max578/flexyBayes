@@ -2,7 +2,7 @@
 
 
 
-# flexyBayes
+# flexyBayes <img src="man/figures/logo.png" align="right" height="139" alt="flexyBayes logo" />
 
 flexyBayes fits linear and generalised linear mixed models written in ASReml
 or brms syntax. It fits them with INLA, with Stan through brms, or with a
