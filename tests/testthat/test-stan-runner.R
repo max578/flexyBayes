@@ -119,6 +119,41 @@ test_that("a new CmdStan version's cache folder removes the older ones", {
   expect_true(file.exists(file.path(new, "fb_new")))
 })
 
+test_that("a new program is built in a private folder, then moved into the cache", {
+  skip_if_not_installed("cmdstanr")
+  root <- withr::local_tempdir()
+  withr::local_options(flexyBayes.stan_cache_dir = root)
+  testthat::local_mocked_bindings(.fb_stan_toolchain = function(...) "2.40.0")
+  build_dirs <- character()
+  testthat::local_mocked_bindings(
+    cmdstan_model = function(stan_file, dir = NULL, exe_file = NULL, compile = TRUE, ...) {
+      if (compile) {
+        build_dirs <<- c(build_dirs, dir)
+        exe_file <- file.path(dir, sub("\\.stan$", "", basename(stan_file)))
+        writeLines("built", exe_file)
+      }
+      list(exe_file = function() exe_file)
+    },
+    .package = "cmdstanr"
+  )
+  cache <- .fb_stan_cache_dir("2.40.0")
+
+  model <- .fb_stan_compile(ri_program)
+  # Two sessions building one program at once each write their own folder,
+  # so neither writes the cached file itself.
+  expect_length(build_dirs, 1L)
+  expect_identical(dirname(build_dirs), cache)
+  expect_match(basename(build_dirs), "^build_")
+  expect_identical(dirname(model$exe_file()), cache)
+  expect_identical(readLines(model$exe_file()), "built")
+  expect_false(dir.exists(build_dirs))
+  expect_identical(list.files(cache), basename(model$exe_file()))
+
+  # A second compile reuses the cached executable and builds nothing.
+  .fb_stan_compile(ri_program)
+  expect_length(build_dirs, 1L)
+})
+
 test_that("a call wrapped by the runner leaves the user's stream unchanged", {
   set.seed(20261117)
   before <- .Random.seed

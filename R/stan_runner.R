@@ -109,7 +109,11 @@
   if (!dir.exists(dir)) {
     stale <- setdiff(list.dirs(root, recursive = FALSE), dir)
     unlink(stale, recursive = TRUE)
-    if (!dir.create(dir, showWarnings = FALSE, recursive = TRUE)) {
+    # Another session may create the folder between the test and here.
+    if (
+      !dir.create(dir, showWarnings = FALSE, recursive = TRUE) &&
+        !dir.exists(dir)
+    ) {
       stop("Cannot create the Stan cache folder ", dir, ".", call. = FALSE)
     }
   }
@@ -170,7 +174,17 @@
   if (file.exists(exe)) {
     return(cmdstanr::cmdstan_model(stan_file, exe_file = exe, compile = FALSE))
   }
-  cmdstanr::cmdstan_model(stan_file, dir = cache, quiet = TRUE)
+  # Build in a private folder inside the cache, then move the executable in
+  # with one rename: two sessions that build the same program at once each
+  # write their own file, and the cache never holds a half-written one.
+  build_dir <- tempfile("build_", tmpdir = cache)
+  dir.create(build_dir)
+  on.exit(unlink(build_dir, recursive = TRUE), add = TRUE)
+  built <- cmdstanr::cmdstan_model(stan_file, dir = build_dir, quiet = TRUE)
+  if (!file.rename(built$exe_file(), exe) && !file.exists(exe)) {
+    stop("Cannot move the Stan executable into ", cache, ".", call. = FALSE)
+  }
+  cmdstanr::cmdstan_model(stan_file, exe_file = exe, compile = FALSE)
 }
 
 

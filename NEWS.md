@@ -3,6 +3,11 @@
 * `fb_marginal_cov()` builds V again for a fit with `vm(g, K)` or
   `ped(g, A)`. Since 0.20.0 it looked for the term under its old names and
   refused, as the term is now named `sd_vm_<g>`.
+* On `backend = "stan"`, two R sessions that compile the same new program at
+  the same time each build it in a folder of their own and move the result
+  into the cache. Before, both wrote the cached file at once, which could
+  leave an executable that macOS refuses to run, and every later fit of
+  that program reported that no chain finished.
 
 # flexyBayes 0.21.1
 
