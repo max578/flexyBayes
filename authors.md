@@ -21,7 +21,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/max578/flexyBayes/blob/main/inst/CITATION)
+[`inst/CITATION`](https://github.com/max578/flexyBayes/blob/v0.21.2/inst/CITATION)
 
 Moldovan M (2026). *flexyBayes: Bayesian Mixed Models with ASReml Syntax
 via INLA and Stan*. R package version 0.21.2,

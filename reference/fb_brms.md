@@ -100,8 +100,8 @@ if (requireNamespace("brms", quietly = TRUE) &&
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 1).
 #> Chain 1: 
-#> Chain 1: Gradient evaluation took 3.3e-05 seconds
-#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.33 seconds.
+#> Chain 1: Gradient evaluation took 2.5e-05 seconds
+#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.25 seconds.
 #> Chain 1: Adjust your expectations accordingly!
 #> Chain 1: 
 #> Chain 1: 
@@ -133,9 +133,9 @@ if (requireNamespace("brms", quietly = TRUE) &&
 #> Chain 1: Iteration: 4800 / 5000 [ 96%]  (Sampling)
 #> Chain 1: Iteration: 5000 / 5000 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 0.368 seconds (Warm-up)
-#> Chain 1:                0.586 seconds (Sampling)
-#> Chain 1:                0.954 seconds (Total)
+#> Chain 1:  Elapsed Time: 0.288 seconds (Warm-up)
+#> Chain 1:                0.455 seconds (Sampling)
+#> Chain 1:                0.743 seconds (Total)
 #> Chain 1: 
 #> (Intercept)        Days 
 #>   251.36466    10.47946 

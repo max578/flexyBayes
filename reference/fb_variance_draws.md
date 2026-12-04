@@ -56,11 +56,11 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   head(fb_variance_draws(fit, 100L, seed = 1L))
 }
 #>              sigma   sd_site
-#> sample:1 0.9760408 0.7326052
-#> sample:2 0.9228542 0.5072924
-#> sample:3 0.8607892 1.0447303
-#> sample:4 0.7977874 1.0528051
-#> sample:5 1.1249304 0.8833104
-#> sample:6 0.7732239 1.3832980
+#> sample:1 0.9760408 0.7326057
+#> sample:2 0.9228543 0.5072933
+#> sample:3 0.8607892 1.0447297
+#> sample:4 0.7977872 1.0528045
+#> sample:5 1.1249300 0.8833105
+#> sample:6 0.7732236 1.3832959
 # }
 ```
