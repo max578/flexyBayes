@@ -131,6 +131,7 @@ test_that("a real brms fit carries its fixed-effect draws through", {
   # flexybayes_glm must attach the draws, or every test above is
   # exercising a fixture the package never builds.
   skip_if_not_installed("brms")
+  skip_if_not_long_tier()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   set.seed(42L)
   n <- 40L

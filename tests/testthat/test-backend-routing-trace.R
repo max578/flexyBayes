@@ -111,6 +111,7 @@ test_that("ADR 0024 (c): backend_decision()$rejected_routes lists non-chosen bac
 
 test_that("ADR 0024 (d): routing_policy_version is 'stage5a_v2' on fresh fits", {
   testthat::skip_if_not_installed("brms")
+  skip_if_not_long_tier()
   fx <- mk_routing_fit()
   bd <- backend_decision(fx$fit)
   expect_identical(bd$routing_policy_version, "stage5a_v2")
@@ -352,6 +353,7 @@ test_that("fb_brms() raises the approximate-scheme refusal, like the universal e
 
 test_that("ADR 0024 (j): two identical calls produce identical backend_decision traces (modulo draws)", {
   testthat::skip_if_not_installed("brms")
+  skip_if_not_long_tier()
   fx1 <- mk_routing_fit(seed = 7L)
   fx2 <- mk_routing_fit(seed = 7L)
   bd1 <- backend_decision(fx1$fit)
@@ -411,6 +413,7 @@ test_that("lgm_gate() with preflight: rule 11 trivially passes when INLA 3x with
 
 test_that("Legacy fit (no Stage 4 fields) accessor surfaces 8-field shape with NULL defaults", {
   testthat::skip_if_not_installed("brms")
+  skip_if_not_long_tier()
   fx <- mk_routing_fit()
   # Simulate a v0.3.5 fit by stripping the new fields.
   legacy <- fx$fit

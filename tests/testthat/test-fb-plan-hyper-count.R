@@ -75,6 +75,7 @@ skip_if_no_inla <- function() skip_if_not_installed("INLA")
 
 test_that("DEF-003: the plan says a main-plot model with one GxE variance fits, and it does", {
   skip_if_no_inla()
+  skip_if_not_long_tier()
   d <- .met_field_data()
   p <- .met_field_plan(d, "TRIAL:VARIETY")
 
@@ -89,6 +90,7 @@ test_that("DEF-003: the plan says a main-plot model with one GxE variance fits, 
 
 test_that("DEF-003: the plan says a main-plot model with GxE variance per state fits, and it does", {
   skip_if_no_inla()
+  skip_if_not_long_tier()
   d <- .met_field_data()
   p <- .met_field_plan(d, "diag(state_f):tv_f")
 
@@ -102,6 +104,7 @@ test_that("DEF-003: the plan says a main-plot model with GxE variance per state 
 
 test_that("DEF-003: the plan and the fit both take GxE variance per trial to INLA by empirical Bayes", {
   skip_if_no_inla()
+  skip_if_not_long_tier()
   d <- .met_field_data()
   p <- .met_field_plan(d, "diag(TRIAL):VARIETY")
   expect_identical(p$gate_outcome, "accept")
