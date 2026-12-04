@@ -126,7 +126,13 @@ test_that("a new program is built in a private folder, then moved into the cache
   testthat::local_mocked_bindings(.fb_stan_toolchain = function(...) "2.40.0")
   build_dirs <- character()
   testthat::local_mocked_bindings(
-    cmdstan_model = function(stan_file, dir = NULL, exe_file = NULL, compile = TRUE, ...) {
+    cmdstan_model = function(
+      stan_file,
+      dir = NULL,
+      exe_file = NULL,
+      compile = TRUE,
+      ...
+    ) {
       if (compile) {
         build_dirs <<- c(build_dirs, dir)
         exe_file <- file.path(dir, sub("\\.stan$", "", basename(stan_file)))
