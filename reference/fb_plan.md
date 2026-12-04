@@ -150,7 +150,7 @@ print(p1)
 #>   Backend requested:       auto
 #>   Backend chosen:          inla
 #>   Path:                    auto_inla_accept
-#>   Routing policy version:  stage5a_v1
+#>   Routing policy version:  stage5a_v2
 #>   Gate outcome:            accept
 #>   Aggregation:             not eligible (continuous_cell_key_data_dependent)
 #>   Cov validation policy:   n/a

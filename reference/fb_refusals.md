@@ -59,7 +59,7 @@ The `package` column names the package each reason belongs to:
 
 ``` r
 fb_refusals()
-#> flexyBayes refusal registry: 192 reasons
+#> flexyBayes refusal registry: 209 reasons
 #> 
 #>   [since 0.16.0] aggregate_argument_invalid
 #>       `aggregate` is not TRUE, FALSE or "auto".
@@ -270,6 +270,11 @@ fb_refusals()
 #>   [since 0.4.0] chol_not_triangular
 #>       vm(..., chol = ): the Cholesky factor is not lower-triangular.
 #> 
+#>   [since 0.20.0] chol_rank_invalid
+#>       The order k of chol(f, k) is not a whole number written in the
+#>       formula with 1 <= k <= the number of levels of f. chol(f) without
+#>       k is the full order.
+#> 
 #>   [since 0.16.0] classify_argument_not_supported
 #>       predict(classify = ) was given an argument of ASReml's predict()
 #>       that changes the default prediction rules or asks for output the
@@ -303,8 +308,8 @@ fb_refusals()
 #> 
 #>   [since 0.9.0] corh_no_equicorrelation_representation
 #>       corh(f):g, or cor(f), asks for one correlation shared by every
-#>       pair of levels. flexyBayes has no lowering for it on either
-#>       engine.
+#>       pair of levels. flexyBayes has no INLA or brms lowering for it,
+#>       and backend = "stan" fits it.
 #> 
 #>   [since 0.11.0.9000] correlated_covariance_requires_brms
 #>       An estimated correlation matrix (a correlated random slope (x |
@@ -336,10 +341,9 @@ fb_refusals()
 #>       that survives convergence checks and prints credible output.
 #> 
 #>   [since 0.9.0] dsum_structured_inner_unsupported
-#>       Residual dsum() with a structured inner term (ar1, us, ...).
-#>       flexyBayes represents dsum() only as a per-region heteroscedastic
-#>       variance, so a structured inner is refused instead of silently
-#>       reduced to a heteroscedastic residual.
+#>       Residual dsum() with an inner term other than units or the
+#>       separable ar1(r):ar1(c) field (ar1, us, ar1v, ...). It is refused
+#>       instead of silently reduced to a heteroscedastic residual.
 #> 
 #>   [since 0.5.0] engine_pin_backend_conflict
 #>       An engine pin (fb_inla / fb_brms) was given a `backend` argument
@@ -350,6 +354,19 @@ fb_refusals()
 #>       brms fit, where Stan sampling runs no bridge sampling. summary()
 #>       and the model manifest report the evidence as not available under
 #>       this reason.
+#> 
+#>   [since 0.20.0] fa_kernel_cannot_carry
+#>       Something beside a factor-analytic term that its likelihood
+#>       kernel does not carry: a second factor-analytic term, a family
+#>       other than the Gaussian on the identity link, or a relationship
+#>       matrix the kernel cannot read. The condition's `feature` names
+#>       which, and the message names the model to write instead.
+#> 
+#>   [since 0.20.0] fa_method_not_available
+#>       A method that reads a fit row by row, refused on a fit with a
+#>       factor-analytic term, whose effects are integrated out of the
+#>       likelihood and are not in the linear predictor the method reads.
+#>       The condition's `method` names the method.
 #> 
 #>   [since 0.9.0] fa_not_representable
 #>       A factor-analytic covariance written without a grouping factor,
@@ -379,6 +396,24 @@ fb_refusals()
 #>       fa() written without its rank. The rank is a number the user
 #>       chooses, so it is named separately from the general arity
 #>       refusal.
+#> 
+#>   [since 0.20.0] fa_rank_not_identified
+#>       A factor-analytic term fa(f, k):g whose loadings and free
+#>       specific variances outnumber the p(p + 1) / 2 distinct entries of
+#>       G for p levels of f. With every specific variance free this is
+#>       the Ledermann bound (p - k)^2 >= p + k. Above it the split of G
+#>       into common and specific parts is not identified. rr(f, k):g,
+#>       which has no specific variances, is bounded by k < p only.
+#> 
+#>   [since 0.20.0] fa_rank_not_validated
+#>       A factor-analytic term whose rank k has not passed flexyBayes's
+#>       validation for its kernel and surface (fa() or rr()). The term is
+#>       refused by name, with diag(f):g as the model to write instead.
+#> 
+#>   [since 0.20.0] fa_zero_invalid
+#>       The `zero` argument of fa(f, k, zero = ) does not name levels of
+#>       f as strings, each once, or it was given to rr(), whose specific
+#>       variances are all zero already.
 #> 
 #>   [since 0.13.0] factor_analytic_not_repeatable
 #>       A factor-analytic genotype-by-environment covariance, fa(f, k):g,
@@ -544,9 +579,9 @@ fb_refusals()
 #> 
 #>   [since 0.9.0] interaction_not_representable
 #>       An interaction of two structured terms that matches none of the
-#>       recognised interaction patterns, us(trait):vm(gen), say. It
-#>       parsed into the catalogue's generic-interaction node, which
-#>       flexyBayes has no lowering for on either engine.
+#>       interaction patterns the chosen engine fits, vm(g, K):ar1(t),
+#>       say. It parsed into the catalogue's generic-interaction node, and
+#>       the engine has no lowering for it.
 #> 
 #>   [since 0.14.0] isolated_process_died
 #>       A separate R process running an engine fit or a job of
@@ -687,6 +722,45 @@ fb_refusals()
 #>       univariate penalised splines only. This used to raise an untyped
 #>       names-attribute error from mgcv's call handling.
 #> 
+#>   [since 0.20.0] native_stan_cmdstan_below_floor
+#>       cmdstanr is set to a CmdStan older than the lowest version the
+#>       program's modules accept (2.40 for the package as a whole). The
+#>       refusal names both versions.
+#> 
+#>   [since 0.20.0] native_stan_cmdstan_not_found
+#>       cmdstanr is installed and finds no CmdStan installation, so the
+#>       native Stan route has nothing to compile with.
+#> 
+#>   [since 0.20.0] native_stan_known_matrix_invalid
+#>       The known matrix of a vm(g, K) term cannot be read on the native
+#>       Stan route: it is missing from known_matrices, is given in a form
+#>       other than a dense covariance, does not name every level of g in
+#>       matching row and column names, or is not a symmetric
+#>       positive-definite covariance over those levels.
+#> 
+#>   [since 0.20.0] native_stan_method_unavailable
+#>       A method the native Stan route does not have yet, predict() among
+#>       them, was called on a fit from that route. It is refused by name
+#>       instead of answered from another engine's code.
+#> 
+#>   [since 0.20.0] native_stan_not_lowered
+#>       The model has a family, term, residual, prior, offset or response
+#>       addition term that no native Stan module lowers, or data the
+#>       route does not carry. It is refused by name, never fitted as the
+#>       nearest model a module does lower.
+#> 
+#>   [since 0.20.0] native_stan_requires_cmdstanr
+#>       The native Stan route compiles and runs its program through
+#>       cmdstanr, which is in Suggests and not installed. The request is
+#>       refused before any program is written.
+#> 
+#>   [since 0.20.0] native_stan_us_without_inner_factor
+#>       A us(), corgh() or chol() term written with no inner factor, such
+#>       as us(env) alone, gives each level one effect, so the variances
+#>       and covariances among the levels rest on a single draw of those
+#>       effects. The native Stan route refuses it by name; us(env):g, the
+#>       structure repeated over the levels of g, is the form it fits.
+#> 
 #>   [since 0.10.0.9000] nested_index_name_collision
 #>       Fitting an interaction random effect on INLA generates an index
 #>       column, and the data already carries a column of that name.
@@ -812,6 +886,12 @@ fb_refusals()
 #>       does not have. Before 0.9.2 the call fell through unmatched and
 #>       every hyperparameter then took its emit-time default, so a
 #>       misspelt argument became a silently substituted prior.
+#> 
+#>   [since 0.21.0] prior_block_native_stan_only
+#>       A block prior, ridge_reml(), group_ridge(), horseshoe() or
+#>       r2d2m2() on b(c(...)), sent to INLA or brms. flexyBayes fits
+#>       block priors on the native Stan route only, so the other engines
+#>       refuse it by name instead of fitting another prior in its place.
 #> 
 #>   [since 0.9.2] prior_distribution_not_a_call
 #>       The right-hand side of a prior formula is not a distribution
@@ -951,6 +1031,18 @@ fb_refusals()
 #>   [since 0.4.0] smooth_variable_not_in_data
 #>       The variable inside a smooth term s(x) is not a column of `data`.
 #> 
+#>   [since 0.20.0] socket_draws_not_canonical
+#>       The draws hook of an engine registered through the engine socket
+#>       returned something other than a posterior::draws_array, or draws
+#>       missing a canonical variable the model implies. The missing
+#>       variables are named, and no fit is assembled from the draws.
+#> 
+#>   [since 0.20.0] socket_engine_cannot_fit
+#>       An engine registered through the engine socket was asked to fit a
+#>       model its capability check refuses, or one with a known
+#>       relationship matrix, which the socket does not pass to an engine.
+#>       The request is refused before the engine runs.
+#> 
 #>   [since 0.14.0] spatial_field_requires_ar1_field
 #>       plot(type = "spatial_field") draws the posterior mean of the
 #>       separable autoregressive field random = ~ ar1(row):ar1(col), and
@@ -958,12 +1050,14 @@ fb_refusals()
 #> 
 #>   [since 0.9.0] stan_cannot_represent_ar1_field
 #>       A random-side AR1 or separable AR1xAR1 latent field on brms.
-#>       flexyBayes builds the field on INLA only and has no brms lowering
-#>       for it.
+#>       flexyBayes builds the field on INLA, and on the native Stan route
+#>       for a Gaussian response, and has no brms lowering for it.
 #> 
 #>   [since 0.9.0] stan_cannot_represent_ar1_residual
 #>       flexyBayes has no brms lowering for an AR1 or separable AR1xAR1
-#>       residual covariance.
+#>       residual covariance. The native Stan route fits the separable
+#>       residual exactly for a Gaussian response, and INLA approximates
+#>       it.
 #> 
 #>   [since 0.5.0] stan_cannot_represent_structured_cov
 #>       flexyBayes has no brms lowering for a structured-covariance term
@@ -1008,6 +1102,13 @@ fb_refusals()
 #>       flexybayes_stream() fit that keeps fewer rows than it was fitted
 #>       to. The stream keeps only the first rows it read, so values
 #>       computed from them are not the values of the data.
+#> 
+#>   [since 0.20.0] structure_native_stan_only
+#>       A term written as idv(), corgh(), chol(), ar1v() or ar1h(), sent
+#>       to INLA or brms. Each reads into the IR node of id(), us() or
+#>       ar1() with a field naming its parameterisation, and flexyBayes
+#>       fits it on the native Stan route only, so the other engines
+#>       refuse it by name instead of fitting the plain structure.
 #> 
 #>   [since 0.4.0] tensor_smooth_unsupported
 #>       A tensor-product or multivariate smooth (te(), ti(), t2()) was

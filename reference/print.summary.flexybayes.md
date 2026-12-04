@@ -17,7 +17,8 @@ print(x, digits = 4L, ...)
 - x:
 
   A `summary.flexybayes` object, as returned by
-  [`summary()`](https://rdrr.io/r/base/summary.html) on a fitted model.
+  [`summary.flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/summary.flexybayes.md)
+  on a fitted model.
 
 - digits:
 

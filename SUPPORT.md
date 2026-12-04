@@ -4,9 +4,9 @@
 
 | Question | Where |
 |----|----|
-| How do I do X with flexyBayes? | [GitHub Issues](https://github.com/AAGI-AUS/flexyBayes/issues) |
-| I think this is a bug. | [Bug report](https://github.com/AAGI-AUS/flexyBayes/issues/new?template=bug_report.yml), with a [reprex](https://reprex.tidyverse.org) |
-| I would like a new feature, engine or model structure. | [Feature request](https://github.com/AAGI-AUS/flexyBayes/issues/new?template=feature_request.yml) |
+| How do I do X with flexyBayes? | [GitHub Issues](https://github.com/max578/flexyBayes/issues) |
+| I think this is a bug. | [Bug report](https://github.com/max578/flexyBayes/issues/new?template=bug_report.yml), with a [reprex](https://reprex.tidyverse.org) |
+| I would like a new feature, engine or model structure. | [Feature request](https://github.com/max578/flexyBayes/issues/new?template=feature_request.yml) |
 | A security problem | See [`SECURITY.md`](https://aagi-aus.github.io/flexyBayes/SECURITY.md). Please do **not** open a public issue. |
 | Bayesian mixed models in general | [Stan Forums](https://discourse.mc-stan.org/) or the [INLA discussion group](https://www.r-inla.org/contact-us), which are larger and more active than this project. |
 
@@ -21,7 +21,7 @@ and on the documentation site, not in the package tarball.
 | Primary maintainer | Max Moldovan, Adelaide University (email in `DESCRIPTION`) |
 | Number of maintainers | Not yet set |
 | Weekly maintenance hours | Not yet set |
-| Issue response time | None committed for 0.19.0 |
+| Issue response time | None committed for 0.21.2 |
 | Security response time | Acknowledgement within 7 days (see [`SECURITY.md`](https://aagi-aus.github.io/flexyBayes/SECURITY.md)) |
 | If the package is no longer maintained | Not yet set. The default is handover to AAGI. |
 

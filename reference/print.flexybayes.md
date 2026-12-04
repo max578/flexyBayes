@@ -3,8 +3,8 @@
 Reports the call the fit came from, the model the representation
 describes, the engine that ran it, the design and observation counts,
 and the main posterior quantities. Use
-[`summary()`](https://rdrr.io/r/base/summary.html) for the full
-coefficient and variance-component tables.
+[`summary.flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/summary.flexybayes.md)
+for the full coefficient and variance-component tables.
 
 ## Usage
 
@@ -41,5 +41,5 @@ The header closes with three lines read from
 thread settings (INLA's `num.threads`, or the chains, cores and threads
 per chain on brms, with `OMP_NUM_THREADS`). And the seed supplied, with
 the seed Stan ran with on brms.
-[`summary()`](https://rdrr.io/r/base/summary.html) opens with the same
-header.
+[`summary.flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/summary.flexybayes.md)
+opens with the same header.

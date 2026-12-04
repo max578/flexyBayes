@@ -35,12 +35,13 @@ fb_prior(...)
 
   Supported distribution families: `pc`, `half_normal`, `half_cauchy`,
   `student_t`, `normal`, `exponential`, `lkj`, `cauchy`, `gamma`,
-  `uniform`, and `pooled` (see "Partially pooled SDs" below).
-  `uniform()` on a variance component sits outside the PC-canonical
-  interlingua, but both active backends represent it faithfully on the
-  SD scale: the INLA backend via an expression-prior on the
-  log-precision, and brms as a bounded `uniform()` prior on each simple
-  random-effect (and residual) SD.
+  `uniform`, `pooled` (see "Partially pooled SDs" below), and the block
+  priors `ridge_reml`, `group_ridge`, `horseshoe` and `r2d2m2` (see
+  "Block priors" below). `uniform()` on a variance component sits
+  outside the PC-canonical interlingua, but both active backends
+  represent it faithfully on the SD scale: the INLA backend via an
+  expression-prior on the log-precision, and brms as a bounded
+  `uniform()` prior on each simple random-effect (and residual) SD.
 
 ## Value
 
@@ -150,6 +151,49 @@ because INLA cannot put a shared prior on separate variance parameters:
 `backend = "inla"` refuses with `pooled_prior_requires_brms`, and
 `backend = "auto"` uses brms. Printed output labels the fit "per-trial
 SDs partially pooled", with the `by` factor's name in place of "trial".
+
+## Block priors
+
+A block prior puts one prior on a set of fixed-effect coefficients,
+named by their fixed-formula term labels in `b()`:
+
+- `b(c("x1", "x2", "x3")) ~ ridge_reml(df = 3, scale = 1)`
+
+- `b(c("x1", "f")) ~ group_ridge(df = 3, scale = 1)`
+
+- `b(c("x1", "x2", "x3")) ~ horseshoe(p0 = 1)`
+
+- `b(c("x1", "x2", "x3")) ~ r2d2m2(mean_R2 = 0.5, prec_R2 = 2, cons_D2 = 0.5, decomposition = "dirichlet")`
+
+Each is stated on the standardised coefficient `b_j * sd(x_j) / sigma`,
+so the prior does not depend on the units of `x_j`, and the fit reports
+the coefficients on their original scale. A factor term in the set
+stands for its contrast columns, which `group_ridge()` shrinks as one
+group. `horseshoe()` requires `p0`, the prior guess at the number of
+non-zero coefficients in the set. The other arguments have the defaults
+shown, and `decomposition` is `"dirichlet"` or `"logistic_normal"`.
+Coefficients outside every block keep the fixed-effect prior they would
+otherwise have. The intercept cannot be in a block.
+
+Under `r2d2m2()` the R2 budget also covers the random terms. Each
+random-term standard deviation is set by its share of the budget and
+takes no prior of its own, so a prior row on one is refused. The budget
+refuses a model it cannot divide: one with an `fa()` term, a banded
+`chol(f, k)` term, a [`str()`](https://rdrr.io/r/utils/str.html) term
+over `us()`, a residual with no nugget, or a residual sectioned by
+`dsum(~ units | g)`.
+
+Fits with `r2d2m2()` often report divergent transitions on small data
+sets, more often under `decomposition = "logistic_normal"` than under
+`"dirichlet"`. Simulation-based calibration of both decompositions
+passed with these divergences present, and each such fit is flagged by
+the convergence check. See `KNOWN_ISSUES.md`, item 32.
+
+Only the native Stan route fits a block prior: `backend = "auto"` sends
+the model there, and `backend = "inla"` or `"brms"` refuses with
+`prior_block_native_stan_only`. A set of names with any other
+distribution is refused, since `normal()` and `student_t()` state one
+coefficient's own prior.
 
 ## Examples
 

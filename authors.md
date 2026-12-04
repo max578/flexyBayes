@@ -21,16 +21,16 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/AAGI-AUS/flexyBayes/blob/main/inst/CITATION)
+[`inst/CITATION`](https://github.com/max578/flexyBayes/blob/main/inst/CITATION)
 
 Moldovan M (2026). *flexyBayes: Bayesian Mixed Models with ASReml Syntax
-via INLA and brms*. R package version 0.19.0,
-<https://github.com/AAGI-AUS/flexyBayes>.
+via INLA and Stan*. R package version 0.21.2,
+<https://github.com/max578/flexyBayes>.
 
     @Manual{,
-      title = {flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and brms},
+      title = {flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and Stan},
       author = {Max Moldovan},
       year = {2026},
-      note = {R package version 0.19.0},
-      url = {https://github.com/AAGI-AUS/flexyBayes},
+      note = {R package version 0.21.2},
+      url = {https://github.com/max578/flexyBayes},
     }

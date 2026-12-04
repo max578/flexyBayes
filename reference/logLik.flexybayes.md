@@ -48,4 +48,5 @@ brms fits reach
 instead (brms's own `log_lik()`), and INLA fits reach
 [`logLik.flexybayes_inla()`](https://aagi-aus.github.io/flexyBayes/reference/logLik.flexybayes_inla.md),
 which states that INLA reports a marginal log-likelihood and returns
-`NA` with that message.
+`NA` with that message. A fit from the native Stan route is refused by
+name (`native_stan_method_unavailable`).

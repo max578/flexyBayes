@@ -133,11 +133,11 @@ if (requireNamespace("brms", quietly = TRUE) &&
 #> Chain 1: Iteration: 4800 / 5000 [ 96%]  (Sampling)
 #> Chain 1: Iteration: 5000 / 5000 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 0.475 seconds (Warm-up)
-#> Chain 1:                0.942 seconds (Sampling)
-#> Chain 1:                1.417 seconds (Total)
+#> Chain 1:  Elapsed Time: 0.368 seconds (Warm-up)
+#> Chain 1:                0.586 seconds (Sampling)
+#> Chain 1:                0.954 seconds (Total)
 #> Chain 1: 
 #> (Intercept)        Days 
-#>   251.32745    10.47849 
+#>   251.36466    10.47946 
 # }
 ```

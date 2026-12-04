@@ -1,4 +1,4 @@
-# flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and brms
+# flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and Stan
 
 `flexyBayes` lets you fit Bayesian mixed models using the formula syntax
 you already know from ASReml or `lme4`/`brms`, dispatched through one of
@@ -95,9 +95,9 @@ Useful links:
 
 - <https://aagi-aus.github.io/flexyBayes/>
 
-- <https://github.com/AAGI-AUS/flexyBayes>
+- <https://github.com/max578/flexyBayes>
 
-- Report bugs at <https://github.com/AAGI-AUS/flexyBayes/issues>
+- Report bugs at <https://github.com/max578/flexyBayes/issues>
 
 ## Author
 

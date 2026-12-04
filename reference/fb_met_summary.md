@@ -36,8 +36,8 @@ No active engine fits an `fa(env, k):gen` term: both refuse it with
 `factor_analytic_not_repeatable`. This function therefore always
 abstains (`met_summary_not_available`). What an active engine does
 report for a multi-environment trial is the variance components, through
-[`summary()`](https://rdrr.io/r/base/summary.html), and on brms the
-genotype-by-environment covariance of a
+[`summary.flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/summary.flexybayes.md),
+and on brms the genotype-by-environment covariance of a
 [`diag()`](https://rdrr.io/r/base/diag.html) or `us()` term through
 [`brms::VarCorr()`](https://rdrr.io/pkg/nlme/man/VarCorr.html).
 

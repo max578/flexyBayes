@@ -1,18 +1,18 @@
 # flexyBayes
 
 flexyBayes fits linear and generalised linear mixed models written in
-ASReml or brms syntax. It fits them with INLA, or with Stan through
-brms. If the chosen engine cannot fit a model, flexyBayes stops and says
-why.
+ASReml or brms syntax. It fits them with INLA, with Stan through brms,
+or with a Stan program of its own (`backend = "stan"`). If the chosen
+engine cannot fit a model, flexyBayes stops and says why.
 
-Version 0.19.0. Not on CRAN, and the functions may still change.
+Version 0.21.2. Not on CRAN, and the functions may still change.
 
 ## Installation
 
 ``` r
 
 install.packages(c("remotes", "knitr", "rmarkdown"))
-remotes::install_github("AAGI-AUS/flexyBayes", build_vignettes = TRUE)
+remotes::install_github("max578/flexyBayes", build_vignettes = TRUE)
 ```
 
 Keep `build_vignettes = TRUE`. Without it,
@@ -29,14 +29,26 @@ install.packages("INLA",
             INLA = "https://inla.r-inla-download.org/R/stable"))
 ```
 
+The native Stan route, `backend = "stan"`, needs cmdstanr, which is not
+on CRAN, and CmdStan 2.40 or later:
+
+``` r
+
+install.packages("cmdstanr",
+  repos = c("https://stan-dev.r-universe.dev", getOption("repos")))
+cmdstanr::install_cmdstan()
+```
+
 ## Dependencies
 
 flexyBayes needs R 4.1.0 or later. Its required packages install from
 CRAN with it. The two engines, INLA and brms, are optional, but at least
 one is needed. With `backend = "auto"`, a model INLA can fit goes to
-INLA when it is installed, and to brms otherwise. Packages used only by
-particular functions or vignettes are listed under Suggests in
-`DESCRIPTION`.
+INLA when it is installed, and to brms otherwise. A model with a
+structure only the native Stan route fits, such as `corh(f):g` or
+`chol(f):g`, goes to that route, which needs cmdstanr and CmdStan 2.40
+or later. Packages used only by particular functions or vignettes are
+listed under Suggests in `DESCRIPTION`.
 
 ## Example
 
@@ -85,31 +97,38 @@ The table lists the models at least one engine fits. Notes on each row,
 and the models neither engine fits, are in
 `system.file("KNOWN_ISSUES.md", package = "flexyBayes")`.
 
-| Model class | Spelling | INLA | brms |
-|----|----|:--:|:--:|
-| Gaussian LMM, simple random intercept | `random = ~ g` / `(1 \| g)` | fits | fits |
-| GLMM (binomial, Poisson, negative binomial, gamma, beta), simple random effect | `(1 \| g)` with `family =` | fits | fits |
-| Hurdle gamma (zero mass plus a positive gamma part) | `family = "hurdle_gamma"` | refuses | fits |
-| Ordinal regression (cumulative, continuation ratio) | `family = "cumulative"` / `family = "cratio"` | fits | fits |
-| Uncorrelated random slope | `(x \|\| g)` | fits | fits |
-| Factor-by-numeric fixed interaction | `y ~ f * x` with numeric `x` | fits | fits |
-| Correlated random slope | `(x \| g)` | refuses | fits |
-| Nested / interaction random effects, multi-stratum | `~ gen:env`, `~ env:rep:block` | fits | fits |
-| Heterogeneous variance by factor level | `~ diag(f):g`, `~ idh(f):g`, `~ at(f):g` | fits | fits |
-| Unstructured genotype-by-environment covariance | `~ us(f):g` | refuses | fits |
-| Heterogeneous residual by factor level | `residual = ~ dsum(~ units \| f)` / `~ at(f):units` | fits | fits |
-| Baseline heteroscedastic MET: iid genotype, iid genotype-by-environment and a sectioned residual | `random = ~ gen + gen:env` with the `dsum` residual | fits | fits |
-| Known-covariance genomic / pedigree random effect | `~ vm(g, K)`, `~ ped(a, A)` | fits | fits |
-| Separable AR1 spatial field | `random = ~ ar1(row):ar1(col)`, `random = ~ ar1(t)` | fits | refuses |
-| Per-trial separable AR1 field | `random = ~ id(trial):ar1(row):ar1(col)` | fits | refuses |
-| Grouped temporal AR1 field | `random = ~ ar1(t):g`, `~ g:ar1(t)`, `~ ar1(t):id(g)` | fits | refuses |
-| Univariate P-spline | `~ spl(x)` | fits | refuses |
-| Observation weights (Gaussian, identity link) | `weights = w` | fits | fits |
-| Exact sufficient-statistic aggregation (binomial, Poisson) | `aggregate = TRUE`, [`flexybayes_stream()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stream.md) | fits | n/a |
+| Model class | Spelling | INLA | brms | Native Stan |
+|----|----|:--:|:--:|:--:|
+| Gaussian LMM, simple random intercept | `random = ~ g` / `(1 \| g)` | fits | fits | `random = ~ g` fits. `(1 \| g)` refuses. |
+| GLMM (binomial, Poisson, negative binomial, gamma, beta), simple random effect | `(1 \| g)` with `family =` | fits | fits | refuses |
+| Hurdle gamma (zero mass plus a positive gamma part) | `family = "hurdle_gamma"` | refuses | fits | refuses |
+| Ordinal regression (cumulative, continuation ratio) | `family = "cumulative"` / `family = "cratio"` | fits | fits | refuses |
+| Uncorrelated random slope | `(x \|\| g)` | fits | fits | refuses |
+| Factor-by-numeric fixed interaction | `y ~ f * x` with numeric `x` | fits | fits | fits |
+| Correlated random slope | `(x \| g)` | refuses | fits | refuses |
+| Nested / interaction random effects, multi-stratum | `~ gen:env`, `~ env:rep:block` | fits | fits | `~ gen:env` fits. `~ env:rep:block` refuses. |
+| Heterogeneous variance by factor level | `~ diag(f):g`, `~ idh(f):g`, `~ at(f):g` | fits | fits | fits |
+| Unstructured genotype-by-environment covariance | `~ us(f):g` | refuses | fits | fits |
+| Heterogeneous variances with one shared correlation | `~ corh(f):g` | refuses | refuses | fits |
+| Heterogeneous residual by factor level | `residual = ~ dsum(~ units \| f)` / `~ at(f):units` | fits | fits | fits |
+| Baseline heteroscedastic MET: iid genotype, iid genotype-by-environment and a sectioned residual | `random = ~ gen + gen:env` with the `dsum` residual | fits | fits | fits |
+| Multi-trait covariance | `~ us(trait):vm(gen, K)` | refuses | refuses | fits |
+| Known-covariance genomic / pedigree random effect | `~ vm(g, K)`, `~ ped(a, A)` | fits | fits | fits |
+| Separable AR1 spatial field | `random = ~ ar1(row):ar1(col)`, `random = ~ ar1(t)` | fits | refuses | fits |
+| Per-trial separable AR1 field | `random = ~ id(trial):ar1(row):ar1(col)` | fits | refuses | refuses |
+| Grouped temporal AR1 field | `random = ~ ar1(t):g`, `~ g:ar1(t)`, `~ ar1(t):id(g)` | fits | refuses | fits |
+| Univariate P-spline | `~ spl(x)` | fits | refuses | refuses |
+| Observation weights (Gaussian, identity link) | `weights = w` | fits | fits | refuses |
+| Exact sufficient-statistic aggregation (binomial, Poisson) | `aggregate = TRUE`, [`flexybayes_stream()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stream.md) | fits | n/a | refuses |
 
 `fits`: the engine fits it, and a test checks the fit. `refuses`:
 flexyBayes stops with a message saying why and what to use instead.
-`n/a`: the request does not apply to that engine.
+`n/a`: the request does not apply to that engine. The Native Stan
+column, `backend = "stan"`, is read from the code by
+tools/generate_capability_matrix.R: `fits` where the native route takes
+the spelling through to compiling its program, `refuses` where it stops
+with a reason code. TRANSLATION.md gives each spelling’s reason code and
+the priors its program states.
 
 ## Documentation
 
@@ -126,26 +145,26 @@ The manual is in the package vignettes listed below.
 
 ## Reporting problems
 
-Please report bugs at <https://github.com/AAGI-AUS/flexyBayes/issues>,
+Please report bugs at <https://github.com/max578/flexyBayes/issues>,
 with a reproducible example and the output of
 [`sessionInfo()`](https://rdrr.io/r/utils/sessionInfo.html).
 
 ## Contributing
 
 Fixes, documentation and discussion of new features are welcome. See
-[CONTRIBUTING.md](https://github.com/AAGI-AUS/flexyBayes/blob/main/CONTRIBUTING.md)
+[CONTRIBUTING.md](https://github.com/max578/flexyBayes/blob/main/CONTRIBUTING.md)
 for the development setup and the test tiers. The project follows the
 [Code of
-Conduct](https://github.com/AAGI-AUS/flexyBayes/blob/main/CODE_OF_CONDUCT.md).
+Conduct](https://github.com/max578/flexyBayes/blob/main/CODE_OF_CONDUCT.md).
 
 ## Citation
 
     @software{flexyBayes,
       title  = {flexyBayes: Bayesian Mixed Models with ASReml Syntax
-                via INLA and brms},
+                via INLA and Stan},
       author = {Moldovan, Max},
       year   = {2026},
-      url    = {https://github.com/AAGI-AUS/flexyBayes}
+      url    = {https://github.com/max578/flexyBayes}
     }
 
 ## Acknowledgement
@@ -157,4 +176,4 @@ Corporation (GRDC) under projects CUR2210-005OPX and UOA2301-005OPX.
 ## Licence
 
 MIT. See
-[LICENSE.md](https://github.com/AAGI-AUS/flexyBayes/blob/main/LICENSE.md).
+[LICENSE.md](https://github.com/max578/flexyBayes/blob/main/LICENSE.md).

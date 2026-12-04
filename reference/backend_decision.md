@@ -27,7 +27,7 @@ compatibility.
 
 - `backend`:
 
-  Character, one of `"inla"`, `"brms"`.
+  Character, one of `"inla"`, `"brms"`, `"stan"`.
 
 - `path`:
 
@@ -61,7 +61,7 @@ compatibility.
 
 - `routing_policy_version`:
 
-  Character, e.g., `"stage5a_v1"`. Recorded for reproducibility: a
+  Character, e.g., `"stage5a_v2"`. Recorded for reproducibility: a
   policy change bumps this string.
 
 ## Examples

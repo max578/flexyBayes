@@ -19,22 +19,23 @@ Most arguments and terms carry over unchanged.
 
 | ASReml-R | flexyBayes | Engine |
 |----|----|----|
-| `asreml(fixed = yield ~ gen, random = ~ rep, data = d)` | `flexybayes(fixed = yield ~ gen, random = ~ rep, data = d)` | INLA or brms |
-| `random = ~ rep + rep:block` | the same | INLA or brms |
-| `random = ~ diag(env):gen`, `~ at(env):gen` | the same | INLA or brms |
-| `random = ~ at(design, "split"):mainplot` | the same | INLA or brms |
-| `random = ~ us(env):gen` | the same | brms |
-| `residual = ~ dsum(~ units \| env)` | the same | INLA or brms |
-| `random = ~ diag(trial):gen`, `residual = ~ dsum(~ units \| trial)` on many trials | the same, but INLA uses empirical Bayes past 15 variance parameters | INLA or brms |
+| `asreml(fixed = yield ~ gen, random = ~ rep, data = d)` | `flexybayes(fixed = yield ~ gen, random = ~ rep, data = d)` | INLA, brms or native Stan |
+| `random = ~ rep + rep:block` | the same | INLA, brms or native Stan |
+| `random = ~ diag(env):gen`, `~ at(env):gen` | the same | INLA, brms or native Stan |
+| `random = ~ at(design, "split"):mainplot` | the same | INLA, brms or native Stan |
+| `random = ~ us(env):gen` | the same | brms or native Stan |
+| `random = ~ corh(env):gen` | the same | native Stan |
+| `residual = ~ dsum(~ units \| env)` | the same | INLA, brms or native Stan |
+| `random = ~ diag(trial):gen`, `residual = ~ dsum(~ units \| trial)` on many trials | the same, but INLA uses empirical Bayes past 15 variance parameters | INLA, brms or native Stan |
 | none: ASReml estimates each trial’s variances on their own | `prior = fb_prior(sd(group = "trial:gen", by = "trial") ~ pooled(...))` | brms |
-| `random = ~ units`, `residual = ~ ar1(row):ar1(col)` | `random = ~ ar1(row):ar1(col)` | INLA |
-| `residual = ~ ar1(row):ar1(col)`, with no `units` | the same | INLA |
+| `random = ~ units`, `residual = ~ ar1(row):ar1(col)` | `random = ~ ar1(row):ar1(col)` | INLA or native Stan |
+| `residual = ~ ar1(row):ar1(col)`, with no `units` | the same | INLA or native Stan |
 | `random = ~ at(trial):ar1(row):ar1(col)` | the same | INLA |
 | `weights = wt` (a column name) | `weights = d$wt` (a vector) | INLA or brms |
 | `predict(m, classify = "gen")`, `gen` fixed or random | `predict(fit, classify = "gen")` | INLA or brms |
 | a trial the fit has not seen | `predict(fit, newdata = d_new, allow_new_levels = TRUE, mean_by = ~ trial)` | INLA or brms |
-| `vpredict(m, h2 ~ V1 / (V1 + V2))` | `vpredict(fit, h2 ~ sd_gen^2 / (sd_gen^2 + sigma^2))` | INLA or brms |
-| `summary(m)$varcomp` | `summary(fit)$varcomp` | INLA or brms |
+| `vpredict(m, h2 ~ V1 / (V1 + V2))` | `vpredict(fit, h2 ~ sd_gen^2 / (sd_gen^2 + sigma^2))` | INLA, brms or native Stan |
+| `summary(m)$varcomp` | `summary(fit)$varcomp` | INLA, brms or native Stan |
 
 Three differences run through the rest of the page.
 
@@ -97,9 +98,9 @@ fit_alpha <- flexybayes(
 summary(fit_alpha)$varcomp[, c("component", "estimate", "conf.low",
                                "conf.high", "note")]
 #>      component  estimate  conf.low conf.high              note
-#> 1        sigma 0.2996943 0.2321706 0.3848505                  
-#> 2       sd_rep 0.8698708 0.1668384 3.1545241 weakly identified
-#> 3 sd_rep:block 0.2681673 0.1421129 0.4469493
+#> 1        sigma 0.2996940 0.2321714 0.3848507                  
+#> 2       sd_rep 0.8698637 0.1668371 3.1544618 weakly identified
+#> 3 sd_rep:block 0.2681674 0.1421129 0.4469444
 ```
 
 ASReml, asreml(yield ~ gen, random = ~ rep + rep:block):
@@ -125,9 +126,9 @@ data.frame(
   flexybayes = unname(med[c("sd_rep", "sd_rep:block", "sigma")]^2)
 )
 #>   component     asreml flexybayes
-#> 1       rep 0.11396119 0.37033237
-#> 2 rep:block 0.06195183 0.06736870
-#> 3  residual 0.08523612 0.08796735
+#> 1       rep 0.11396119 0.37033343
+#> 2 rep:block 0.06195183 0.06736922
+#> 3  residual 0.08523612 0.08796695
 ```
 
 The residual and block variances agree to within 10%. The replicate
@@ -158,7 +159,7 @@ rnd(head(both))
 #> 5 G05   5.04     0.276       5.04         0.627
 #> 6 G06   4.54     0.276       4.54         0.628
 max(abs(both$flexybayes - both$asreml))
-#> [1] 0.001461847
+#> [1] 0.001463224
 ```
 
 The means agree to within 0.0015. The posterior standard deviations are
@@ -477,7 +478,7 @@ The posterior median and the REML estimate agree to the second decimal.
 
 `us(env):gen` estimates every genotype variance and every covariance
 between environments. flexyBayes fits estimated correlation matrices on
-brms only, and INLA refuses the term by name:
+brms and on the native Stan route, and INLA refuses the term by name:
 
 ``` r
 
@@ -554,10 +555,10 @@ fit_field <- flexybayes(yield ~ rep, random = ~ gen + ar1(row):ar1(col),
                         data = serp, verbose = FALSE)
 summary(fit_field)$spatial_field
 #>                         parameter      median       lower       upper
-#> 1 correlation along row (rho_row)   0.9890324   0.9704036   0.9962942
-#> 2 correlation along col (rho_col)   0.8062943   0.5390735   0.9287542
-#> 3          field SD (sigma_field) 190.2227807 109.5873345 345.4879599
-#> 4             nugget SD (sigma_e)  41.1773030  35.7047855  47.5723757
+#> 1 correlation along row (rho_row)   0.9877619   0.9672441   0.9958208
+#> 2 correlation along col (rho_col)   0.7752132   0.4742299   0.9183206
+#> 3          field SD (sigma_field) 174.8547305 101.8864599 315.3438216
+#> 4             nugget SD (sigma_e)  41.2116822  35.6619415  47.7961941
 ```
 
 The same correlations appear in `summary(fit)$varcomp` as `rho_row` and
@@ -582,9 +583,9 @@ data.frame(
                         med[["rho_RANGE"]]), 3)
 )
 #>           asreml_term asreml flexybayes
-#> 1         ROW:RANGE!R  0.605      0.621
-#> 2   ROW:RANGE!ROW!cor  0.574      0.581
-#> 3 ROW:RANGE!RANGE!cor  0.405      0.409
+#> 1         ROW:RANGE!R  0.605      0.611
+#> 2   ROW:RANGE!ROW!cor  0.574      0.573
+#> 3 ROW:RANGE!RANGE!cor  0.405      0.402
 ```
 
 The field variance (`sd_spatial` squared) and both correlations agree to
@@ -612,21 +613,21 @@ data.frame(
 )
 #>                            asreml_term asreml flexybayes
 #> 1            at(TRIAL, 'T1'):ROW:RANGE  0.649      0.666
-#> 2    at(TRIAL, 'T1'):ROW:RANGE!ROW!cor  0.720      0.723
-#> 3  at(TRIAL, 'T1'):ROW:RANGE!RANGE!cor  0.179      0.177
-#> 4            at(TRIAL, 'T2'):ROW:RANGE  0.234      0.241
-#> 5    at(TRIAL, 'T2'):ROW:RANGE!ROW!cor  0.463      0.453
-#> 6  at(TRIAL, 'T2'):ROW:RANGE!RANGE!cor  0.465      0.460
-#> 7            at(TRIAL, 'T3'):ROW:RANGE  0.923      0.941
-#> 8    at(TRIAL, 'T3'):ROW:RANGE!ROW!cor  0.806      0.804
-#> 9  at(TRIAL, 'T3'):ROW:RANGE!RANGE!cor  0.512      0.508
-#> 10                             units!R  0.107      0.105
+#> 2    at(TRIAL, 'T1'):ROW:RANGE!ROW!cor  0.720      0.712
+#> 3  at(TRIAL, 'T1'):ROW:RANGE!RANGE!cor  0.179      0.167
+#> 4            at(TRIAL, 'T2'):ROW:RANGE  0.234      0.251
+#> 5    at(TRIAL, 'T2'):ROW:RANGE!ROW!cor  0.463      0.418
+#> 6  at(TRIAL, 'T2'):ROW:RANGE!RANGE!cor  0.465      0.435
+#> 7            at(TRIAL, 'T3'):ROW:RANGE  0.923      0.912
+#> 8    at(TRIAL, 'T3'):ROW:RANGE!ROW!cor  0.806      0.785
+#> 9  at(TRIAL, 'T3'):ROW:RANGE!RANGE!cor  0.512      0.479
+#> 10                             units!R  0.107      0.093
 max(abs(fb_value / asr$component - 1))
-#> [1] 0.03060834
+#> [1] 0.1338799
 ```
 
 Both columns give variances, not standard deviations, for the field and
-residual rows. Every parameter is within 4% of ASReml’s estimate.
+residual rows. Every parameter is within 14% of ASReml’s estimate.
 
 ## Predicting a trial the fit has not seen
 
@@ -689,7 +690,6 @@ refused <- function(...) {
 d <- besag
 c(
   fa = refused(yield ~ env, random = ~ fa(env, 1):gen, data = d),
-  corh = refused(yield ~ env, random = ~ corh(env):gen, data = d),
   dsum_ar1 = refused(yield ~ env, random = ~ gen,
                      residual = ~ dsum(~ ar1(rep) | env), data = d),
   us_on_inla = refused(yield ~ env, random = ~ us(env):gen, data = two,
@@ -702,28 +702,19 @@ c(
                           random = ~ at(TRIAL):ar1(ROW):ar1(RANGE),
                           data = ref_at$data$at_field, backend = "brms")
 )
-#>                                       fa 
-#>         "factor_analytic_not_repeatable" 
-#>                                     corh 
-#> "corh_no_equicorrelation_representation" 
-#>                                 dsum_ar1 
-#>      "dsum_structured_inner_unsupported" 
-#>                               us_on_inla 
-#>    "correlated_covariance_requires_brms" 
-#>                              field_twice 
-#>         "ar1_residual_with_random_field" 
-#>                          residual_ar1_1d 
-#>         "ar1_residual_not_representable" 
-#>                            at_field_brms 
-#>        "stan_cannot_represent_ar1_field"
+#>                                    fa                              dsum_ar1 
+#>      "factor_analytic_not_repeatable"   "dsum_structured_inner_unsupported" 
+#>                            us_on_inla                           field_twice 
+#> "correlated_covariance_requires_brms"      "ar1_residual_with_random_field" 
+#>                       residual_ar1_1d                         at_field_brms 
+#>      "ar1_residual_not_representable"     "stan_cannot_represent_ar1_field"
 ```
 
 | ASReml construct | Why flexyBayes refuses it | What to write instead |
 |----|----|----|
-| `fa(env, k):gen` | On simulated trials with a known covariance, the genetic-correlation intervals of INLA fits covered the true value less often than required, and there is no factor-analytic lowering for brms (`inst/TRANSLATION.md` has the measurements) | `diag(env):gen`, or `us(env):gen` on brms for a few environments |
-| `corh(env):gen` | No lowering on either engine | `diag(env):gen`, or `us(env):gen` on brms |
+| `fa(env, k):gen`, `rr(env, k):gen` | On simulated trials with a known covariance, the genetic-correlation intervals of INLA fits covered the true value less often than required, there is no factor-analytic lowering for brms (`inst/TRANSLATION.md` has the measurements), and the native Stan route refuses every rank because none has passed its validation. `rr()` is read as `fa()` | `diag(env):gen`, or `us(env):gen` on brms or native Stan for a few environments |
 | `dsum(~ ar1(x) \| env)` | Reducing it to one variance per section would drop the structure written | `dsum(~ units \| env)` |
-| `us(env):gen` with `backend = "inla"` | On INLA the fitted covariance did not match REML and changed when the response was rescaled (`inst/TRANSLATION.md`) | `backend = "auto"` or `"brms"` |
+| `us(env):gen` with `backend = "inla"` | On INLA the fitted covariance did not match REML and changed when the response was rescaled (`inst/TRANSLATION.md`) | `backend = "auto"`, `"brms"` or `"stan"` |
 | `random = ~ ar1(row):ar1(col)` with `residual = ~ ar1(row):ar1(col)` | The same field written twice | one of the two |
 | `residual = ~ ar1(t)` | A one-dimensional residual with no nugget, which flexyBayes does not fit | `random = ~ ar1(t)`, which adds an independent plot error |
 | `at(trial):ar1(row):ar1(col)` with `backend = "brms"` | brms has no AR1 x AR1 field | `backend = "inla"` |

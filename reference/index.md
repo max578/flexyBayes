@@ -213,6 +213,19 @@ here for completeness.
 - [`confint(`*`<flexybayes_glm>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/confint.flexybayes_glm.md)
   : Credible intervals for flexybayes_glm
 
+- [`confint(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`prior_summary(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`canonical_names(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`fb_as_draws_simple(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`as_draws(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`as_draws_df(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`as_draws_matrix(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`predict(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`fitted(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`residuals(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  [`fb_log_posterior(`*`<flexybayes_stan>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stan.md)
+  : Methods for a fit on the native Stan route
+
 - [`vcov(`*`<flexybayes>`*`)`](https://aagi-aus.github.io/flexyBayes/reference/vcov.flexybayes.md)
   : Extract variance-covariance matrix of fixed effects
 
@@ -325,4 +338,4 @@ Genomic selection and the cross-engine genomic accessors.
 - [`flexyBayes`](https://aagi-aus.github.io/flexyBayes/reference/flexyBayes-package.md)
   [`flexyBayes-package`](https://aagi-aus.github.io/flexyBayes/reference/flexyBayes-package.md)
   : flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and
-  brms
+  Stan

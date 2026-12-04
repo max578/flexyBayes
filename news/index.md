@@ -1,5 +1,187 @@
 # Changelog
 
+## flexyBayes 0.21.2
+
+- [`fb_marginal_cov()`](https://aagi-aus.github.io/flexyBayes/reference/fb_marginal_cov.md)
+  builds V again for a fit with `vm(g, K)` or `ped(g, A)`. Since 0.20.0
+  it looked for the term under its old names and refused, as the term is
+  now named `sd_vm_<g>`.
+- On `backend = "stan"`, two R sessions that compile the same new
+  program at the same time each build it in a folder of their own and
+  move the result into the cache. Before, both wrote the cached file at
+  once, which could leave an executable that macOS refuses to run, and
+  every later fit of that program reported that no chain finished.
+- The source repository is now <https://github.com/max578/flexyBayes>,
+  with a mirror at `AAGI-AUS/flexyBayes`. Install with
+  `remotes::install_github("max578/flexyBayes")` and report issues
+  there. The website stays at <https://aagi-aus.github.io/flexyBayes/>.
+
+## flexyBayes 0.21.1
+
+- On `backend = "stan"`, `vm(g, K)` and a `vm()` inside
+  [`str()`](https://rdrr.io/r/utils/str.html) or a composed term now
+  give an effect to every level of `K`, including levels with no rows in
+  the data. A message names those levels. Before, such levels were
+  dropped without a word.
+- On `backend = "inla"`, the refusal of `vm(g, precision = Q)` when `Q`
+  names levels without rows now names those levels and points to
+  `backend = "stan"`. Before, it said the factor carried only the levels
+  with rows and asked for a smaller matrix.
+- On `backend = "stan"`, a missing response on a model that only the
+  native Stan route fits is no longer refused with advice to use INLA,
+  which cannot fit that model either.
+
+## flexyBayes 0.21.0
+
+- Block priors on fixed-effect coefficients, on the native Stan route:
+  `fb_prior(b(c("x1", "x2", "x3")) ~ ridge_reml())`, and in the same way
+  `group_ridge()`, `horseshoe(p0 = 1)` and `r2d2m2()`. Each is stated on
+  the standardised coefficient, so it does not depend on the units of
+  the covariates. `backend = "auto"` sends such a model to Stan. INLA
+  and brms refuse it with `prior_block_native_stan_only`.
+- Under `r2d2m2()` the R2 budget also sets each random-term standard
+  deviation, as its share of the budget, and a prior row on one is
+  refused. Shares are defined for random intercepts (`g`, `id()`,
+  `ide()`, `idv()`), interactions such as `A:B`, and
+  [`diag()`](https://rdrr.io/r/base/diag.html), `vm()`, `ped()`, `us()`,
+  `corgh()`, [`chol()`](https://rdrr.io/r/base/chol.html), `corh()`,
+  [`cor()`](https://rdrr.io/r/stats/cor.html) and `ar1()` terms, and for
+  the terms composed from them. A model with an `fa()` term, a banded
+  `chol(f, k)` term, a [`str()`](https://rdrr.io/r/utils/str.html) term
+  over `us()`, or a residual with no nugget or sectioned by `dsum()` is
+  refused by name.
+- `r2d2m2()` fits often report divergent transitions on small data sets.
+  Simulation-based calibration holds with them present. See
+  `KNOWN_ISSUES.md`, item 32.
+- `ped(g, A)` now fits on the native Stan route, as `vm(g, A)` does.
+- A model on more than 100,000 rows with a random term written `id()`,
+  `ide()` or `idv()` is no longer refused before fitting as
+  `representation_unknown_for_preflight`. The memory check now sizes
+  such a term as a random intercept.
+- `mcmc_verbose` now shows the sampler’s progress on `backend = "stan"`.
+  It was ignored on that route before.
+- `inst/TRANSLATION.md` lists what flexyBayes adds beyond ASReml in a
+  table of its own, apart from the translations of ASReml structures.
+  The block shrinkage priors `ridge_reml()`, `group_ridge()`,
+  `horseshoe()` and `r2d2m2()` now have a row there.
+
+## flexyBayes 0.20.1
+
+- No change to what the package fits or returns.
+- `R CMD check` takes less time on CRAN. Twelve tests that read the
+  package’s own source files or check its test helpers now run only in
+  the full local suite, where they ran before as well.
+- The source code follows one formatting style throughout.
+
+## flexyBayes 0.20.0
+
+- New native Stan route, `backend = "stan"`: flexyBayes writes its own
+  Stan program for the model and samples it through cmdstanr. cmdstanr
+  is in Suggests and installs from <https://stan-dev.r-universe.dev>,
+  and the route needs CmdStan 2.40 or later. It fits a Gaussian response
+  written in ASReml syntax with `id()`,
+  [`diag()`](https://rdrr.io/r/base/diag.html), `idh()`, `at()`,
+  `cor(f):g`, `corh(f):g`, `ar1()` and `vm(g, K)` random terms, the
+  structures in the items below and the default `units` residual, and
+  refuses any other part of a model by name. The fit has class
+  `flexybayes_stan`. [`print()`](https://rdrr.io/r/base/print.html),
+  [`summary()`](https://rdrr.io/r/base/summary.html),
+  [`coef()`](https://rdrr.io/r/stats/coef.html),
+  [`ranef()`](https://aagi-aus.github.io/flexyBayes/reference/ranef.md),
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html),
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
+  [`residuals()`](https://rdrr.io/r/stats/residuals.html) and
+  [`confint()`](https://rdrr.io/r/stats/confint.html) work as on the
+  other engines. `as_draws()`, `as_draws_df()` and `as_draws_matrix()`
+  keep the chains, and
+  [`canonical_names()`](https://aagi-aus.github.io/flexyBayes/reference/canonical_names.md)
+  lists the names of the draws.
+  [`predict()`](https://rdrr.io/r/stats/predict.html),
+  [`logLik()`](https://rdrr.io/r/stats/logLik.html) and
+  [`fb_log_posterior()`](https://aagi-aus.github.io/flexyBayes/reference/fb_log_posterior.md)
+  are refused by name.
+  [`prior_summary()`](https://aagi-aus.github.io/flexyBayes/reference/prior_summary.md)
+  reads back every prior the program states. The fixed effects are flat
+  unless `prior_fixed_sd` is given, which states normal(0,
+  `prior_fixed_sd`) on every coefficient, as on the other engines.
+  `return_code = TRUE` returns the program without compiling it.
+- `vm(g, K)` is now named `sd_vm_<g>` and `r_vm_<g>[<level>]` on every
+  engine, where it was `sd_<g>` on brms and `sd_<g>_id` on INLA, and
+  [`ranef()`](https://aagi-aus.github.io/flexyBayes/reference/ranef.md)
+  labels its block `vm_<g>`. `ped(g, A)`, its ASReml 3 spelling, takes
+  the same names on INLA and brms. Code that reads `sd_<g>` from such a
+  fit, in
+  [`vpredict()`](https://aagi-aus.github.io/flexyBayes/reference/vpredict.md)
+  for example, uses the new name. `vm(g, K) + ide(g)` fits on the native
+  route.
+- On INLA, every AR1 correlation carries a uniform prior on (-1, 1), the
+  prior the native Stan route states, in place of INLA’s default, which
+  puts more mass near -1 and 1.
+  [`prior_summary()`](https://aagi-aus.github.io/flexyBayes/reference/prior_summary.md)
+  names each correlation slot it read back, `rho:rho_row` for example,
+  and no longer lists the correlations as INLA’s own default. The
+  per-trial field `at(trial):ar1(row):ar1(col)` moves up to 0.39
+  posterior SDs from ASReml on the reference trials (`KNOWN_ISSUES.md`,
+  item 27).
+- With `backend = "auto"`, a model with a structure only the native Stan
+  route fits ([`cor()`](https://rdrr.io/r/stats/cor.html), `corh()`,
+  [`str()`](https://rdrr.io/r/utils/str.html), `idv()`, `corgh()`,
+  [`chol()`](https://rdrr.io/r/base/chol.html), `ar1v()`, `ar1h()`, or a
+  Kronecker composition INLA and brms refuse) goes to that route, and
+  [`fb_plan()`](https://aagi-aus.github.io/flexyBayes/reference/fb_plan.md)
+  reports the same route and the same refusal as the fit. The fit is
+  refused by name when cmdstanr or CmdStan is missing, or when the route
+  does not fit that structure. Fits record routing policy `stage5a_v2`.
+- The native Stan route fits `us(f):g`, and `corgh(f):g` and the
+  full-order `chol(f):g` as the same covariance under the same priors.
+  `corgh()` reports standard deviations and correlations, and
+  [`chol()`](https://rdrr.io/r/base/chol.html) ASReml’s Cholesky
+  parameters (`U_*`, `D_*`). `idv(f)` fits as `id(f)` and reports
+  ASReml’s name `sd_f!f`. `us()`, `corgh()` or
+  [`chol()`](https://rdrr.io/r/base/chol.html) with no inner factor is
+  refused by name.
+- `chol(f, k):g` with k below w - 1 fits on the native route as a banded
+  Cholesky covariance, with a half-normal prior on the square root of
+  each diagonal entry and normal(0, 1) on each band entry.
+  `chol(f, w - 1)` and `chol(f, w)` fit as the full-order `chol(f)`. The
+  banded form is checked against ASReml on simulated data only
+  (`KNOWN_ISSUES.md`, item 31).
+- The native Stan route fits plain interaction random terms `A:B` (also
+  written `id(A):id(B)` or `ide(A):B`) as one effect for each
+  combination of levels in the data, named `sd_A:B`, the name ASReml’s
+  `A:B` component maps to. A term of three or more factors is refused by
+  name.
+- The native Stan route fits `str(~ g + g:x, ~ us(2):id(g))`, the same
+  model as `(x | g)` and named as it is, and the Kronecker product of an
+  outer [`diag()`](https://rdrr.io/r/base/diag.html), `idh()`, `at()`,
+  `us()`, `corgh()`, [`chol()`](https://rdrr.io/r/base/chol.html),
+  [`cor()`](https://rdrr.io/r/stats/cor.html), `corh()` or `ar1()`
+  structure with an inner `id()`, `vm(g, K)` or `ar1()` structure,
+  `id(f):vm(g, K)` in either order included. Other compositions are
+  refused by name.
+- The native Stan route fits these residuals exactly:
+  `dsum(~ units | f)` with one standard deviation per level, the AR1 x
+  AR1 field with no nugget and each missing plot sampled as a parameter,
+  `dsum(ar1(f):ar1(g) | s)` with one field per section, and `ar1v()` and
+  `ar1h()`. INLA approximates the field with no nugget by a nugget held
+  very small.
+
+## flexyBayes 0.19.1
+
+- A `student_t()` prior on `b()` now reaches brms with the location it
+  states. Before, brms received the prior centred at zero whatever
+  location was given. Fits that stated no location, or a location of
+  zero, are unchanged. INLA refuses this prior by name, as before.
+- The warning for a spatial field that collapsed on INLA no longer
+  suggests refitting on brms, which refuses every AR1 field. It names
+  the routes that exist.
+- [`fb_kfold()`](https://aagi-aus.github.io/flexyBayes/reference/fb_kfold.md)
+  no longer prints INLA’s note about the identity link once per fold.
+- The message INLA gives when it refuses a model points to the vignette
+  that lists what the package fits,
+  [`vignette("flexyBayes-03-syntax")`](https://aagi-aus.github.io/flexyBayes/articles/flexyBayes-03-syntax.md),
+  instead of a help page that does not exist.
+
 ## flexyBayes 0.19.0
 
 - Two ordinal families: `family = "cumulative"` (proportional odds) and
@@ -2798,9 +2980,8 @@ provider-requiring test is gated on the provider being present.
   side was required to name a column, so every peer’s ordinary spelling
   (`lm`, `lme4`, `brms` and ASReml all evaluate it) was refused with
   “Response variable not found in data” (reported as issue
-  [\#14](https://github.com/AAGI-AUS/flexyBayes/issues/14)). The
-  left-hand side is evaluated against the data when it does not name a
-  column.
+  [\#14](https://github.com/max578/flexyBayes/issues/14)). The left-hand
+  side is evaluated against the data when it does not name a column.
 
   The refusal was the visible half. The quiet half was worse. Several
   consumers read `data[[fb$response]]` behind a guard that returned

@@ -4,7 +4,9 @@ The exact posterior of any function of the fitted variance components: a
 heritability, a genetic correlation, a variance ratio, a repeatability.
 Each functional is written as a two-sided formula whose left side names
 the result and whose right side is an expression over the component
-names that [`summary()`](https://rdrr.io/r/base/summary.html) reports.
+names that
+[`summary.flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/summary.flexybayes.md)
+reports.
 
 ## Usage
 

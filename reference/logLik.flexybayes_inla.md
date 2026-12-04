@@ -1,8 +1,9 @@
 # Log-likelihood of a per-row INLA fit (not computed)
 
 INLA reports a *marginal* log-likelihood (the model evidence, available
-through [`summary()`](https://rdrr.io/r/base/summary.html)), not the
-*conditional* model log-likelihood that the
+through
+[`summary.flexybayes_inla()`](https://aagi-aus.github.io/flexyBayes/reference/summary.flexybayes_inla.md)),
+not the *conditional* model log-likelihood that the
 [`logLik()`](https://rdrr.io/r/stats/logLik.html) generic denotes and
 that the brms backend exposes. Returning the marginal quantity under the
 `logLik` name would conflate two different things, so this method

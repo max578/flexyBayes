@@ -5,6 +5,9 @@ plus per-parameter value transforms where applicable (e.g., the INLA
 precision-to-SD `sqrt(1/prec)` transform applied to hyperparameter draws
 before they are renamed). The canonical convention follows brms
 (`(Intercept)`, `<term>`, `sd_<group>`, `sigma`, `r_<group>[<level>]`).
+A known relationship matrix `vm(g, K)`, or `ped(g, A)`, is named apart
+from any other term on `g`, as `sd_vm_<g>` and `r_vm_<g>[<level>]`, on
+every engine.
 
 ## Usage
 

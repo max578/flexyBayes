@@ -2,14 +2,14 @@
 
 ## Supported versions
 
-Security fixes are made on the 0.19.x line (0.19.0 and later 0.19.x
+Security fixes are made on the 0.21.x line (0.21.2 and later 0.21.x
 releases) and on the latest CRAN release once there is one. Older
 versions are not patched.
 
 | Version          | Supported                             |
 |------------------|---------------------------------------|
-| 0.18.x           | yes                                   |
-| 0.10.x to 0.17.x | best effort                           |
+| 0.21.x           | yes                                   |
+| 0.10.x to 0.20.x | best effort                           |
 | 0.3.x to 0.9.x   | best effort (never released publicly) |
 | \< 0.3           | no                                    |
 
@@ -32,7 +32,7 @@ The maintainer will:
     embargo from the first acknowledgement.
 
 If you have had no response within these times, open a public GitHub
-issue at <https://github.com/AAGI-AUS/flexyBayes/issues>, without
+issue at <https://github.com/max578/flexyBayes/issues>, without
 sensitive details, asking whether the report arrived.
 
 ## Scope

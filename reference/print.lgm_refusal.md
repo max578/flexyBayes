@@ -34,8 +34,9 @@ whether or not the model contained one, and a two-argument override
 incantation. The R Journal review of 0.10.0 read one of these and said
 so. A refusal is read by someone who wanted a fit, so it now carries the
 reasons and one route onward, `rule_id` and `diagnostic` stay on the
-object for anything that wants to branch on them, and `?lgm_gate`
-documents the override.
+object for anything that wants to branch on them, and the footer names
+the syntax vignette, which lists what the package fits and the
+alternative to each refused spelling.
 
 ## See also
 

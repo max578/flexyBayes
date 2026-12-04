@@ -6,7 +6,7 @@ documentation improvements and discussion of new features are welcome.
 ## Bug reports and feature requests
 
 Please use the GitHub issue tracker:
-<https://github.com/AAGI-AUS/flexyBayes/issues>.
+<https://github.com/max578/flexyBayes/issues>.
 
 A report is easiest to act on when it includes:
 
