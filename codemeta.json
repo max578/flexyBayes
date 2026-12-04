@@ -8,7 +8,7 @@
   "codeRepository": "https://github.com/max578/flexyBayes",
   "issueTracker": "https://github.com/max578/flexyBayes/issues",
   "license": "https://spdx.org/licenses/MIT",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "programmingLanguage": {
     "@type": "ComputerLanguage",
     "name": "R",
@@ -525,7 +525,7 @@
       ],
       "name": "flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and Stan",
       "url": "https://github.com/max578/flexyBayes",
-      "description": "R package version 0.21.1"
+      "description": "R package version 0.21.2"
     }
   ],
   "releaseNotes": "https://github.com/max578/flexyBayes/blob/main/NEWS.md",

@@ -9,7 +9,7 @@ or brms syntax. It fits them with INLA, with Stan through brms, or with a
 Stan program of its own (`backend = "stan"`). If the chosen engine cannot fit
 a model, flexyBayes stops and says why.
 
-Version 0.21.1. Not on CRAN, and the functions may still change.
+Version 0.21.2. Not on CRAN, and the functions may still change.
 
 ## Installation
 

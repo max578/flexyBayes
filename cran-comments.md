@@ -1,6 +1,6 @@
 ## Submission
 
-This is a new submission of flexyBayes 0.21.1.
+This is a new submission of flexyBayes 0.21.2.
 
 flexyBayes fits mixed models written in ASReml-style or brms-style formula
 syntax with one of three inference engines: INLA, brms (Stan), or a native

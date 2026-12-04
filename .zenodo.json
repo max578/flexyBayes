@@ -3,7 +3,7 @@
   "description": "<p>An R package for specifying mixed models in ASReml-style or brms-style formula syntax and estimating admitted structures via INLA, brms (Stan), or a native Stan route that writes its own Stan program and samples it through cmdstanr. Variance components use a weakly informative half-normal prior on the standard-deviation scale by default, with penalised-complexity (Simpson et al. 2017), bounded-uniform, half-Cauchy and other priors available. The supported surface includes common Gaussian and generalised-response families, baseline genotype-by-environment terms, per-level residual variances, separable AR1 spatial fields on INLA, genomic and pedigree precision models, and univariate P-splines. Factor-analytic genotype-by-environment covariance, fa() and rr(), is refused by name on every engine in this release, the native Stan route included. Other unsupported structures raise typed refusals naming the nearest alternative.</p>",
   "upload_type": "software",
   "license": "MIT",
-  "version": "0.21.1",
+  "version": "0.21.2",
   "creators": [
     {
       "name": "Moldovan, Max",
