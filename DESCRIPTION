@@ -24,8 +24,8 @@ Description: Specify a wide class of linear and generalized linear mixed models 
     covariance/residual structures including genotype-by-environment variances, per-level residual variances, and known-covariance genomic and
     pedigree matrices among others.
 License: MIT + file LICENSE
-URL: https://aagi-aus.github.io/flexyBayes/, https://github.com/AAGI-AUS/flexyBayes
-BugReports: https://github.com/AAGI-AUS/flexyBayes/issues
+URL: https://aagi-aus.github.io/flexyBayes/, https://github.com/max578/flexyBayes
+BugReports: https://github.com/max578/flexyBayes/issues
 Depends:
     R (>= 4.1.0)
 Imports:

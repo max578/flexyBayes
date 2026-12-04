@@ -40,7 +40,7 @@
 test_that("the README install line names the package's own repository", {
   root <- .rh_root()
   repo <- .rh_github_repo(root)
-  expect_identical(repo, "AAGI-AUS/flexyBayes")
+  expect_identical(repo, "max578/flexyBayes")
 
   for (readme in c("README.Rmd", "README.md")) {
     block <- .rh_install_block(.rh_read(root, readme))

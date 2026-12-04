@@ -729,4 +729,4 @@ two-part model with the parts fitted jointly.
 - Validate against ASReml or `lme4` on a `barrero.maize` subset before
   claiming a class is supported, and add the result to `inst/validation/`.
 
-Issues are tracked at <https://github.com/AAGI-AUS/flexyBayes/issues>.
+Issues are tracked at <https://github.com/max578/flexyBayes/issues>.

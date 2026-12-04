@@ -21,8 +21,8 @@ authors:
 version: 0.21.1
 date-released: "2026-12-01"
 license: MIT
-repository-code: "https://github.com/AAGI-AUS/flexyBayes"
-url: "https://github.com/AAGI-AUS/flexyBayes"
+repository-code: "https://github.com/max578/flexyBayes"
+url: "https://github.com/max578/flexyBayes"
 keywords:
   - bayesian-statistics
   - mixed-models

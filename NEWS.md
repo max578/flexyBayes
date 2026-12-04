@@ -8,6 +8,10 @@
   into the cache. Before, both wrote the cached file at once, which could
   leave an executable that macOS refuses to run, and every later fit of
   that program reported that no chain finished.
+* The source repository is now <https://github.com/max578/flexyBayes>, with
+  a mirror at `AAGI-AUS/flexyBayes`. Install with
+  `remotes::install_github("max578/flexyBayes")` and report issues there. The
+  website stays at <https://aagi-aus.github.io/flexyBayes/>.
 
 # flexyBayes 0.21.1
 

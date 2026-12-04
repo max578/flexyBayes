@@ -89,8 +89,8 @@ B., Yao, Y., Kennedy, L., Gabry, J., Bürkner, P.-C., & Modrák, M.
 Useful links:
 \itemize{
   \item \url{https://aagi-aus.github.io/flexyBayes/}
-  \item \url{https://github.com/AAGI-AUS/flexyBayes}
-  \item Report bugs at \url{https://github.com/AAGI-AUS/flexyBayes/issues}
+  \item \url{https://github.com/max578/flexyBayes}
+  \item Report bugs at \url{https://github.com/max578/flexyBayes/issues}
 }
 
 }

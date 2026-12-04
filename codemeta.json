@@ -5,8 +5,8 @@
   "description": "Specify a wide class of linear and generalized linear mixed models using familiar 'ASReml' or 'brms'-style formula syntax, and estimate them via 'INLA' or 'brms' ('Stan'). Returns results in formats compatible with the standard R modelling ecosystem including 'summary()', 'emmeans' and 'marginaleffects'. The package supports a range of responses from the exponential family (and a few beyond this), along with a few random effects covariance/residual structures including genotype-by-environment variances, per-level residual variances, and known-covariance genomic and pedigree matrices among others.",
   "name": "flexyBayes: Bayesian Mixed Models with 'ASReml' Syntax via 'INLA' and 'Stan'",
   "relatedLink": "https://aagi-aus.github.io/flexyBayes/",
-  "codeRepository": "https://github.com/AAGI-AUS/flexyBayes",
-  "issueTracker": "https://github.com/AAGI-AUS/flexyBayes/issues",
+  "codeRepository": "https://github.com/max578/flexyBayes",
+  "issueTracker": "https://github.com/max578/flexyBayes/issues",
   "license": "https://spdx.org/licenses/MIT",
   "version": "0.21.1",
   "programmingLanguage": {
@@ -524,12 +524,12 @@
         }
       ],
       "name": "flexyBayes: Bayesian Mixed Models with ASReml Syntax via INLA and Stan",
-      "url": "https://github.com/AAGI-AUS/flexyBayes",
+      "url": "https://github.com/max578/flexyBayes",
       "description": "R package version 0.21.1"
     }
   ],
-  "releaseNotes": "https://github.com/AAGI-AUS/flexyBayes/blob/main/NEWS.md",
-  "readme": "https://github.com/AAGI-AUS/flexyBayes/blob/main/README.md",
+  "releaseNotes": "https://github.com/max578/flexyBayes/blob/main/NEWS.md",
+  "readme": "https://github.com/max578/flexyBayes/blob/main/README.md",
   "applicationCategory": "Statistics",
   "keywords": [
     "bayesian-statistics",

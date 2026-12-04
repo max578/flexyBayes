@@ -25,7 +25,7 @@
   "communities": [],
   "related_identifiers": [
     {
-      "identifier": "https://github.com/AAGI-AUS/flexyBayes",
+      "identifier": "https://github.com/max578/flexyBayes",
       "relation": "isSupplementTo",
       "resource_type": "software"
     }

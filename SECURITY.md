@@ -31,7 +31,7 @@ The maintainer will:
    embargo from the first acknowledgement.
 
 If you have had no response within these times, open a public GitHub issue
-at <https://github.com/AAGI-AUS/flexyBayes/issues>, without sensitive
+at <https://github.com/max578/flexyBayes/issues>, without sensitive
 details, asking whether the report arrived.
 
 ## Scope
