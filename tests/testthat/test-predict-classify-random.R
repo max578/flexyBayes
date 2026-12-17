@@ -127,6 +127,7 @@ test_that("the oracle check flags a shifted, narrowed or reordered table", {
 
 test_that("RCB, gen random: classify = 'gen' agrees with ASReml on INLA", {
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   tab <- predict(.cr_rcb(), classify = "gen")
@@ -146,6 +147,7 @@ test_that("RCB, gen random: classify = 'gen' agrees with ASReml on INLA", {
 test_that("a random term naming a factor outside classify is ignored", {
   # rep:block names block, which is in neither classify nor the fixed part.
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   fit <- .cr_fit("rcb_blk", yield ~ rep, ~ gen + rep:block, ref$data$rcb)
@@ -157,6 +159,7 @@ test_that("a random term naming a factor outside classify is ignored", {
 
 test_that("MET: classify = 'gen' averages gen:county over county, as ASReml", {
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   tab <- predict(.cr_met(), classify = "gen")
@@ -168,6 +171,7 @@ test_that("MET: classify = 'gen' averages gen:county over county, as ASReml", {
 
 test_that("MET: classify = 'gen:county' agrees with ASReml on INLA", {
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   tab <- predict(.cr_met(), classify = "gen:county")
@@ -183,6 +187,7 @@ test_that("a gen:county cell with no data is predicted as ASReml does", {
   # Every plot of G01 in C1 is removed. The cell's effect has no node in
   # INLA's field and is drawn from the term's distribution.
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   fit <- .cr_fit(
@@ -214,6 +219,7 @@ test_that("with the variances held at REML, the table reproduces ASReml", {
   # SEs move by at most 0.5% and shrinkage by about 1%: 0.02 SE and a
   # width ratio within 1%.
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   vc <- sqrt(ref$met$varcomp)
@@ -256,6 +262,7 @@ test_that("with the variances held at REML, the table reproduces ASReml", {
 test_that("DEF-203: gen fixed, gen:county random includes gen:county", {
   # Variances held within 0.5% of REML, as in the test above.
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   vc <- sqrt(ref$met_fixed$varcomp)
@@ -288,6 +295,7 @@ test_that("DEF-203: gen fixed, gen:county random includes gen:county", {
 
 test_that("gen fixed, gen:county random agrees with ASReml by default", {
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   fit <- .cr_fit(
@@ -324,6 +332,7 @@ test_that("a fixed classify with no random term keeps the emmeans table", {
 
 test_that("the banner names the random terms, the averaged and the ignored", {
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   ref <- .cr_ref()
   fit <- .cr_fit("rcb_blk", yield ~ rep, ~ gen + rep:block, ref$data$rcb)
@@ -428,6 +437,7 @@ test_that("the ASReml-argument refusal is reached through predict()", {
 
 test_that("a non-identity link with a random classify term is refused", {
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   d <- .cr_ref()$data$rcb
   d$count <- round(10 * d$yield)
@@ -446,6 +456,7 @@ test_that("a random factor with no usable term is refused", {
   # rep is not fixed here, so rep:block names a variable the rules ignore
   # and there is no term to predict block from.
   skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
   skip_on_cran()
   fit <- .cr_fit("blk_only", yield ~ 1, ~ gen + rep:block, .cr_ref()$data$rcb)
   cnd <- tryCatch(predict(fit, classify = "block"), error = function(e) e)

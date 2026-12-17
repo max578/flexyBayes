@@ -81,10 +81,11 @@ jobs:
           # the system libraries that its sf and units dependencies load.
           # BH and RcppEigen are rstan's LinkingTo only, so a binary install
           # leaves them out, and brms needs their headers to compile each model.
+          # INLA samples a posterior through sn, which it only suggests.
           extra-packages: >-
             any::testthat, any::withr, any::pkgload, any::lme4, any::agridat,
             any::mgcv, any::brms, any::MASS, any::posterior, any::sommer,
-            any::emmeans, any::fmesher, any::BH, any::RcppEigen
+            any::emmeans, any::fmesher, any::BH, any::RcppEigen, any::sn
           dependencies: '"hard"'
 
       - name: Install INLA

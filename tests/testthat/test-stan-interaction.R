@@ -172,7 +172,7 @@ test_that("the auto route still sends A:B to INLA", {
 
 # Names ------------------------------------------------------------------------
 
-test_that("the names are those of the INLA route, brms and the ASReml bank", {
+test_that("the names are those of the INLA route and the ASReml bank", {
   d <- ai_data()
   ir <- ai_ir(~ g + g:h, d)
   map <- .fb_stan_canonical_map(ir, "(Intercept)")
@@ -186,7 +186,7 @@ test_that("the names are those of the INLA route, brms and the ASReml bank", {
     .fb_inla_index_specs(ir, d)[["g_h_id"]]$levels,
     ir$random_terms[[2L]]$stan_levels
   )
-  # The standard deviation is the one INLA's and brms's mappers name.
+  # The standard deviation is the one INLA's mapper names.
   inla <- list(
     inla = list(
       summary.fixed = data.frame(mean = 0, row.names = "(Intercept)"),
@@ -198,15 +198,6 @@ test_that("the names are those of the INLA route, brms and the ASReml bank", {
   )
   expect_identical(
     unname(.mapper_inla(inla, ir)$map[["Precision for g_h_id"]]),
-    "sd_g:h"
-  )
-  local_mocked_bindings(
-    .fb_brms_draws_matrix = function(x) {
-      matrix(0, 1L, 1L, dimnames = list(NULL, "sd_g:h__Intercept"))
-    }
-  )
-  expect_identical(
-    unname(.mapper_brms_via_stan(list(brms = TRUE), ir)$map),
     "sd_g:h"
   )
 
@@ -259,6 +250,20 @@ test_that("the names are those of the INLA route, brms and the ASReml bank", {
     )
     expect_setequal(components, .ap_component_name(b$term))
   }
+})
+
+test_that("the standard deviation is the one brms's mapper names", {
+  skip_if_not_installed("posterior")
+  ir <- ai_ir(~ g + g:h, ai_data())
+  local_mocked_bindings(
+    .fb_brms_draws_matrix = function(x) {
+      matrix(0, 1L, 1L, dimnames = list(NULL, "sd_g:h__Intercept"))
+    }
+  )
+  expect_identical(
+    unname(.mapper_brms_via_stan(list(brms = TRUE), ir)$map),
+    "sd_g:h"
+  )
 })
 
 test_that("the names check fails when the levels run with A fastest", {

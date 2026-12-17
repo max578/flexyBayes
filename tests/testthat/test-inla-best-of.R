@@ -334,7 +334,9 @@ test_that("flexybayes() keeps the better fit from a separate process and says so
   expect_equal(rec$mlik_range, 2, tolerance = 1e-3)
   # The marginal likelihood recorded is the one the returned fit reports.
   expect_equal(rec$mlik[[2L]], unname(fit$inla$mlik[1L, 1L]), tolerance = 1e-8)
-  expect_equal(unname(rec$sd_rel_diff[["site"]]), 0.1, tolerance = 1e-3)
+  # Repeated INLA fits move this by up to about 1e-4. Dividing by the larger
+  # SD would give 0.091, and comparing variances 0.21.
+  expect_equal(unname(rec$sd_rel_diff[["site"]]), 0.1, tolerance = 1e-2)
   printed <- utils::capture.output(print(fit))
   expect_true(any(grepl(
     "Best of  : fit 2 of 3 kept (highest marginal likelihood)",

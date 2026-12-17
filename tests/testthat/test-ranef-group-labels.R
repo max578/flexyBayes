@@ -11,6 +11,7 @@
 
 test_that("a nested term keeps its own name in ranef()", {
   skip_if_not_installed("INLA")
+  skip_if_not_installed("agridat")
   skip_on_cran()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   data(john.alpha, package = "agridat")
@@ -34,6 +35,7 @@ test_that("a plain grouping factor is left alone", {
   # named, which is the common case and the one a blanket rewrite would
   # break.
   skip_if_not_installed("INLA")
+  skip_if_not_installed("agridat")
   skip_on_cran()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   data(john.alpha, package = "agridat")

@@ -90,6 +90,7 @@
 test_that("DC-09 guard: fb_plan() names the route the fit takes", {
   skip_on_cran()
   skip_if_not_installed("INLA")
+  skip_if_not_installed("brms")
   withr::local_options(
     flexyBayes.silence_default_prior_note = TRUE,
     flexyBayes.silence_weak_identification_warning = TRUE,
