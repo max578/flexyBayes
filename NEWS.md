@@ -1,3 +1,40 @@
+# flexyBayes 0.21.3
+
+This release corrects wrong numbers that 0.21.2 and earlier versions returned,
+most of them without a message. If you used one of the calls below, run it
+again. A saved fit gives the right numbers once the package is updated, except
+where an item asks for a refit.
+
+* On `backend = "inla"`, a missing value inside a call in the fixed part, such
+  as `I(x^2)` or `log(x)`, was fitted as zero. So was a value that the call
+  itself makes missing, as `log(x)` does at a negative `x`. Both are now
+  refused as a missing covariate is (`missing_covariate_not_supported`), on
+  every engine. `na_action = list(y = "include", x = "omit")` drops those rows
+  and says how many. Refit any INLA model with such a term and such rows.
+* That setting now drops the `weights` of the rows it drops. A weighted model
+  stopped before.
+* `predict(newdata = )` on an INLA fit computed `scale(x)` from the new rows,
+  not from the rows of the fit. It also dropped contrasts set on a factor, and
+  misread a covariate named like a level of a factor, as `N0` beside a factor
+  `N` with a level `0`. The same applied to `predict(classify = )`,
+  `predict(allow_new_levels = TRUE)`, `model.matrix(fit, newdata)`, ordinal
+  predictions, emmeans and marginaleffects.
+* `predict(newdata = )` on an INLA fit left out a row with a missing covariate,
+  and with an offset in the model gave the other rows wrong values. The row now
+  keeps its place, with `NA`. A missing value in the offset is still refused.
+* `marginaleffects::predictions(newdata = )` returned extra rows when the new
+  rows lacked a level of a factor, and `avg_predictions()` averaged over them.
+* A grouping column named `sigma` took the prior of the residual standard
+  deviation. On `backend = "inla"` this happened with priors stated in
+  `fb_prior()`, and on `backend = "stan"` under `r2d2m2()`, since 0.21.0. Both
+  are now refused by name: rename the column and refit.
+* `fb_refit()` repeats a fit made with `prior_vc_sd`. It stopped before.
+* `flexybayes_stream()` reads a delimited file again. It failed on every CSV.
+  A file with a line break inside a quoted field is refused
+  (`stream_source_invalid`): write it as `.fst`.
+* An object named `rhat`, `ess_bulk` or `ess_tail` in the workspace no longer
+  stops a native Stan fit, or removes the convergence record of a brms fit.
+
 # flexyBayes 0.21.2
 
 * `fb_marginal_cov()` builds V again for a fit with `vm(g, K)` or
