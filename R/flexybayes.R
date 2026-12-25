@@ -257,6 +257,10 @@
 #'   missing observation. It refuses by name under every setting
 #'   (`response_not_finite`). Set it to `NA` to treat it as missing.
 #'
+#'   A call in the fixed part, such as `I(x^2)` or `log(x)`, counts as a
+#'   predictor. It is missing where it gives `NA` or `NaN`, as `log(x)` does
+#'   at a negative `x`.
+#'
 #'   The argument also accepts the object an ASReml user already writes,
 #'   `asreml::na.method(y = , x = )`, and the bare list of the same shape
 #'   for readers without an asreml licence:
@@ -843,12 +847,28 @@ flexybayes <- function(
   # so the recorded call carries the native word for any spelling: an
   # asreml na.method() value, a bare list, or a string.
   na_policy <- .fb_normalise_na_action(na_action)
+  # The weights are a vector beside the data, so each row carries its number
+  # through the missing-data layer and takes its own weight after it.
+  if (!is.null(weights)) {
+    data[[.FB_WEIGHT_ROW_COL]] <- seq_len(nrow(data))
+  }
   na_meta <- .fb_apply_na_action(fb, data, na_policy)
   data <- .fb_known_variance_fill(
     fb,
     na_meta$data,
     na_meta$meta$n_cells_completed
   )
+  if (!is.null(weights)) {
+    aligned <- .fb_weights_follow_rows(
+      fb,
+      data,
+      weights,
+      na_meta$meta$n_cells_completed
+    )
+    fb <- aligned$fb
+    data <- aligned$data
+    weights <- aligned$weights
+  }
   # The preflight size estimates read this row count, which must be that
   # of the augmented data.
   if (!is.null(fb$data_summary)) {

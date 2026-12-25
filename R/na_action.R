@@ -562,6 +562,10 @@
 # The default (`x = "fail"`) is ASReml's own default, and it is the
 # setting that refuses. `x = "include"` is the one ASReml behaviour this
 # package will not reproduce.
+#
+# A call in the fixed part, such as I(x^2) or log(x), is read by its value: a
+# row is missing when the call gives NA or NaN there, whether or not its
+# columns hold a value.
 .fb_apply_covariate_policy <- function(fb, data, x_policy) {
   cov_vars <- setdiff(intersect(.fb_model_vars(fb), names(data)), fb$response)
   bad_cov <- cov_vars[vapply(
@@ -569,11 +573,15 @@
     function(v) anyNA(data[[v]]),
     logical(1)
   )]
-  if (length(bad_cov) == 0L) {
+  gaps <- c(
+    lapply(stats::setNames(bad_cov, bad_cov), function(v) is.na(data[[v]])),
+    .fb_missing_in_calls(fb, data)
+  )
+  if (length(gaps) == 0L) {
     return(list(data = data, n_dropped = 0L))
   }
 
-  named <- paste(bad_cov, collapse = ", ")
+  named <- paste(names(gaps), collapse = ", ")
 
   if (identical(x_policy, "fail")) {
     stop(.fb_refusal_condition(
@@ -617,11 +625,7 @@
   }
 
   # x = "omit": drop the affected rows, and say what went.
-  drop_rows <- Reduce(
-    `|`,
-    lapply(bad_cov, function(v) is.na(data[[v]])),
-    init = rep(FALSE, nrow(data))
-  )
+  drop_rows <- Reduce(`|`, gaps)
   n_dropped <- sum(drop_rows)
   warning(
     "flexyBayes: dropped ",
@@ -638,6 +642,31 @@
   data <- data[!drop_rows, , drop = FALSE]
   rownames(data) <- NULL
   list(data = data, n_dropped = as.integer(n_dropped))
+}
+
+
+# .fb_missing_in_calls(): the rows on which a call of the fixed part has no
+# value.
+#
+# Returns a list named by the calls that have such rows, each a logical
+# vector over the rows of `data`. A call that cannot be evaluated here has the
+# missing rows of its columns: poly() stops on a missing value.
+.fb_missing_in_calls <- function(fb, data) {
+  trms <- stats::terms(.fb_to_fixed_only_formula(fb))
+  variables <- as.list(attr(stats::delete.response(trms), "variables"))[-1L]
+  calls <- Filter(is.call, variables)
+  names(calls) <- vapply(calls, deparse1, character(1))
+  gaps <- lapply(calls, function(call) {
+    value <- tryCatch(
+      suppressWarnings(eval(call, data, globalenv())),
+      error = function(e) data[intersect(all.vars(call), names(data))]
+    )
+    if (NROW(value) != nrow(data)) {
+      return(logical(nrow(data)))
+    }
+    unname(rowSums(is.na(as.data.frame(value))) > 0L)
+  })
+  Filter(any, gaps)
 }
 
 
@@ -692,4 +721,32 @@
     call. = FALSE
   )
   invisible(NULL)
+}
+
+
+# The column that numbers the rows of a weighted model's data while the
+# missing-data layer drops and adds rows.
+.FB_WEIGHT_ROW_COL <- "flexybayes_weight_row"
+
+# .fb_weights_follow_rows(): the weights of the rows the model is fitted to.
+#
+# A row dropped under `omit` drops its weight. A cell the design grid adds,
+# the last `n_added` rows, has no response and so no likelihood, and takes
+# weight 1. A vector left at its first length would stop the engines.
+#
+# @noRd
+# @keywords internal
+.fb_weights_follow_rows <- function(fb, data, weights, n_added) {
+  rows <- data[[.FB_WEIGHT_ROW_COL]]
+  data[[.FB_WEIGHT_ROW_COL]] <- NULL
+  aligned <- as.numeric(weights)[rows]
+  if (n_added > 0L) {
+    aligned[length(aligned) - seq_len(n_added) + 1L] <- 1
+  }
+  for (i in seq_along(fb$addition_terms)) {
+    if (identical(fb$addition_terms[[i]]$type %||% "", "weights")) {
+      fb$addition_terms[[i]]$values <- aligned
+    }
+  }
+  list(fb = fb, data = data, weights = aligned)
 }

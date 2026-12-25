@@ -322,6 +322,10 @@ A response value that is \code{NaN} or infinite, as \code{log(0)} gives, is not 
 missing observation. It refuses by name under every setting
 (\code{response_not_finite}). Set it to \code{NA} to treat it as missing.
 
+A call in the fixed part, such as \code{I(x^2)} or \code{log(x)}, counts as a
+predictor. It is missing where it gives \code{NA} or \code{NaN}, as \code{log(x)} does
+at a negative \code{x}.
+
 The argument also accepts the object an ASReml user already writes,
 \code{asreml::na.method(y = , x = )}, and the bare list of the same shape
 for readers without an asreml licence:
