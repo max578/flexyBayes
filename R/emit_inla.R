@@ -636,6 +636,7 @@ emit_inla <- function(
   # keyed by group / smoother var ("sigma" for residual). We thread
   # the per-term entries into f(..., hyper = list(prec = ...)) and
   # the "sigma" entry into control.family (residual precision).
+  .fb_inla_refuse_sigma_name(fb, known_matrices)
   hyper_ctrl <- if (inherits(fb$priors, "fb_prior")) {
     priors_to_inla(fb$priors)
   } else if (.fb_prior_scalar_supplied(fb, "vc_sd")) {
@@ -3150,6 +3151,39 @@ emit_inla <- function(
     return(NULL)
   }
   setdiff(cols, "(Intercept)")
+}
+
+
+# Refuse stated priors on a Gaussian model whose grouping column or spline
+# variable is called `sigma`.
+#
+# priors_to_inla() keys the residual standard deviation as "sigma" and a
+# random term by its variable, so under that name one prior would replace the
+# other. The package default states the same prior on both.
+.fb_inla_refuse_sigma_name <- function(fb, known_matrices = list()) {
+  if (
+    !inherits(fb$priors, "fb_prior") ||
+      !is.null(attr(fb$priors, "fb_prior_default_scale")) ||
+      !.fb_family_has_brms_sigma(fb$family)
+  ) {
+    return(invisible(TRUE))
+  }
+  reads <- .build_inla_formula(
+    fb,
+    known_matrices = known_matrices,
+    with_slots = TRUE
+  )[["reads"]]
+  if (!"sigma" %in% reads$key) {
+    return(invisible(TRUE))
+  }
+  stop(.fb_refusal_condition(
+    reason_code = "prior_target_unsupported",
+    message = paste0(
+      "The model has a random term on a column named `sigma`, which is also ",
+      "the name of the residual standard deviation in fb_prior(). INLA would ",
+      "be given one prior for both. Rename that column in the data."
+    )
+  ))
 }
 
 

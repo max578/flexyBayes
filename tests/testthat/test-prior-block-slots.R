@@ -448,3 +448,40 @@ test_that("r2d2m2() refuses a grouping column named as the residual SD", {
   }
   expect_null(lower(~g, prior))
 })
+
+test_that("INLA refuses stated priors when a grouping column is `sigma`", {
+  skip_if_not_installed("INLA")
+  skip_on_cran() # INLA: heavy + core-limited under --as-cran
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.inla_threads = "1:1"
+  )
+  d <- .bs_data()
+  d$sigma <- d$g
+  fit <- function(random, data = d, ...) {
+    suppressMessages(flexybayes(
+      y ~ x1,
+      random = random,
+      data = data,
+      backend = "inla",
+      verbose = FALSE,
+      ...
+    ))
+  }
+  both <- fb_prior(
+    sigma ~ half_normal(5),
+    sd(group = "sigma") ~ half_normal(0.05)
+  )
+  for (stated in list(both, fb_prior(sigma ~ half_normal(0.1)))) {
+    err <- .bs_refusal(fit(~sigma, prior = stated))
+    expect_identical(err$reason_code, "prior_target_unsupported")
+    expect_match(conditionMessage(err), "Rename that column")
+  }
+  # The route that fits cell means.
+  ir <- fb_from_asreml(fixed = y ~ f, random = ~sigma, data = d)
+  ir$priors <- both
+  err <- .bs_refusal(.fb_inla_refuse_sigma_name(ir))
+  expect_identical(err$reason_code, "prior_target_unsupported")
+  # The default states one prior for both, so the name plays no part.
+  expect_equal(coef(fit(~sigma)), coef(fit(~g)), tolerance = 1e-5)
+})
