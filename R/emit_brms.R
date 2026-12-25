@@ -1784,9 +1784,9 @@ emit_brms <- function(
   summ <- tryCatch(
     posterior::summarise_draws(
       posterior::as_draws_array(brmsfit),
-      "rhat",
-      "ess_bulk",
-      "ess_tail"
+      rhat = posterior::rhat,
+      ess_bulk = posterior::ess_bulk,
+      ess_tail = posterior::ess_tail
     ),
     error = function(e) NULL
   )

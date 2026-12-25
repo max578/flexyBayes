@@ -1504,7 +1504,12 @@ register_canonical_mapper("stan", .mapper_stan)
 #' @noRd
 #' @keywords internal
 .fb_stan_convergence <- function(stan_fit, draws) {
-  summ <- posterior::summarise_draws(draws, "rhat", "ess_bulk", "ess_tail")
+  summ <- posterior::summarise_draws(
+    draws,
+    rhat = posterior::rhat,
+    ess_bulk = posterior::ess_bulk,
+    ess_tail = posterior::ess_tail
+  )
   psrf <- matrix(
     c(summ$rhat, rep(NA_real_, nrow(summ))),
     nrow = nrow(summ),

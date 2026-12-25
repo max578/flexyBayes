@@ -381,7 +381,7 @@
 
   if (requireNamespace("posterior", quietly = TRUE)) {
     tail_ess <- tryCatch(
-      posterior::summarise_draws(brmsfit, "ess_tail"),
+      posterior::summarise_draws(brmsfit, ess_tail = posterior::ess_tail),
       error = function(e) NULL
     )
     if (is.data.frame(tail_ess) && "ess_tail" %in% names(tail_ess)) {
