@@ -425,3 +425,26 @@ test_that("the program states an id() term's share and states no prior on it (st
       .fb_stan_block(program, "transformed parameters")
   )
 })
+
+
+test_that("r2d2m2() refuses a grouping column named as the residual SD", {
+  prior <- fb_prior(
+    sigma ~ half_normal(1),
+    b(c("x1", "x2", "x3")) ~ r2d2m2()
+  )
+  d <- .bs_data()
+  d$sigma <- d$g
+  lower <- function(random, prior) {
+    ir <- fb_from_asreml(fixed = y ~ x1 + x2 + x3, random = random, data = d)
+    ir$priors <- prior
+    .bs_refusal(.fb_stan_ir_prior_slots(ir))
+  }
+  # With its prior stated, and with none.
+  bare <- fb_prior(b(c("x1", "x2", "x3")) ~ r2d2m2())
+  for (stated in list(prior, bare)) {
+    err <- lower(~sigma, stated)
+    expect_identical(err$reason_code, "native_stan_not_lowered")
+    expect_match(conditionMessage(err), "grouping column named `sigma`")
+  }
+  expect_null(lower(~g, prior))
+})

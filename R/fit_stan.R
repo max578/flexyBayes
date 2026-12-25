@@ -350,6 +350,18 @@
       slots$target_key[slots$section == "random"],
       own_slots$target_key[fill]
     )
+    # Priors are matched by the name of the grouping column, so one named as
+    # the residual standard deviation is would take that one's prior away.
+    clash <- intersect(
+      share_keys,
+      slots$target_key[-1L][slots$section[-1L] != "random"]
+    )
+    if (length(clash) > 0L) {
+      .fb_stan_not_lowered(
+        paste0("a grouping column named `", clash[[1L]], "` under r2d2m2()"),
+        instead = "Rename that column in the data."
+      )
+    }
   }
   if (length(blocks) > 0L) {
     # The coefficients outside every block keep the fixed-effect prior.
