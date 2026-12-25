@@ -148,6 +148,37 @@ test_that("fb_refit(fit) with nothing changed reproduces the fit", {
 })
 
 
+test_that("fb_refit() repeats a fit with a scalar prior on its components", {
+  skip_on_cran()
+  skip_if_not_installed("INLA")
+  fbrf_quiet()
+  d <- fbrf_data()
+  for (scalars in list(
+    list(prior_vc_sd = 0.5),
+    list(prior_vc_sd = 0.5, prior_fixed_sd = 10)
+  )) {
+    original <- fbrf_capture(do.call(
+      flexybayes,
+      c(
+        list(
+          y ~ x,
+          random = ~site,
+          data = d,
+          backend = "inla",
+          verbose = FALSE
+        ),
+        scalars
+      )
+    ))
+    again <- fbrf_capture(fb_refit(original$value))
+    fbrf_expect_same_call(again$args, original$args)
+    expect_identical(fbrf_slots(again$value), fbrf_slots(original$value))
+    a <- fbrf_medians(original$value)
+    expect_lt(fbrf_rel(fbrf_medians(again$value), a), FBRF_TOL)
+  }
+})
+
+
 test_that("add_fixed refits the model flexybayes() fits with the column written in", {
   skip_on_cran()
   skip_if_not_installed("INLA")

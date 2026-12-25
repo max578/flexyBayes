@@ -178,7 +178,10 @@ fb_refit <- function(
   }
 
   priors <- ir$priors
-  if (!is.null(attr(priors, "fb_prior_default_basis"))) {
+  # The pair of scalar priors is passed below as the arguments it came from.
+  if (
+    !is.null(attr(priors, "fb_prior_default_basis")) || isTRUE(priors$legacy)
+  ) {
     priors <- NULL
   }
   args <- list(
