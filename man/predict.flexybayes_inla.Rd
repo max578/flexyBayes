@@ -29,7 +29,12 @@
 with a warning, when \code{classify} is supplied. On a model with an
 \code{offset()} the prediction includes the offset evaluated on \code{newdata},
 so \code{newdata} needs every column the offset reads. An absent one
-refuses with \code{newdata_offset_missing} instead of being taken as zero.}
+refuses with \code{newdata_offset_missing} instead of being taken as zero.
+A row with a missing covariate keeps its place, and its prediction is
+\code{NA}, unless the offset reads that covariate, which is refused.
+A call such as \code{scale(x)} keeps the mean and standard deviation of the
+fit's rows. \code{I(x - mean(x))} does not: it takes the mean of \code{newdata}, as
+it does in \code{\link[stats:lm]{stats::lm()}}.}
 
 \item{type}{\code{"response"} or \code{"link"}.}
 

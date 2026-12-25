@@ -1,15 +1,11 @@
-# Shared helpers for the downstream-ecosystem integrations
-# (emmeans, marginaleffects). These reconcile the active backends' fixed-
-# effect parametrisations onto a single design-matrix contract:
+# Shared helpers for the downstream-ecosystem integrations (emmeans,
+# marginaleffects) and for predictions at new rows: the fit's data, its fixed
+# terms, and the fixed-effect design of new rows.
 #
-#   * brms and INLA fits both carry a full-rank treatment-contrast basis
-#     (e.g. (Intercept), fb, fc).
-#
-# The design matrix is built to match the names of the fit's own coef()
-# vector, detecting per factor whether the reference level is present
-# (all-levels coding) or absent (treatment coding). Structures whose model
-# matrix cannot be reconciled with the coefficient names (e.g. factor
-# interactions on an over-parameterised basis) are refused, not silently
+# That design is built as the fit built its own: from the fit's terms, each
+# factor with the levels and the contrasts it had in the fit, and each call
+# with the basis it had there. Its columns must then be the coefficients the
+# fit reports. A structure whose columns are not is refused, not silently
 # mis-mapped.
 
 # Data frame a fit was trained on (brms keeps it on the glm shim,
@@ -24,61 +20,53 @@
   .inla_restore_data_original_levels(object$level_labels, data)
 }
 
-# Per-factor `xlev` (level vocabulary) from the fit data, so a reference
-# grid is coded against the fit-time factor levels.
-.fb_xlev <- function(trms, data) {
-  vars <- all.vars(trms)
-  fac <- vars[vapply(
-    vars,
-    function(v) {
-      is.factor(data[[v]]) || is.character(data[[v]])
-    },
+# How the fit read the fixed part: `terms`, which carry the basis of a call
+# such as scale(x) or poly(x, 2) on the fit's rows, and each factor's levels
+# and contrasts. `data` are the fit's rows. A factor has the contrasts set on
+# its column or, with none set, the session's default.
+.fb_fixef_coding <- function(trms, data) {
+  default <- getOption("contrasts")
+  frame <- stats::model.frame(trms, data = data, na.action = stats::na.pass)
+  coded <- vapply(
+    frame,
+    function(x) is.factor(x) || is.character(x) || is.logical(x),
     logical(1L)
-  )]
-  stats::setNames(lapply(fac, function(v) levels(as.factor(data[[v]]))), fac)
+  )
+  read <- stats::terms(frame)
+  list(
+    terms = read,
+    xlev = stats::.getXlevels(read, frame),
+    contrasts = lapply(frame[coded], function(x) {
+      attr(x, "contrasts") %||% default[[1L + is.ordered(x)]]
+    })
+  )
 }
 
-# Decide, per factor in `trms`, whether the fit's coefficient names use
-# all-levels coding (reference-level column present) or treatment coding
-# (reference dropped). Returns a `contrasts.arg` list naming only the
-# factors that need all-levels coding. Treatment-coded factors are left
-# to model.matrix()'s default.
-.fb_detect_contrasts <- function(trms, target_names, data) {
-  vars <- all.vars(trms)
-  contr <- list()
-  for (v in vars) {
-    col <- data[[v]]
-    if (is.null(col) || !(is.factor(col) || is.character(col))) {
-      next
-    }
-    lev <- levels(as.factor(col))
-    ref_col <- paste0(v, lev[1L])
-    if (ref_col %in% target_names) {
-      # All-levels (cell-means) coding. Use a level-labelled identity so
-      # model.matrix() names the columns "<v><level>" (e.g. fa, fb, fc)
-      # to match the fit's coefficient names. contr.treatment(n,
-      # contrasts = FALSE) would label them by position (f1, f2, f3).
-      cm <- diag(length(lev))
-      dimnames(cm) <- list(lev, lev)
-      contr[[v]] <- cm
-    }
-  }
-  contr
-}
-
-# Build the fixed-effect design matrix on `grid`, coded to match the
-# coefficient names `target_names`, then align column order to them.
-# Refuses (structured message) when the reconciliation is not exact.
+# The fixed-effect design matrix of `grid`, read as the fit on `data` read its
+# own rows (`.fb_fixef_coding()`), its columns in the order of the coefficient
+# names `target_names`. A row of `grid` with a missing value keeps its place
+# and is missing in the design. Refuses when the columns are not those
+# coefficients.
 .fb_fixef_model_matrix <- function(trms, grid, target_names, data) {
-  contr <- .fb_detect_contrasts(trms, target_names, data)
-  xlev <- .fb_xlev(trms, data)
   X <- tryCatch(
-    stats::model.matrix(
-      trms,
-      data = grid,
-      contrasts.arg = if (length(contr)) contr else NULL,
-      xlev = xlev
-    ),
+    {
+      coding <- .fb_fixef_coding(trms, data)
+      # Contrasts set on a column of the grid are not read, and R would warn
+      # that it drops them.
+      for (v in intersect(names(coding$xlev), names(grid))) {
+        attr(grid[[v]], "contrasts") <- NULL
+      }
+      stats::model.matrix(
+        coding$terms,
+        data = stats::model.frame(
+          coding$terms,
+          data = grid,
+          na.action = stats::na.pass,
+          xlev = coding$xlev
+        ),
+        contrasts.arg = if (length(coding$contrasts)) coding$contrasts
+      )
+    },
     error = function(e) {
       stop(
         "Could not build the fixed-effect design matrix for this ",

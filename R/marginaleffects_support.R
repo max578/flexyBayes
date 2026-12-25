@@ -66,7 +66,12 @@
   data <- .fb_fit_data(model)
   X <- .fb_fixef_model_matrix(trms, newdata, names(bhat), data)
   eta <- as.numeric(X %*% bhat[colnames(X)])
-  data.frame(rowid = seq_len(nrow(newdata)), estimate = eta)
+  # marginaleffects adds rows that complete a factor's levels, marks them by a
+  # negative `rowid`, and removes them again by that mark.
+  data.frame(
+    rowid = newdata[["rowid"]] %||% seq_len(nrow(newdata)),
+    estimate = eta
+  )
 }
 
 

@@ -632,6 +632,11 @@ logLik.flexybayes_inla <- function(object, ...) {
 #'   `offset()` the prediction includes the offset evaluated on `newdata`,
 #'   so `newdata` needs every column the offset reads. An absent one
 #'   refuses with `newdata_offset_missing` instead of being taken as zero.
+#'   A row with a missing covariate keeps its place, and its prediction is
+#'   `NA`, unless the offset reads that covariate, which is refused.
+#'   A call such as `scale(x)` keeps the mean and standard deviation of the
+#'   fit's rows. `I(x - mean(x))` does not: it takes the mean of `newdata`, as
+#'   it does in [stats::lm()].
 #' @param type `"response"` or `"link"`.
 #' @param se.fit Logical: also return delta-method standard errors from
 #'   the fixed-effect covariance.

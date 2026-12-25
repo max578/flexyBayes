@@ -698,7 +698,8 @@
 }
 
 # .fb_predict_new_mixture_quantile(): quantile p of each row's equal-weight
-# mixture of normals, by bisection on the mixture CDF.
+# mixture of normals, by bisection on the mixture CDF. A row with a missing
+# mean has a missing quantile.
 #
 # @noRd
 # @keywords internal
@@ -707,7 +708,7 @@
   hi <- apply(mean + 10 * sd, 1L, max)
   for (i in seq_len(60L)) {
     mid <- (lo + hi) / 2
-    below <- rowMeans(stats::pnorm(mid, mean, sd)) < p
+    below <- (rowMeans(stats::pnorm(mid, mean, sd)) < p) %in% TRUE
     lo[below] <- mid[below]
     hi[!below] <- mid[!below]
   }
