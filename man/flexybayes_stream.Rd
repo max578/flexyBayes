@@ -33,7 +33,8 @@ ASReml style (for example \code{~ geno}), or \code{NULL} for no random terms.}
 by \code{\link[data.table:fread]{data.table::fread()}}, an in-memory \code{data.frame} / \code{data.table}
 (chunked internally, mainly for testing), or a function of one
 argument \code{i} returning the \code{i}-th chunk as a \code{data.frame} and \code{NULL}
-once the chunks are exhausted.}
+once the chunks are exhausted. A delimited file with a line break
+inside a quoted field is refused: write it as \code{.fst}.}
 
 \item{family}{A length-1 character family: \code{"gaussian"}, \code{"binomial"},
 or \code{"poisson"}.}

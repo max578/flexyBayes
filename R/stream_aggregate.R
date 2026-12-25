@@ -87,7 +87,8 @@
 #'   by [data.table::fread()], an in-memory `data.frame` / `data.table`
 #'   (chunked internally, mainly for testing), or a function of one
 #'   argument `i` returning the `i`-th chunk as a `data.frame` and `NULL`
-#'   once the chunks are exhausted.
+#'   once the chunks are exhausted. A delimited file with a line break
+#'   inside a quoted field is refused: write it as `.fst`.
 #' @param family A length-1 character family: `"gaussian"`, `"binomial"`,
 #'   or `"poisson"`.
 #' @param trials For `family = "binomial"`, the name of the trials-count
@@ -517,14 +518,34 @@ flexybayes_stream <- function(
       return(NULL)
     }
     nr <- min(chunk_rows, n_rows - skip)
+    # With `header = FALSE` the file's columns are V1, V2, ..., so the
+    # columns are selected by position and named from the header after.
+    pos <- if (is.null(cols_sel)) {
+      seq_along(header)
+    } else {
+      match(intersect(cols_sel, header), header)
+    }
     dt <- data.table::fread(
       path,
       skip = skip + 1L,
       nrows = nr,
       header = FALSE,
-      col.names = header,
-      select = if (is.null(cols_sel)) NULL else intersect(cols_sel, header)
+      select = pos
     )
+    data.table::setnames(dt, header[pos])
+    if (nrow(dt) != nr) {
+      .fb_refuse_stream_source(paste0(
+        "Chunk ",
+        i,
+        " of the delimited file `",
+        path,
+        "` held ",
+        nrow(dt),
+        " rows where its line count gave ",
+        nr,
+        "."
+      ))
+    }
     as.data.frame(dt)
   }
   head <- function(n) {
@@ -608,16 +629,34 @@ flexybayes_stream <- function(
   con <- file(path, open = "rb")
   on.exit(close(con), add = TRUE)
   block <- 1048576L
+  # Chunks are read by line, so a line break inside a quoted field would
+  # make a line differ from a row; the parity of the quotes seen so far
+  # places each line break inside or outside a field.
   n <- 0L
+  last <- as.raw(10L)
+  odd <- 0L
   repeat {
     buf <- readBin(con, what = "raw", n = block)
     if (length(buf) == 0L) {
       break
     }
-    n <- n + sum(buf == as.raw(10L))
+    nl <- buf == as.raw(10L)
+    quote <- buf == as.raw(34L)
+    if (any((odd + cumsum(quote)[nl]) %% 2L == 1L)) {
+      .fb_refuse_stream_source(paste0(
+        "The delimited file `",
+        path,
+        "` has a line break inside a quoted ",
+        "field, so its lines are not its rows. Write it as .fst ",
+        "(fst::write_fst()) to stream it."
+      ))
+    }
+    odd <- (odd + sum(quote)) %% 2L
+    n <- n + sum(nl)
+    last <- buf[[length(buf)]]
   }
-  # A file with no trailing newline still has a final line.
-  n + 1L
+  # A final line without a trailing newline still counts as a line.
+  n + as.integer(last != as.raw(10L))
 }
 
 

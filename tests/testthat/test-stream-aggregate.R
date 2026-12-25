@@ -168,6 +168,83 @@ test_that("an .fst source streams and reports the same K and N", {
   expect_equal(a$S1_k, b$S1_k, tolerance = 1e-8)
 })
 
+test_that("a delimited source streams with and without a final newline", {
+  set.seed(506L)
+  n <- 10007L
+  # An unused first column, so the model's columns are not the file's first.
+  df <- data.frame(
+    x = stats::runif(n),
+    y = stats::rnorm(n),
+    env = factor(sample(letters[1:6], n, replace = TRUE)),
+    geno = factor(sample(1:20, n, replace = TRUE))
+  )
+  with_nl <- withr::local_tempfile(fileext = ".csv")
+  data.table::fwrite(df, with_nl)
+  bytes <- readBin(with_nl, "raw", file.size(with_nl))
+  expect_identical(bytes[[length(bytes)]], as.raw(10L))
+  no_nl <- withr::local_tempfile(fileext = ".csv")
+  writeBin(bytes[-length(bytes)], no_nl)
+  # write.csv() quotes every name and string.
+  quoted <- withr::local_tempfile(fileext = ".csv")
+  utils::write.csv(df, quoted, row.names = FALSE)
+  expect_identical(.fb_stream_count_lines(with_nl), n + 1L)
+  expect_identical(.fb_stream_count_lines(no_nl), n + 1L)
+  expect_identical(.fb_stream_count_lines(quoted), n + 1L)
+
+  from_df <- flexybayes_stream(
+    y ~ env,
+    random = ~geno,
+    source = df,
+    chunk_rows = 999,
+    fit = FALSE,
+    verbose = FALSE
+  )
+  key <- c(from_df$fixed_cols, from_df$random_cols)
+  a <- data.table::as.data.table(from_df$sufficient_stats)
+  data.table::setorderv(a, key)
+  for (path in c(with_nl, no_nl, quoted)) {
+    from_csv <- flexybayes_stream(
+      y ~ env,
+      random = ~geno,
+      source = path,
+      chunk_rows = 999,
+      fit = FALSE,
+      verbose = FALSE
+    )
+    expect_identical(from_csv$K, from_df$K)
+    expect_identical(as.numeric(from_csv$N), as.numeric(n))
+    b <- data.table::as.data.table(from_csv$sufficient_stats)
+    data.table::setorderv(b, key)
+    expect_equal(b$S1_k, a$S1_k, tolerance = 1e-8)
+  }
+})
+
+test_that("a line break inside a quoted field refuses typed", {
+  set.seed(507L)
+  n <- 50L
+  df <- data.frame(
+    note = "plain",
+    y = stats::rnorm(n),
+    env = factor(sample(letters[1:3], n, replace = TRUE)),
+    geno = factor(sample(1:5, n, replace = TRUE))
+  )
+  # Read by line, this row would put row 20 in two chunks.
+  df$note[[10L]] <- "two\nlines"
+  path <- withr::local_tempfile(fileext = ".csv")
+  data.table::fwrite(df, path)
+  expect_error(
+    flexybayes_stream(
+      y ~ env,
+      random = ~geno,
+      source = path,
+      chunk_rows = 20,
+      fit = FALSE,
+      verbose = FALSE
+    ),
+    class = "flexybayes_refusal_stream_source_invalid"
+  )
+})
+
 test_that("the streamed row total is overflow-safe (carried as a double)", {
   # A partitioned dataset can exceed the 2^31 integer ceiling. The total
   # row count and the per-cell counts must therefore be doubles (exact to
