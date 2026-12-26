@@ -1453,7 +1453,8 @@
 #
 # The engine was handed the augmented design, so these indices are rows
 # of the data the fit carries, which is the same numbering the brms
-# `Ymi[i]` parameter names use.
+# `Ymi[i]` parameter names use. The response can be an expression over
+# columns, so it is evaluated and not looked up by name.
 #
 # @noRd
 # @keywords internal
@@ -1461,10 +1462,10 @@
   dat <- .fb_fit_data(object)
   resp <- .fb_fit_ir(object)$response %||%
     object$extras$parse_info$fixed$response
-  if (is.null(dat) || is.null(resp) || !resp %in% names(dat)) {
+  if (is.null(dat) || is.null(resp)) {
     return(integer(0))
   }
-  which(is.na(dat[[resp]]))
+  which(is.na(.fb_response_values(list(response = resp), dat)))
 }
 
 # .fb_missing_index_cols() --- the design index columns at those rows.
@@ -1496,22 +1497,16 @@
 # observation. `$extras$summary$fitted` is only `head()` of the same
 # table and would silently answer for the first six rows alone.
 #
-# Restricted to the identity link. INLA says so itself on any fit with a
-# missing response and another link, "otherwise the identity link will
-# be used to compute the fitted values for NA data", so on a Poisson or
-# binomial fit the rows for the unobserved cells are on the
-# linear-predictor scale while the rows around them are on the response
-# scale. Reporting the two under one column heading would put a number in
-# the wrong dress, so the table is withheld and the reason said out loud.
-# Making it available means passing `control.predictor = list(link = 1)`
-# at emit time, which changes the engine call for every INLA fit.
+# The table is on the scale of the response, because emit_inla() names the
+# link for rows with a missing response. A fit that did not name it has those
+# rows on the scale of the linear predictor, and the table is withheld with
+# the reason (.fb_inla_missing_on_link_scale()).
 #
 # @noRd
 # @keywords internal
 .fb_missing_inla <- function(object, rows) {
-  link <- object$extras$model_info$link %||% "identity"
-  if (!identical(link, "identity")) {
-    .fb_warn_missing_link_scale(link)
+  if (.fb_inla_missing_on_link_scale(object)) {
+    .fb_warn_missing_link_scale(object)
     return(NULL)
   }
   sfv <- object$inla$summary.fitted.values
@@ -1523,6 +1518,8 @@
     return(NULL)
   }
   tab <- sfv[rows, , drop = FALSE]
+  # A row the data do not estimate is listed without numbers, as fitted() does.
+  tab[rows %in% which(.fb_fit_rows_aliased(object)), ] <- NA_real_
   data.frame(
     row = as.integer(rows),
     estimate = .fb_random_column(tab, "mean"),
@@ -1533,28 +1530,58 @@
   )
 }
 
-# .fb_warn_missing_link_scale() --- say why the table is empty, once.
+# .fb_inla_missing_on_link_scale() --- are the fitted values of rows with a
+# missing response on the scale of the linear predictor? Read from the call
+# INLA keeps on the fit. True of a fit off the identity link saved by 0.21.2
+# or earlier, and of an ordinal fit, whose fitted() does not read them.
+#
+# @noRd
+# @keywords internal
+.fb_inla_missing_on_link_scale <- function(object) {
+  if (inherits(object, "flexybayes_ordinal")) {
+    return(TRUE)
+  }
+  link <- object$extras$model_info$link %||% "identity"
+  !identical(link, "identity") &&
+    is.null(object$inla[[".args"]]$control.predictor$link)
+}
+
+# .fb_warn_missing_link_scale() --- say why those rows are withheld, once.
 #
 # Once per session in the manner of the high-missingness note: a script
 # summarising a hundred fits of the same family should say this once.
 #
 # @noRd
 # @keywords internal
-.fb_warn_missing_link_scale <- function(link) {
-  if (.emit_state_get("missing_link_scale_warning")) {
+.fb_warn_missing_link_scale <- function(object) {
+  ordinal <- inherits(object, "flexybayes_ordinal")
+  key <- if (ordinal) {
+    "missing_ordinal_warning"
+  } else {
+    "missing_link_scale_warning"
+  }
+  if (.emit_state_get(key)) {
     return(invisible(NULL))
   }
-  .emit_state_set("missing_link_scale_warning", TRUE)
+  .emit_state_set(key, TRUE)
   warning(
-    "flexyBayes: the unobserved-cell table is empty on this fit even ",
-    "though it carries missing responses. INLA computes a fitted value ",
-    "for an NA response on the identity link, and this fit uses the '",
-    link,
-    "' link, so those rows would be on the linear-predictor scale ",
-    "while every row around them is on the response scale. The count of ",
-    "unobserved cells is still nobs(fit) - nobs(fit, type = ",
-    "\"observed\"), and the posterior itself is on the fit at ",
-    "$inla$summary.fitted.values.",
+    "flexyBayes: ",
+    if (ordinal) {
+      paste0(
+        "the unobserved-cell table is empty on an ordinal fit, whose ",
+        "response has no single fitted value. fitted(fit) gives the ",
+        "category probabilities at those rows."
+      )
+    } else {
+      paste0(
+        "this fit was saved by version 0.21.2 or earlier, where INLA left ",
+        "the fitted values at rows with a missing response on the scale of ",
+        "the linear predictor (link '",
+        object$extras$model_info$link,
+        "'). fitted() gives NA at those rows and the unobserved-cell table ",
+        "is empty. Refit the model to get them."
+      )
+    },
     call. = FALSE
   )
   invisible(NULL)

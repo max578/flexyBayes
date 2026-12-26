@@ -170,3 +170,135 @@ test_that("INLA and brms avg_comparisons agree on the factor effect", {
   # priors should agree to within MC tolerance.
   expect_true(max(abs(ei[common] - eg[common])) < 0.15)
 })
+
+
+# ---------------------------------------------------------------- #
+# Predictions that agree with predict()                             #
+# ---------------------------------------------------------------- #
+
+test_that("marginaleffects predictions include the offset", {
+  skip_if_not_installed("INLA")
+  skip_if_not_installed("marginaleffects")
+  skip_on_cran()
+  .mfx_silence()
+  d <- .mfx_data()
+  d$z <- seq(1, 5, length.out = nrow(d))
+  d$y <- d$y + d$z
+  fit <- suppressMessages(flexybayes(
+    y ~ f + offset(z),
+    data = d,
+    backend = "inla",
+    verbose = FALSE
+  ))
+  # With one factor and flat effects each group's mean is its data's.
+  mfx <- marginaleffects::avg_predictions(fit, by = "f")
+  expect_equal(
+    mfx$estimate,
+    as.numeric(tapply(d$y, d$f, mean)),
+    tolerance = 1e-3
+  )
+  expect_equal(.fb_get_predict(fit)$estimate, as.numeric(predict(fit)))
+  expect_error(
+    .fb_get_predict(fit, newdata = d["f"]),
+    class = "flexybayes_refusal_newdata_offset_missing"
+  )
+})
+
+test_that("marginaleffects refuses a row the fit does not estimate", {
+  skip_if_not_installed("INLA")
+  skip_if_not_installed("marginaleffects")
+  skip_on_cran()
+  .mfx_silence()
+  d <- expand.grid(a = factor(1:3), b = factor(1:3), r = 1:6)
+  d <- d[!(d$a == 3 & d$b == 3), ]
+  d$y <- as.numeric(d$a) + as.numeric(d$b) + rep(c(-0.2, 0.1, 0.1), 16L)
+  fit <- suppressWarnings(suppressMessages(flexybayes(
+    y ~ a * b,
+    data = d,
+    backend = "inla",
+    fixed_alias = "drop",
+    verbose = FALSE
+  )))
+  grid <- expand.grid(a = factor(1:3), b = factor(1:3))
+  refused <- "flexybayes_refusal_fixed_effects_aliased"
+  expect_error(.fb_get_predict(fit, newdata = grid), class = refused)
+  expect_error(
+    marginaleffects::avg_predictions(fit, newdata = "balanced", by = "a"),
+    "do not estimate"
+  )
+  # Only the second set of rows of these comparisons holds the empty cell.
+  b3 <- grid[7L, ]
+  expect_error(marginaleffects::avg_slopes(fit), class = refused)
+  expect_error(
+    marginaleffects::comparisons(fit, variables = "a", newdata = b3),
+    class = refused
+  )
+  # What the data estimate is the cell means' own arithmetic. The first call
+  # makes marginaleffects add the empty cell to the rows, and take it out.
+  cell <- tapply(d$y, d[c("a", "b")], mean)
+  one <- marginaleffects::predictions(fit, newdata = b3)
+  expect_equal(one$estimate, cell[["1", "3"]], tolerance = 1e-3)
+  by_a <- marginaleffects::avg_predictions(fit, by = "a")
+  expect_equal(
+    by_a$estimate,
+    as.numeric(tapply(d$y, d$a, mean)),
+    tolerance = 1e-3
+  )
+  at_b1 <- marginaleffects::comparisons(
+    fit,
+    variables = "a",
+    newdata = grid[1L, ]
+  )
+  expect_equal(
+    at_b1$estimate,
+    unname(cell[c("2", "3"), "1"] - cell[["1", "1"]]),
+    tolerance = 1e-3
+  )
+})
+
+test_that("marginaleffects refuses a mean that is not the mean of y", {
+  for (family in c("lognormal", "hurdle_gamma")) {
+    fit <- structure(
+      list(glm = list(family = list(family = family, link = "identity"))),
+      class = c("flexybayes_brms", "flexybayes", "list")
+    )
+    expect_error(
+      .fb_get_predict(fit),
+      family,
+      class = "flexybayes_refusal_marginaleffects_link_not_supported"
+    )
+  }
+})
+
+test_that("a prediction that would leave out spl(x) is refused", {
+  skip_if_not_installed("INLA")
+  skip_if_not_installed("emmeans")
+  skip_on_cran()
+  .mfx_silence()
+  d <- data.frame(
+    f = factor(rep(rep(c("a", "b"), each = 20L), 2L)),
+    g = factor(rep(1:8, each = 10L)),
+    x = rep(seq(-2, 2, length.out = 20L), 4L)
+  )
+  # A pattern that repeats with x would leave no residual, and INLA's answer
+  # then differs between runs.
+  set.seed(1)
+  d$y <- 3 + sin(2 * d$x) + (d$f == "b") + stats::rnorm(80L, sd = 0.1)
+  fit <- suppressMessages(flexybayes(
+    y ~ f,
+    random = ~ g + spl(x),
+    data = d,
+    backend = "inla",
+    verbose = FALSE
+  ))
+  refused <- "flexybayes_refusal_spline_prediction_not_supported"
+  expect_error(predict(fit), class = refused)
+  expect_error(predict(fit, newdata = d[1:2, ]), class = refused)
+  expect_error(predict(fit, classify = "f"), class = refused)
+  expect_error(predict(fit, classify = "f:g"), class = refused)
+  expect_error(emmeans::emmeans(fit, ~f), class = refused)
+  expect_error(.fb_get_predict(fit), class = refused)
+  # What the message offers instead.
+  expect_lt(max(abs(fitted(fit) - d$y)), 0.3)
+  expect_equal(unname(coef(fit)[["fb"]]), 1, tolerance = 0.1)
+})

@@ -506,6 +506,12 @@ family.flexybayes_inla <- function(object, ...) {
 #' `fitted()` dispatched to `stats::fitted.default`, which silently returned
 #' `NULL` for an INLA fit because the object does not populate a `$glm` slot.
 #'
+#' A row with a missing response gets the fitted mean of the response, like
+#' every other row. On a fit saved by version 0.21.2 or earlier with a link
+#' other than the identity, INLA left those rows on the scale of the linear
+#' predictor, so they are `NA` until the model is refitted. A warning says so
+#' once per session.
+#'
 #' @param object A `flexybayes_inla` fit.
 #' @param ... Ignored. Present for compatibility with the generic.
 #' @return A numeric vector of posterior-mean fitted values, one per
@@ -525,6 +531,13 @@ fitted.flexybayes_inla <- function(object, ...) {
   if (is.finite(n_obs) && length(out) > n_obs) {
     out <- out[seq_len(n_obs)]
   }
+  if (.fb_inla_missing_on_link_scale(object)) {
+    rows <- .fb_missing_rows(object)
+    if (length(rows)) {
+      .fb_warn_missing_link_scale(object)
+      out[rows] <- NA_real_
+    }
+  }
   # A known variance per row is a row effect in INLA's linear predictor and
   # part of the likelihood on brms. The fitted value is the mean without it
   # (R/known_variance.R).
@@ -532,7 +545,19 @@ fitted.flexybayes_inla <- function(object, ...) {
   if (!is.null(known)) {
     out <- out - known
   }
+  out[.fb_fit_rows_aliased(object)] <- NA_real_
   out
+}
+
+# Which rows of a fit with fixed_alias = "drop" the data do not estimate. Only
+# a row with a missing response can be one. `logical(0)` on any other fit.
+.fb_fit_rows_aliased <- function(object) {
+  if (
+    is.null(object$extras$fixed_alias) || length(.fb_missing_rows(object)) == 0L
+  ) {
+    return(logical(0))
+  }
+  .fb_fixed_alias(.fb_fit_ir(object), .fb_fit_data(object))$aliased_rows
 }
 
 #' Response residuals from a per-row INLA fit
@@ -608,6 +633,10 @@ logLik.flexybayes_inla <- function(object, ...) {
 #' On the identity link the response- and link-scale predictions
 #' coincide. This is the prediction surface \pkg{marginaleffects} uses
 #' for average predictions and slopes.
+#'
+#' On a fit with `spl(x)` these predictions would leave the curve out, so every
+#' form of `predict()` is refused (`spline_prediction_not_supported`).
+#' [fitted()] includes the curve at the rows of the fit.
 #'
 #' With `gen` random, `classify = "gen"` returns each genotype's fixed part
 #' plus its random effect, and on a multi-environment fit with `gen:env`
@@ -751,6 +780,7 @@ predict.flexybayes_inla <- function(
     )
   }
   .fb_predict_new_route(allow_new_levels, mean_by, classify, type, se.fit)
+  .fb_refuse_spline_left_out(object, "predict()")
   if (isTRUE(allow_new_levels)) {
     return(.fb_predict_new_inla(object, newdata, mean_by, n_draws, level))
   }
@@ -828,4 +858,38 @@ predict.flexybayes_inla <- function(
   }
   set.seed(seed)
   force(expr)
+}
+
+
+# .fb_refuse_spline_left_out() --- refuse a prediction that has no curve.
+#
+# The population-level routes build on the fixed effects alone, so on a fit
+# with spl(x) their numbers would leave the curve out.
+#
+# @noRd
+# @keywords internal
+.fb_refuse_spline_left_out <- function(object, caller) {
+  terms <- .fb_fit_ir(object)$random_terms %||% list()
+  is_spline <- vapply(
+    terms,
+    function(t) identical(t$type, "spline"),
+    logical(1L)
+  )
+  if (!any(is_spline)) {
+    return(invisible(TRUE))
+  }
+  x <- terms[[which(is_spline)[[1L]]]]$var
+  stop(.fb_refusal_condition(
+    reason_code = "spline_prediction_not_supported",
+    message = paste0(
+      caller,
+      " builds on the fixed effects alone, and this fit has a curve in ",
+      x,
+      ", spl(",
+      x,
+      "), which it would leave out. fitted() includes the curve at the rows ",
+      "of the fit, and coef() with vcov() gives differences between the ",
+      "levels of a factor. A later version predicts with the curve."
+    )
+  ))
 }

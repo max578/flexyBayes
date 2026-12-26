@@ -51,7 +51,9 @@ mean probability of each category, at the fitted values of the random
 effects. \code{predict()} returns the same probabilities for the rows of
 \code{newdata}, with the random effects set to zero, or with
 \code{marginal = TRUE} integrated over their fitted variances, which is the
-probability for a new unit in a new block.
+probability for a new unit in a new block. On a fit with \code{spl(x)},
+\code{predict()} would leave the curve out, so it is refused
+(\code{spline_prediction_not_supported}). \code{fitted()} includes the curve.
 }
 \details{
 Each probability is averaged over \code{n_draws} joint posterior draws of the

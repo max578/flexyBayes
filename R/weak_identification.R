@@ -263,6 +263,12 @@
   if (length(reasons) == 0L) {
     return(invisible(NULL))
   }
+  spline_vars <- .fb_spline_vars(.fb_fit_ir(object))
+  spline_hit <- spline_vars[vapply(
+    spline_vars,
+    function(v) any(startsWith(reasons, paste0("sd_", v, " ("))),
+    logical(1)
+  )]
   warning(
     "flexyBayes: a variance component in this fit is weakly identified: ",
     paste(reasons, collapse = "; "),
@@ -274,6 +280,17 @@
     "splits the rows as a fixed term already does. Report the component ",
     "as weakly identified, not as an estimate, state a prior you can ",
     "defend with fb_prior(), or remove the term the data cannot separate. ",
+    if (length(spline_hit)) {
+      paste0(
+        "The standard deviation of spl(",
+        spline_hit[[1L]],
+        ") sets how far its curve bends away from a straight line, and a ",
+        "small one pulls the curve straight, so a straight fitted curve ",
+        "is not evidence that the response does not bend in ",
+        spline_hit[[1L]],
+        ". "
+      )
+    },
     "summary(fit)$varcomp marks the row `weakly identified`. Silence via ",
     "options(flexyBayes.silence_weak_identification_warning = TRUE).",
     call. = FALSE

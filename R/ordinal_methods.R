@@ -341,7 +341,9 @@
 #' effects. `predict()` returns the same probabilities for the rows of
 #' `newdata`, with the random effects set to zero, or with
 #' `marginal = TRUE` integrated over their fitted variances, which is the
-#' probability for a new unit in a new block.
+#' probability for a new unit in a new block. On a fit with `spl(x)`,
+#' `predict()` would leave the curve out, so it is refused
+#' (`spline_prediction_not_supported`). `fitted()` includes the curve.
 #'
 #' @details
 #' Each probability is averaged over `n_draws` joint posterior draws of the
@@ -446,6 +448,7 @@ predict.flexybayes_ordinal <- function(
   .fb_ordinal_refuse_predict_args(list(...))
   ord <- object$extras$ordinal
   n_draws <- .fb_ordinal_check_n_draws(n_draws)
+  .fb_refuse_spline_left_out(object, "predict()")
   if (isTRUE(marginal)) {
     .fb_ordinal_check_marginal(object)
   }

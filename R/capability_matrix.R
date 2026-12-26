@@ -335,7 +335,9 @@
       note = "Fitted on INLA as a second-order random walk. It is an analogue
         of ASReml's spline, not a translation: the basis, scaling and
         prediction rule differ, and no equivalence has been established (see
-        TRANSLATION.md). flexyBayes has no brms lowering for it.",
+        TRANSLATION.md). Its default prior is scaled to the units of x.
+        predict() is refused and fitted() includes the curve (KNOWN_ISSUES
+        item 34). flexyBayes has no brms lowering for it.",
       anchor = "test-smooth.R",
       brms_basis = "flexyBayes"
     ),

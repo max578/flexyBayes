@@ -193,6 +193,110 @@
   out
 }
 
+#' The typical standard deviation of a unit second-order walk on `x`
+#'
+#' A spline `spl(x)` is INLA's second-order random walk, the discrete form of
+#' an integrated Wiener process `f` with `f''` white noise of variance
+#' `sd_x^2` per unit of `x`. Its scale depends on the units and the spread of
+#' `x`. The walk's departure from a straight line has marginal variance
+#' `sd_x^2 v_i` at the `i`-th distinct value of `x`, and the geometric mean
+#' of `sqrt(v_i)` is the scale of Sørbye and Rue (2014,
+#' \doi{10.1016/j.spasta.2013.06.004}). A prior on `sd_x` divided by it means
+#' the same, in units of the response, for any units of `x`.
+#'
+#' @param x A numeric vector, the covariate at the rows the default is
+#'   learned on.
+#' @returns The scale, or `NA_real_` when `x` has fewer than three distinct
+#'   finite values.
+#' @noRd
+#' @keywords internal
+.fb_spline_walk_scale <- function(x) {
+  t <- sort(unique(x[is.finite(x)]))
+  n <- length(t)
+  if (n < 3L) {
+    return(NA_real_)
+  }
+  # Computed on a unit span, because the sums of powers of t leave the range
+  # solve() accepts when x spans about 1e8 or more, or 1e-8 or less. The
+  # scale goes with x to the power 3/2.
+  span <- t[[n]] - t[[1L]]
+  t <- (t - t[[1L]]) / span
+  X <- cbind(1, t)
+  A <- solve(crossprod(X))
+  kernel <- function(a, b) {
+    lo <- pmin(a, b)
+    hi <- pmax(a, b)
+    lo^2 * (3 * hi - lo) / 6
+  }
+
+  # G = X'K, built a block of columns at a time --------------------------
+  G <- matrix(0, 2L, n)
+  width <- max(1L, floor(2e7 / n))
+  for (first in seq(1L, n, by = width)) {
+    cols <- first:min(n, first + width - 1L)
+    G[, cols] <- crossprod(X, outer(t, t[cols], kernel))
+  }
+
+  # diag(P K P) with P = I - X A X' ----------------------------------------
+  XA <- X %*% A
+  M <- G %*% X
+  v <- t^3 / 3 - 2 * rowSums(XA * t(G)) + rowSums((XA %*% M) * XA)
+  if (any(!is.finite(v)) || any(v <= 0)) {
+    return(NA_real_)
+  }
+  exp(mean(log(v)) / 2) * span^1.5
+}
+
+#' The covariates of the spline terms
+#'
+#' @param fb An `fb_terms` object, or `NULL`.
+#' @returns A character vector, the covariate of each `spl()` term.
+#' @noRd
+#' @keywords internal
+.fb_spline_vars <- function(fb) {
+  out <- character(0)
+  for (t in fb$random_terms %||% list()) {
+    if (identical(t$type %||% "", "spline") && nzchar(t$var %||% "")) {
+      out <- c(out, t$var)
+    }
+  }
+  out
+}
+
+#' The walk scale of each spline's covariate
+#'
+#' Read over the rows `.fb_inla_default_rows()` names.
+#'
+#' @param fb An `fb_terms` object.
+#' @param data The data the fit is built from, or `NULL`.
+#' @returns A named numeric vector keyed by the spline's covariate, the key
+#'   the prior DSL gives `smooth()`, for every `spl()` term whose scale is
+#'   defined.
+#' @noRd
+#' @keywords internal
+.fb_inla_spline_scale <- function(fb, data) {
+  out <- numeric(0)
+  if (is.null(data)) {
+    return(out)
+  }
+  vars <- .fb_spline_vars(fb)
+  if (!length(vars)) {
+    return(out)
+  }
+  rows <- .fb_inla_default_rows(fb, data)
+  for (v in vars) {
+    x <- data[[v]]
+    if (!is.numeric(x)) {
+      next
+    }
+    s <- .fb_spline_walk_scale(x[rows])
+    if (is.finite(s)) {
+      out[[v]] <- s
+    }
+  }
+  out
+}
+
 # A half-normal standard-deviation prior for a quantity divided by `s`.
 .fb_inla_divide_sd_spec <- function(spec, s) {
   spec$spec$args$scale <- spec$spec$args$scale / s
@@ -286,7 +390,8 @@
 #'   sufficient statistics).
 #' @returns A list: `hyper_ctrl` with the additions, and `record`, which
 #'   holds `filled` and `covariate_scaled` (lists of `fb_prior` specs, named
-#'   by group) and `covariate_sd` (the divisor of each scaled bound).
+#'   by group), `covariate_sd` (the divisor of each scaled bound) and
+#'   `spline_scale` (the divisor of each filled spline prior).
 #' @noRd
 #' @keywords internal
 .fb_inla_complete_priors <- function(fb, hyper_ctrl, data, resp_sd = NULL) {
@@ -294,6 +399,7 @@
   has_prior <- inherits(stated, "fb_prior") ||
     .fb_prior_scalar_supplied(fb, "vc_sd")
   slope_sd <- .fb_inla_slope_covariate_sd(fb, data)
+  spline_scale <- .fb_inla_spline_scale(fb, data)
 
   # On an offset model the scale is read from y - o, as the standardisation
   # is (R/inla_standardise.R).
@@ -323,6 +429,25 @@
         }
         filled[[k]] <- spec
       }
+    }
+
+    # Each spl(x) left unstated takes the same default divided by the walk
+    # scale of x, so the prior means the same for any units of x.
+    for (k in setdiff(names(spline_scale), names(hyper_ctrl))) {
+      scale <- .default_half_normal_scale(
+        data,
+        fb$response,
+        fb$family,
+        fb$link,
+        resp_sd = resp_sd
+      )$scale
+      filled[[k]] <- list(
+        target = list(type = "smooth", var = k),
+        spec = list(
+          family = "half_normal",
+          args = list(scale = scale / spline_scale[[k]])
+        )
+      )
     }
   }
 
@@ -360,12 +485,19 @@
     }
   }
 
+  # The walk scale of each spline, stated prior or not, for the start of
+  # INLA's search (.fb_inla_spline_start() in R/emit_inla.R).
+  for (k in intersect(names(spline_scale), names(hyper_ctrl))) {
+    hyper_ctrl[[k]]$meta$walk_scale <- spline_scale[[k]]
+  }
+
   list(
     hyper_ctrl = hyper_ctrl,
     record = list(
       filled = filled,
       covariate_scaled = covariate_scaled,
-      covariate_sd = slope_sd[names(slope_sd) %in% names(added)]
+      covariate_sd = slope_sd[names(slope_sd) %in% names(added)],
+      spline_scale = spline_scale[names(spline_scale) %in% names(filled)]
     )
   )
 }

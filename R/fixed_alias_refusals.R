@@ -10,7 +10,8 @@
       "columns before them on the rows with a response, as in a factorial ",
       "with empty cells, so the data give no estimate for them and an ",
       "engine would report them at their prior. The refusal names the ",
-      "columns, fixed_alias = \"drop\" drops them as asreml does."
+      "columns, fixed_alias = \"drop\" drops them as asreml does. On such a ",
+      "fit, a marginaleffects call that needs a row the data do not estimate."
     ),
     message_template = paste0(
       "flexybayes(): %s fixed-effect columns have no estimate on the rows ",

@@ -57,21 +57,74 @@
       )
     ))
   }
+  # The two families whose mean is not the linear predictor on this link.
+  models <- c(
+    lognormal = "the mean of log(y)",
+    hurdle_gamma = "the mean of the responses above zero"
+  )
+  if (isTRUE(fam$family %in% names(models))) {
+    stop(.fb_refusal_condition(
+      reason_code = "marginaleffects_link_not_supported",
+      message = paste0(
+        "marginaleffects support covers a mean response equal to the linear ",
+        "predictor, and that of a ",
+        fam$family,
+        " fit is ",
+        models[[fam$family]],
+        ". predict() gives the mean of y."
+      )
+    ))
+  }
+
+  .fb_refuse_spline_left_out(model, "marginaleffects")
 
   if (is.null(newdata)) {
     newdata <- .fb_fit_data(model)
   }
+  # Read before the design, so an absent offset column refuses by name.
+  offset <- .fb_offset_values(.fb_fit_ir(model), newdata, newdata = TRUE)
   bhat <- attr(model, .fb_coef_override_attr) %||% coef(model)
   trms <- .fb_fixef_terms(model)
   data <- .fb_fit_data(model)
   X <- .fb_fixef_model_matrix(trms, newdata, names(bhat), data)
   eta <- as.numeric(X %*% bhat[colnames(X)])
+  if (!is.null(offset)) {
+    eta <- eta + offset
+  }
   # marginaleffects adds rows that complete a factor's levels, marks them by a
   # negative `rowid`, and removes them again by that mark.
-  data.frame(
-    rowid = newdata[["rowid"]] %||% seq_len(nrow(newdata)),
-    estimate = eta
-  )
+  rowid <- newdata[["rowid"]] %||% seq_len(nrow(newdata))
+  # Refused and not NA: marginaleffects drops an NA row without a message, so
+  # an average would be over the other rows.
+  aliased <- .fb_fixed_alias_status(model, X) %in% "Aliased"
+  if (any(aliased & rowid > 0)) {
+    stop(.fb_refusal_condition(
+      reason_code = "fixed_effects_aliased",
+      message = paste0(
+        "marginaleffects needs a prediction at ",
+        sum(aliased & rowid > 0),
+        " row(s) that the data do not estimate, as at an empty cell of a ",
+        "factorial. This fit dropped columns with fixed_alias = \"drop\". ",
+        "Ask for rows the data estimate, which predict() tells by its ",
+        "status, or use emmeans(), which reports such a mean as nonEst and ",
+        "still gives the contrasts the data estimate. coef() gives the slope ",
+        "of a covariate."
+      ),
+      family_class = "flexybayes_not_estimated"
+    ))
+  }
+  data.frame(rowid = rowid, estimate = eta)
+}
+
+# A comparison predicts at two sets of rows. marginaleffects keeps an error
+# from the second set and reads `estimate` from it, which would end in "object
+# 'predicted_hi' not found". Reading it raises the refusal instead.
+#' @export
+`[[.flexybayes_not_estimated` <- function(x, i, ...) {
+  if (identical(i, "estimate")) {
+    stop(x)
+  }
+  NextMethod()
 }
 
 
@@ -134,6 +187,27 @@ get_data.flexybayes <- function(x, ...) .fb_get_data(x, ...)
 get_data.flexybayes_inla <- function(x, ...) .fb_get_data(x, ...)
 
 #' marginaleffects support: population-level predictions (default method)
+#'
+#' The fixed part of the model, its `offset()` included, with random effects
+#' held at zero. A fit or a row whose number would be wrong is refused by name.
+#'
+#' Refused are:
+#'
+#' * a link other than the identity, and a `lognormal` or `hurdle_gamma` fit on
+#'   any link, whose mean response is not the linear predictor
+#'   (`marginaleffects_link_not_supported`),
+#' * a fit with `spl(x)`, whose curve is not in the fixed part
+#'   (`spline_prediction_not_supported`),
+#' * new rows without a column the offset reads (`newdata_offset_missing`),
+#' * on a fit with `fixed_alias = "drop"`, a call that needs a row the data do
+#'   not estimate (`fixed_effects_aliased`). This includes a slope or contrast
+#'   at such a row, even one the data estimate. `emmeans()` gives those
+#'   contrasts and reports what is not estimated as `nonEst`, and `coef()`
+#'   gives the slope of a covariate.
+#'
+#' Some marginaleffects calls replace the class of a refusal by their own, and
+#' then only the text of the error names it.
+#'
 #' @param model A `flexybayes` fit.
 #' @param newdata Data frame to predict on (default: fit data).
 #' @param type Prediction scale (identity link only).

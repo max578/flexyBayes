@@ -329,3 +329,47 @@ test_that("INLA carries a missing response for every family", {
     )
   }
 })
+
+test_that("a missing response inside an expression is seen on brms", {
+  d <- data.frame(y = c(2, NA, 4))
+  mode <- function(response, family) {
+    .fb_brms_missing_response_mode(
+      list(response = response, family = family),
+      d
+    )
+  }
+  expect_identical(mode("log(y)", "gaussian"), "mi")
+  expect_error(
+    mode("I(y * 2)", "gamma"),
+    class = "flexybayes_refusal_brms_cannot_augment_nongaussian"
+  )
+  d$y[2L] <- 3
+  expect_identical(mode("log(y)", "gaussian"), "none")
+})
+
+test_that("a brms fit of log(y) keeps its missing rows and its residuals", {
+  skip_if_not_installed("brms")
+  skip_on_cran()
+  skip_if_not_long_tier()
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  set.seed(4L)
+  d <- data.frame(f = factor(rep(1:3, each = 12L)))
+  d$y <- exp(as.integer(d$f) + stats::rnorm(36L, sd = 0.3))
+  d$y[c(1L, 20L)] <- NA
+  fit <- suppressMessages(suppressWarnings(flexybayes(
+    log(y) ~ f,
+    data = d,
+    backend = "brms",
+    n_samples = 200,
+    warmup = 200,
+    chains = 1,
+    verbose = FALSE,
+    mcmc_verbose = FALSE
+  )))
+  expect_identical(stats::coef(fit, what = "missing")$row, c(1L, 20L))
+  expect_equal(
+    as.numeric(stats::residuals(fit)),
+    log(d$y) - as.numeric(stats::fitted(fit)),
+    tolerance = 1e-10
+  )
+})

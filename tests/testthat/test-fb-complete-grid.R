@@ -225,3 +225,64 @@ test_that("the helper and na_action = 'augment' complete the same grid", {
     by_hand[, c("row", "col", "yield")]
   )
 })
+
+test_that("a cell added to a grid has no response when it is an expression", {
+  d <- expand.grid(row = factor(1:4), col = factor(1:3))
+  d$y <- 2:13
+  d$area <- 2
+  d <- d[-c(5L, 9L), ]
+  complete <- function(response, candidates = character(0)) {
+    .fb_grid_complete(d, c("row", "col"), response, candidates, remedy = "")
+  }
+  for (response in c("y", "log(y)", "I(y * 2)", "log(y/area)")) {
+    out <- complete(response)
+    values <- .fb_response_values(list(response = response), out$data)
+    expect_identical(which(is.na(values)), 11:12)
+  }
+  # A column the model reads elsewhere keeps its one value.
+  out <- complete("log(y/area)", "area")
+  expect_identical(which(is.na(out$data$y)), 11:12)
+  expect_false(anyNA(out$data$area))
+})
+
+test_that("a field with absent cells is the same fit for log(y) and a column", {
+  skip_on_cran()
+  skip_if_not_installed("INLA")
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.inla_best_of = 1L
+  )
+  set.seed(3L)
+  d <- expand.grid(col = factor(1:6), row = factor(1:10))
+  d$y <- exp(1 + stats::rnorm(60L, sd = 0.4))
+  d$ly <- log(d$y)
+  d <- d[-c(8L, 23L, 37L, 50L), ]
+  fits <- lapply(list(log(y) ~ 1, ly ~ 1), function(fixed) {
+    suppressWarnings(suppressMessages(flexybayes(
+      fixed,
+      random = ~ ar1(row):ar1(col),
+      data = d,
+      backend = "inla",
+      verbose = FALSE
+    )))
+  })
+  expect_equal(coef(fits[[1L]]), coef(fits[[2L]]), tolerance = 1e-4)
+  expect_identical(coef(fits[[1L]], what = "missing")$row, 57:60)
+})
+
+test_that("a response that hides a missing value is refused on an added cell", {
+  d <- expand.grid(row = factor(1:4), col = factor(1:3))
+  d$y <- 2:13
+  for (fill in c("0", "mean(y, na.rm = TRUE)")) {
+    expect_error(
+      .fb_grid_complete(
+        d[-5L, ],
+        c("row", "col"),
+        paste0("ifelse(is.na(y), ", fill, ", y)"),
+        character(0),
+        remedy = ""
+      ),
+      class = "flexybayes_augment_cell_not_determinable"
+    )
+  }
+})

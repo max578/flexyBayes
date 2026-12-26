@@ -50,7 +50,7 @@ least one engine fits, without the notes.
 | Separable AR1 spatial field | `random = ~ ar1(row):ar1(col)`, `random = ~ ar1(t)` | fits | refuses | fits | A latent AR1 field plus the Gaussian observation nugget: four hyperparameters, one observation per grid node. ASReml's three-parameter residual without a nugget is written `residual = ~ ar1(row):ar1(col)` and fits on INLA for a Gaussian response; the 1-D residual `~ ar1(t)` refuses. With an ordinal family the field fits on INLA as a random term, several observations per node allowed. flexyBayes has no brms lowering for either. |
 | Per-trial separable AR1 field | `random = ~ id(trial):ar1(row):ar1(col)` | fits | refuses | refuses | One field realisation per level of `trial`, through INLA's `replicate =` mechanism. The row correlation, column correlation and field SD are shared by every level, not estimated per trial. `at(trial):ar1(row):ar1(col)` fits a field with its own SD and correlations on each trial, as ASReml does, and `at(trial, level):ar1(row):ar1(col)` on the named trials only; both agree with ASReml. flexyBayes has no brms lowering for the field. |
 | Grouped temporal AR1 field | `random = ~ ar1(t):g`, `~ g:ar1(t)`, `~ ar1(t):id(g)` | fits | refuses | fits | AR1 along `t` within each level of `g`, independent across levels: one correlation, one field SD and the Gaussian nugget, shared by every level. This is the units-by-occasions repeated-measures covariance of Verbyla and Cullis (1992), written on the random side; an occasion a unit missed stays as a row with the response `NA` under `na_action = "augment"`. Either factor order is accepted. flexyBayes has no brms lowering for it. |
-| Univariate P-spline | `~ spl(x)` | fits | refuses | refuses | Fitted on INLA as a second-order random walk. It is an analogue of ASReml's spline, not a translation: the basis, scaling and prediction rule differ, and no equivalence has been established (see TRANSLATION.md). flexyBayes has no brms lowering for it. |
+| Univariate P-spline | `~ spl(x)` | fits | refuses | refuses | Fitted on INLA as a second-order random walk. It is an analogue of ASReml's spline, not a translation: the basis, scaling and prediction rule differ, and no equivalence has been established (see TRANSLATION.md). Its default prior is scaled to the units of x. predict() is refused and fitted() includes the curve (KNOWN_ISSUES item 34). flexyBayes has no brms lowering for it. |
 | Observation weights (Gaussian, identity link) | `weights = w` | fits | fits | refuses | Precision weights, Var(y_i) = sigma^2 / w_i, as in ASReml, lme4 and `glm(weights = )`: INLA's `scale = w`, and on brms a known offset on sigma instead of brms's own `weights()` term, which multiplies each observation's log-likelihood instead. Both engines match `lme4::lmer(weights = )` closely on a shared simulated fixture. Any other family, or a non-identity link on the Gaussian, refuses by name, and so does `aggregate = TRUE` with weights. |
 | Exact sufficient-statistic aggregation (binomial, Poisson) | `aggregate = TRUE`, `flexybayes_stream()` | fits | n/a | refuses | Exact cell-likelihood aggregation for binomial (logit) and Poisson (log) models with few cells; the posterior equals the per-row posterior. The marginal likelihood is not reported, because the engine's value omits a constant that depends on the data. flexyBayes has no aggregated route on brms. |
 | Exact sufficient-statistic aggregation (Gaussian) | `aggregate = TRUE`, `flexybayes_stream(family = "gaussian")` | refuses | n/a | refuses | Refused by name. The aggregated Gaussian route combined the within-cell sums of squares with a fixed prior on the residual precision, so a stated or default residual prior would not be the prior fitted. Gaussian models are fitted per row, which is what `aggregate = "auto"` does; `flexybayes_stream(fit = FALSE)` still returns the sufficient statistics. |
@@ -621,10 +621,78 @@ has priority.
     *What is open*: a parameterisation of the R2 tail that samples without
     divergences.
 
+33. **On `lognormal` and `hurdle_gamma` fits, `emmeans()` and
+    `predict(classify = )` do not give the mean of `y`.** They average the
+    linear predictor. For `lognormal` that is the mean of log(y): 0.94 in one
+    group where the mean of `y` was 3.04. For `hurdle_gamma` it is the mean of
+    the responses above zero, on the scale of the link: 3.77 under an identity
+    link where the mean of `y`, zeros included, was 2.44. The table is headed
+    "Predicted means" and `emmeans(type = "response")` does not convert it.
+    On any other family with a link other than the identity, the table of
+    `predict(classify = )` has the same heading and holds means of the linear
+    predictor: 0.75, on the log scale, for a Poisson group whose mean is
+    2.13.
+    marginaleffects refuses both families by name.
+    *Workaround*: `predict(fit, newdata = , re_formula = NA)` gives the mean of
+    `y` at each row of `newdata`. On INLA that call stops for a link other than
+    the identity, and `fitted(fit)` gives the mean at the rows of the data.
+    *What is open*: tables of the mean of `y` for these families.
+
+34. **A fit with `spl(x)` cannot be predicted from.** `predict()`,
+    `emmeans()` and marginaleffects build on the fixed part of the model, which
+    does not hold the curve, so they are refused
+    (`spline_prediction_not_supported`), on ordinal fits too. The refusal also
+    covers contrasts and slopes that do not depend on the curve.
+    *Workaround*: `fitted()` includes the curve at the rows of the fit (refit
+    a model saved before 0.21.3, whose curve may have been lost), and `coef()`
+    with `vcov()` gives contrasts between factor levels and slopes of other
+    covariates.
+    *What is open*: predictions that include the curve at new values of `x`.
+
+35. **marginaleffects refuses rows a `fixed_alias = "drop"` fit does not
+    estimate.** marginaleffects drops a missing prediction without a message,
+    which would change what an average is over, so a call that needs such a row
+    is refused (`fixed_effects_aliased`). A slope or contrast at that row is
+    refused even where the data estimate it.
+    *Workaround*: `emmeans()` gives those contrasts and reports what is not
+    estimated as `nonEst`, and `coef()` gives the slope of a covariate.
+    *What is open*: a check of each slope and contrast in marginaleffects.
+
 ## Closed since the previous revision
 
-These were open in the previous revision of this file.
+These were open in the previous revision of this file, except the first, which
+was not known then.
 
+- **`spl(x)` on INLA could lose a clear curve.** Up to 0.21.2 the term ran on
+  INLA's own prior, which depends on the units of `x`, and INLA's search could
+  stop at an almost flat curve. In a simulation with 300 rows and a clear
+  curve (binary, cumulative, Gaussian and Poisson, `x` in two units 100 times
+  apart), that version lost it in 22 of 51 data sets, nearly all of them with
+  `x` in the larger unit. In 14 of the 22 there was no warning, and the
+  warnings on the others did not say that a curve was lost. The default prior
+  and the start of the search now follow the units of `x`, and none of the 51
+  was lost. With one INLA fit
+  per call and `x` in five units, none of 510 fits to 102 data sets was lost,
+  against 194. These numbers still allow a loss in about 3% of data sets of
+  this kind with one fit per call, and about 6% at the default. Other sizes of
+  data were checked less. Refit any model with `spl(x)` that ran on the default
+  prior.
+  With no curve in the data the new prior lets the fitted curve bend more. With
+  one fit per call, its median range was 3.2 times that of an `mgcv` fit on
+  cumulative data and less on the other three families, with larger ratios in
+  single fits. The standard deviation of the curve is then usually marked
+  `weakly identified`. On such data that standard
+  deviation can also differ between units of `x` when the curve does not.
+  The marginal likelihood of a fit with `spl(x)` still depends on the units of
+  `x`, so compare it only between fits in the same units. The checks are in
+  `tests/testthat/test-spline-prior.R`.
+- **`fitted()` on INLA at rows with a missing response.** Up to 0.21.2 those
+  rows came back on the scale of the linear predictor on every link but the
+  identity, beside rows on the scale of the response. They now hold the mean of
+  the response. A fit saved by an earlier version gives `NA` there, with a
+  warning once per session, until it is refitted. Ordinal fits were not
+  affected. The checks are in
+  `tests/testthat/test-na-action-augment.R`.
 - **Gaussian fits on INLA at large response scale.** Every Gaussian model on
   INLA was wrong once the response standard deviation reached the low
   hundreds. On `lme4::sleepstudy` the plain random intercept returned ratios

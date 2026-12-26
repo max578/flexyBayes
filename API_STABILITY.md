@@ -211,7 +211,8 @@ On the default path, when neither an `fb_prior()` nor a legacy
 | `sd(group)` for a `gen:env` interaction intercept, and the per-level SDs of `diag()` / `idh()` / `at()` and `us()` | `half_normal(scale = s)`, `s` by family | flexyBayes heuristic (added at 0.9.0) |
 | `us(f):g` level correlations | brms's own LKJ | recorded as engine default |
 | AR1 field hyperparameters (`ar1()`, `ar1(row):ar1(col)`) | INLA's own hyperpriors | recorded as engine default |
-| Any other random-term type (a multi-way interaction, `spl()`, `fa()`) | the engine's own default | recorded as engine default |
+| `smooth(x)` for a spline `spl(x)` on INLA | `half_normal(scale = s / c(x))`, with `c(x)` the walk scale of `x` (see `?fb_prior`) | flexyBayes heuristic, scaled as in Sørbye and Rue (2014) (added at 0.21.3) |
+| Any other random-term type (a multi-way interaction, `fa()`) | the engine's own default | recorded as engine default |
 | Fixed-effect coefficients | each engine's own default. brms: flat on the population-level coefficients and a response-centred `student_t` on the intercept. INLA: `prec = 0.001` on the slopes and a flat intercept | `prior_fixed_sd` is applied on every backend when it is supplied. When it is not, the engine's default stands and `prior_summary()` names it |
 
 A parameter recorded as engine default is written into the fit's prior

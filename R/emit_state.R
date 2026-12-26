@@ -23,9 +23,11 @@
   # One-time warning when the augment path carries more than roughly a
   # third of the fitted rows as unobserved responses.
   .flexybayes_emit_state$high_missingness_warning <- FALSE
-  # One-time warning when the unobserved-cell table is withheld because
-  # the engine computed those rows on the linear-predictor scale.
+  # One-time warnings when the unobserved-cell table is withheld: on a saved
+  # fit whose engine computed those rows on the linear-predictor scale, and on
+  # an ordinal fit. Separate, so that neither silences the other.
   .flexybayes_emit_state$missing_link_scale_warning <- FALSE
+  .flexybayes_emit_state$missing_ordinal_warning <- FALSE
   invisible(NULL)
 }
 

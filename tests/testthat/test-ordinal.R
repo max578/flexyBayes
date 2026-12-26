@@ -376,6 +376,62 @@ test_that("predict() at zero random effects follows the coefficients and thresho
   expect_equal(unname(p), unname(by_hand / 400L), tolerance = 1e-10)
 })
 
+test_that("predict() refuses an ordinal fit with a curve, and fitted() has it", {
+  skip_if_not_installed("INLA")
+  skip_if_not_installed("MASS")
+  skip_on_cran()
+  set.seed(7)
+  n <- 600L
+  d <- data.frame(
+    f = factor(sample(c("a", "b"), n, TRUE)),
+    x = sample(seq(-2, 2, 0.4), n, TRUE)
+  )
+  d$s <- cut(
+    1.5 * sin(2 * d$x) + 0.9 * (d$f == "b") + rlogis(n),
+    c(-Inf, -0.5, 0.8, Inf),
+    labels = 1:3,
+    ordered_result = TRUE
+  )
+  folds <- sample(rep(1:3, length.out = n))
+  refused <- "flexybayes_refusal_spline_prediction_not_supported"
+  for (fam in c("cumulative", "cratio")) {
+    fit <- .ord_quiet(flexybayes(
+      s ~ f,
+      random = ~ spl(x),
+      data = d,
+      family = fam,
+      backend = "inla",
+      verbose = FALSE
+    ))
+    expect_error(predict(fit, newdata = d[1:2, ]), class = refused)
+    expect_error(predict(fit), class = refused)
+    expect_error(predict(fit, marginal = TRUE), class = refused)
+    # fitted() follows the shares of the first category over x.
+    p <- fitted(fit, n_draws = 200L, seed = 1L)[, 1L]
+    gap <- tapply(p, d$x, mean) - tapply(d$s == "1", d$x, mean)
+    expect_lt(max(abs(gap)), 0.1, label = fam)
+    if (identical(fam, "cumulative")) {
+      with_curve <- fit
+    }
+  }
+  # fb_kfold() scores with the curve: well above maximum likelihood without it.
+  kf <- .ord_quiet(fb_kfold(with_curve, folds, n_draws = 200L, seed = 1L))
+  without <- vapply(
+    1:3,
+    function(k) {
+      out <- folds == k
+      p <- stats::predict(
+        MASS::polr(s ~ f, d[!out, ]),
+        d[out, ],
+        type = "probs"
+      )
+      sum(log(p[cbind(seq_len(sum(out)), as.integer(d$s[out]))]))
+    },
+    numeric(1L)
+  )
+  expect_gt(kf$estimates$elpd, sum(without) + 20)
+})
+
 test_that("methods that read a mean response refuse by name", {
   skip_if_not_installed("INLA")
   skip_on_cran()

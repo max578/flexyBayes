@@ -42,10 +42,11 @@
 #
 # Read from the raw INLA hyperparameter table instead of from the
 # canonicalised variance-component frame, because the probe runs inside the
-# emit, before a flexybayes object exists.
+# emit, before a flexybayes object exists. `walk_scale` holds the walk scale
+# of each spline's covariate, named by it (.fb_spline_walk_scale()).
 #
 # @noRd
-.fb_inla_collapsed_hyper <- function(fit) {
+.fb_inla_collapsed_hyper <- function(fit, walk_scale = numeric(0)) {
   hp <- fit$summary.hyperpar
   if (is.null(hp) || !nrow(hp)) {
     return(character(0))
@@ -65,10 +66,24 @@
   }
   # The LOW end of the precision interval: a component is pinned only when
   # even its most generous variance is negligible.
-  low <- hp[prec_rows, "0.025quant"]
+  low <- hp[prec_rows, "0.025quant"] *
+    exp(-.fb_inla_spline_log_unit(nm[prec_rows], walk_scale))
   keep <- is.finite(low) &
     low > resid_prec / .FB_RESTART_COLLAPSE_VARIANCE_RATIO
   nm[prec_rows][keep]
+}
+
+# What the units of x add to the log precision of a spline: 2 log(c(x)), and
+# zero for every other term. A spline's standard deviation times c(x) is in
+# units of the response, as the residual's is.
+#
+# @noRd
+.fb_inla_spline_log_unit <- function(hyper_names, walk_scale) {
+  key <- sub("^(Log precision|Precision) for ", "", hyper_names)
+  out <- numeric(length(key))
+  hit <- key %in% names(walk_scale)
+  out[hit] <- 2 * log(walk_scale[key[hit]])
+  out
 }
 
 
@@ -79,7 +94,12 @@
 # fails is not evidence of stability, and the caller records the difference.
 #
 # @noRd
-.fb_inla_restart_probe <- function(fit, inla_args, collapsed) {
+.fb_inla_restart_probe <- function(
+  fit,
+  inla_args,
+  collapsed,
+  walk_scale = numeric(0)
+) {
   if (!length(collapsed)) {
     return(NULL)
   }
@@ -134,7 +154,7 @@
   if (!any(hit)) {
     return(NULL)
   }
-  start[hit] <- resid_theta + 2
+  start[hit] <- resid_theta + 2 + .fb_inla_spline_log_unit(nm[hit], walk_scale)
 
   args2 <- inla_args
   args2$control.mode <- list(theta = unname(start), restart = TRUE)

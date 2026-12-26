@@ -649,7 +649,10 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("native_stan_known_matrix_invalid" %in% entries)
   expect_true("native_stan_us_without_inner_factor" %in% entries)
   expect_true("prior_block_native_stan_only" %in% entries)
-  expect_equal(length(entries), 209L)
+  #
+  # Release 0.21.3 adds one: a prediction that would leave out the curve of
+  # spl(x) (spline_prediction_not_supported) (= 210).
+  expect_equal(length(entries), 210L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -698,7 +701,7 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # ridge_reml(), group_ridge(), horseshoe() or r2d2m2() row sent to INLA
   # or brms (= 209).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 209L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 210L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)

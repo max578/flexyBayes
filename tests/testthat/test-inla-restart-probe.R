@@ -70,6 +70,28 @@ test_that("the detector reads the low end of the interval, not the mean", {
   expect_equal(.fb_inla_collapsed_hyper(fit), character(0))
 })
 
+test_that("a spline is read in units of the response, whatever those of x", {
+  # The same curve with x in units 1, 1/100 and 100 of the original: the walk
+  # scale goes with x^1.5 and the precision with its square.
+  for (unit in c(1, 0.01, 100)) {
+    walk <- c(f1 = 0.4 * unit^1.5)
+    at <- function(prec) {
+      list(
+        summary.hyperpar = fake_hyper(1, prec * walk[["f1"]]^2)
+      )
+    }
+    expect_equal(.fb_inla_collapsed_hyper(at(1e5), walk), "Precision for f1")
+    expect_equal(.fb_inla_collapsed_hyper(at(1e3), walk), character(0))
+  }
+  expect_equal(
+    .fb_inla_spline_log_unit(
+      c("Log precision for f1", "Precision for f1", "Precision for g"),
+      c(f1 = 10)
+    ),
+    c(2 * log(10), 2 * log(10), 0)
+  )
+})
+
 test_that("the probe does not run when nothing is pinned", {
   # The cost contract: a fit with no collapsed component pays for no extra
   # fit at all.
@@ -190,4 +212,119 @@ test_that("the adopted fit is the restarted fit, not the original", {
   # And the probe record must not smuggle a second copy of the fit into the
   # returned object.
   expect_null(probe$fit)
+})
+
+test_that("the restart of a spline starts in the units of x", {
+  seen <- NULL
+  testthat::local_mocked_bindings(
+    .inla_call = function(args) {
+      seen <<- args$control.mode$theta
+      NULL
+    }
+  )
+  fit <- list(
+    mode = list(
+      theta = c(
+        "Log precision for the Gaussian observations" = 1,
+        "Log precision for x" = 30,
+        "Log precision for g" = 30
+      )
+    ),
+    mlik = matrix(-1)
+  )
+  .fb_inla_restart_probe(
+    fit,
+    list(),
+    c("Precision for x", "Precision for g"),
+    c(x = 10)
+  )
+  expect_equal(seen, c(1, 3 + 2 * log(10), 3))
+})
+
+test_that("a fit hands the walk scale of its spline to the restart", {
+  skip_on_cran()
+  skip_if_not_installed("INLA")
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  set.seed(1L)
+  d <- data.frame(x = rep(1:8, 5L) * 10)
+  d$y <- sin(d$x / 15) + stats::rnorm(40L, sd = 0.2)
+  detector <- NULL
+  probe <- NULL
+  testthat::local_mocked_bindings(
+    .fb_inla_collapsed_hyper = function(fit, walk_scale = numeric(0)) {
+      detector <<- walk_scale
+      character(0)
+    },
+    .fb_inla_restart_probe = function(
+      fit,
+      inla_args,
+      collapsed,
+      walk_scale = numeric(0)
+    ) {
+      force(collapsed)
+      probe <<- walk_scale
+      NULL
+    }
+  )
+  suppressMessages(suppressWarnings(flexybayes(
+    y ~ 1,
+    random = ~ spl(x),
+    data = d,
+    backend = "inla",
+    verbose = FALSE
+  )))
+  expect_equal(detector, c(x = .fb_spline_walk_scale(d$x)))
+  expect_equal(probe, detector)
+})
+
+test_that("the restart runs on a model without a spline", {
+  skip_on_cran()
+  skip_if_not_installed("INLA")
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  set.seed(2L)
+  d <- data.frame(g = factor(rep(1:8, each = 5L)))
+  d$y <- stats::rnorm(8L)[d$g] + stats::rnorm(40L, sd = 0.5)
+  fit_it <- function() {
+    suppressMessages(flexybayes(
+      y ~ 1,
+      random = ~g,
+      data = d,
+      backend = "inla",
+      verbose = FALSE
+    ))
+  }
+  # The detector itself reads the walk scale on every fit.
+  expect_no_warning(fit_it(), message = "second start")
+  detector <- .fb_inla_collapsed_hyper
+  testthat::local_mocked_bindings(
+    .fb_inla_collapsed_hyper = function(fit, walk_scale = numeric(0)) {
+      detector(fit, walk_scale)
+      "Precision for g"
+    }
+  )
+  expect_no_warning(fit <- fit_it(), message = "second start")
+  probe <- fit$num_check$restart_probe
+  expect_true(is.finite(probe$mlik_original))
+  expect_true(is.finite(probe$mlik_restart))
+})
+
+test_that("a restart check that stops is reported", {
+  skip_on_cran()
+  skip_if_not_installed("INLA")
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  testthat::local_mocked_bindings(
+    .fb_inla_collapsed_hyper = function(fit, walk_scale) stop("planted")
+  )
+  set.seed(2L)
+  d <- data.frame(y = stats::rnorm(20L))
+  expect_warning(
+    suppressMessages(flexybayes(
+      y ~ 1,
+      data = d,
+      backend = "inla",
+      verbose = FALSE
+    )),
+    "second start stopped (planted)",
+    fixed = TRUE
+  )
 })

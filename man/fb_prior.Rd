@@ -109,8 +109,15 @@ package default: \code{half_normal(scale = s)} on the residual standard
 deviation and on the standard deviation of every variance component
 the default reaches, on both engines. \code{s} is \code{5 * sd(y)} on an identity
 link, \code{3} on a log link and \code{5} on a logit link. On an uncorrelated
-random slope on a numeric covariate \code{x} it is \code{s / sd(x)}. The default
-has no upper bound. \code{\link[=prior_summary]{prior_summary()}} prints the scale a fit ran under.
+random slope on a numeric covariate \code{x} it is \code{s / sd(x)}. On a spline
+\code{spl(x)} it is \code{s / c(x)}, where \code{c(x)} is the typical standard deviation
+of a unit second-order random walk around its straight line at the
+distinct values of \code{x} (Sørbye and Rue, 2014,
+\doi{10.1016/j.spasta.2013.06.004}), so the prior means the same in any
+units of \code{x}. A \code{smooth("x")} prior you state is used as written, on the
+standard deviation in the units of \code{x} you fit, so a scale that suits \code{x} in
+metres can flatten the curve with \code{x} in kilometres. The
+default has no upper bound. \code{\link[=prior_summary]{prior_summary()}} prints the scale a fit ran under.
 A Gaussian identity-link fit on INLA runs on the response divided by
 \code{sd(y)}, where the same prior is \code{half_normal(scale = 5)}. The printed
 formula and \code{prior_summary()} show it on both scales.

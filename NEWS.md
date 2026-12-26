@@ -24,6 +24,84 @@ where an item asks for a refit.
   keeps its place, with `NA`. A missing value in the offset is still refused.
 * `marginaleffects::predictions(newdata = )` returned extra rows when the new
   rows lacked a level of a factor, and `avg_predictions()` averaged over them.
+* `marginaleffects::predictions()` left out an `offset()`. On one Gaussian
+  model the mean came out as 2.02 where the data gave 4.77. New rows without
+  the offset's column are now refused (`newdata_offset_missing`), as in
+  `predict()`. A slope or comparison in a variable that the offset reads was
+  wrong too, and so was any ratio, lift or elasticity. Other slopes and
+  differences were right.
+* On a fit with `fixed_alias = "drop"`, marginaleffects returned a number for a
+  row the data do not estimate, and averaged over such rows. A call that needs
+  such a row is now refused (`fixed_effects_aliased`), even for a slope or
+  contrast that the data do estimate. `emmeans()` gives those contrasts, and
+  `coef()` the slope of a covariate.
+* On a `lognormal` fit, marginaleffects returned means of log(y) as if they were
+  means of `y`. On a `hurdle_gamma` fit with an identity link it returned the
+  mean of the responses above zero. Both are now refused
+  (`marginaleffects_link_not_supported`), and `predict(newdata = )` gives the
+  mean of `y`. `emmeans()` and `predict(classify = )` still give those other
+  means on such fits (see `KNOWN_ISSUES.md`).
+* `fitted()` on an INLA fit gave a row with a missing response its value on the
+  scale of the linear predictor, on every link but the identity: 0.35 for a
+  Poisson count whose group mean is 1.44, and -0.60 for a probability of 0.36.
+  Such a row now gets the mean of the response, like every other row, and
+  `summary()` and `coef(what = "missing")` list these rows, where they gave an
+  empty table and a warning. Refit any such model fitted with missing
+  responses: a fit saved by 0.21.2 or earlier gives `NA` at those rows, with a
+  warning once per session. Other rows, the coefficients and Gaussian fits were
+  right. Ordinal fits were not affected: `fitted()` gives their category
+  probabilities, and the table stays empty.
+* `fitted()`, `summary()` and `coef(what = "missing")` on a fit with
+  `fixed_alias = "drop"` gave a number for a row with a missing response that
+  the data do not estimate. It is now `NA`, as in `predict()`.
+* A response written as an expression, such as `log(y)`, was not recognised as
+  missing in three places.
+  - In a model with a structure over a grid, such as `ar1(row):ar1(col)`, each
+    cell absent from the data was fitted with the response of the first row, as
+    if observed, and without a message. Refit any such model. The cell is now a
+    missing response, as it is when `log(y)` is a column of the data. An
+    expression that gives a value for a missing `y` is refused there.
+  - On brms, a row with a missing response was dropped. It is now sampled in
+    `gaussian` and `lognormal` models and refused in the others, as for a plain
+    column.
+  - `summary()` and `coef(what = "missing")` gave an empty table. They now list
+    those rows.
+* `residuals()` on a brms fit whose response is an expression, such as `log(y)`,
+  returned `y` minus the fitted value of `log(y)`. They are now on the scale of
+  the model. The residual plots and `augment()` read them. The estimates were
+  right.
+* The default results of `spl(x)` on INLA change. Refit every model with a
+  `spl(x)` term that ran on the default prior. The old fit could lose a clear
+  curve and return an almost flat one. In a simulation with 300 rows and a
+  clear curve, the old version lost it in 22 of 51 data sets, and the new one
+  in none. The sets were binary, cumulative, Gaussian and Poisson, with `x` in
+  two units 100 times apart, and nearly all the losses were in the larger unit.
+  In 14 of the 22 there was no warning at all. The others warned that the
+  standard deviation of the curve was weakly identified or at the boundary,
+  which did not say that a curve was lost. The estimates of the other terms can be wrong
+  in such a fit too. There were two causes. The term ran on INLA's own prior,
+  which depends on the units of `x`, and INLA's search for the best fit started
+  from a value that did not follow those units. The default prior is now
+  `half_normal(s / c(x))`, where `c(x)` follows the units and the spread of `x`
+  (see `?fb_prior`), and the start of the search follows them too. With no
+  curve in the data, the fitted curve can bend more than before. Its standard
+  deviation is then usually marked `weakly identified`, so read the intervals
+  of the curve. `KNOWN_ISSUES.md` gives the limits of these checks.
+* Values of `x` in `spl(x)` that lie closer than 0.3% of the mean spacing to
+  the next lower value are fitted at that value, because INLA's fit is not
+  stable below that spacing. A message names them.
+* A model with `spl(sigma)`, a spline on a column named `sigma`, is refused
+  under the default prior, which gives that name to the residual standard
+  deviation. The spline would take the prior meant for the residual. Rename the
+  column.
+* On a fit with `spl(x)`, ordinal fits included, `predict()` left the curve
+  out. So did `predict(classify = )`, `emmeans()` and marginaleffects: 2.99 on
+  one model where the mean was 4.00, and a slope of 0 in `x`. They are now
+  refused (`spline_prediction_not_supported`). `fitted()` includes the curve at
+  the rows of the fit. Contrasts between the levels of a factor at the same `x`
+  and slopes in other covariates did not need the curve, and were as good as
+  the fit itself (see the first item on `spl(x)` above). These calls are
+  refused as well, and `coef()` with `vcov()` still gives both.
 * A grouping column named `sigma` took the prior of the residual standard
   deviation. On `backend = "inla"` this happened with priors stated in
   `fb_prior()`, and on `backend = "stan"` under `r2d2m2()`, since 0.21.0. Both

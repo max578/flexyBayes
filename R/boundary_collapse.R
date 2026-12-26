@@ -91,8 +91,10 @@
 
 # The standard deviation of each random slope's covariate, keyed by the
 # slope SD's canonical name on INLA (`sd_<x>_<g>`) and on brms
-# (`sd_<g>__<x>`). A slope SD times this is in response units, so the
-# boundary checks read it whatever units the covariate is recorded in.
+# (`sd_<g>__<x>`), and the walk scale of each spline's covariate, keyed
+# `sd_<x>` (.fb_spline_walk_scale()). A slope or spline SD times this is in
+# response units, so the boundary checks read it whatever units the
+# covariate is recorded in.
 #
 # @noRd
 # @keywords internal
@@ -104,6 +106,10 @@
     return(out)
   }
   rows <- .fb_inla_default_rows(fb, data)
+  spline_scale <- .fb_inla_spline_scale(fb, data)
+  if (length(spline_scale)) {
+    out[paste0("sd_", names(spline_scale))] <- spline_scale
+  }
   for (t in fb$random_terms %||% list()) {
     if (!(t$type %||% "") %in% c("simple_slope_uncor", "simple_slope_cor")) {
       next
@@ -149,6 +155,7 @@
   multiplier <- rep(1, length(cmp))
   is_slope <- cmp %in% names(covariate_scale)
   multiplier[is_slope] <- covariate_scale[cmp[is_slope]]
+  is_spline <- cmp %in% paste0("sd_", .fb_spline_vars(object$fb))
   upper <- vc$q97.5 * multiplier
   candidates <- which(
     startsWith(cmp, "sd_") &
@@ -168,8 +175,13 @@
       if (is_slope[[i]]) {
         return(sprintf(
           paste0(
-            "%s (upper credible bound %.4g per covariate standard ",
-            "deviation against a residual SD of %.4g)"
+            "%s (upper credible bound %.4g ",
+            if (is_spline[[i]]) {
+              "times the walk scale of its covariate "
+            } else {
+              "per covariate standard deviation "
+            },
+            "against a residual SD of %.4g)"
           ),
           cmp[[i]],
           upper[[i]],

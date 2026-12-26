@@ -77,11 +77,21 @@ test_that("DEF-205: the user-facing summaries of the fit are computed", {
   skip_if_not_installed("emmeans")
   ref <- .cc_ref()
   fit <- ref$fit
-  se <- predict(fit, se.fit = TRUE)$se.fit
-  expect_true(all(is.finite(se)) && all(se > 0))
-  cls <- as.data.frame(predict(fit, classify = "trt"))
-  expect_identical(nrow(cls), 3L)
-  expect_true(all(is.finite(cls$std.error)))
+  # The standard error of each row's fixed part, against INLA's own draws.
+  x <- model.matrix(fit)
+  row_se <- function(v) unname(sqrt(rowSums((x %*% v) * x)))
+  scale <- fit$extras$response_standardisation$scale
+  expect_identical(nrow(x), 72L)
+  expect_equal(
+    row_se(vcov(fit)),
+    row_se(ref$oracle$fixed_cov) * scale,
+    tolerance = 4 / sqrt(2 * ref$oracle$n_draws)
+  )
+  expect_true(all(is.finite(fitted(fit))))
+  # A prediction would leave the curve out, so both forms are refused.
+  refused <- "flexybayes_refusal_spline_prediction_not_supported"
+  expect_error(predict(fit, se.fit = TRUE), class = refused)
+  expect_error(predict(fit, classify = "trt"), class = refused)
   simple <- withr::with_seed(5L, fb_as_draws_simple(fit))
   expect_true(all(is.finite(unlist(simple))))
 })

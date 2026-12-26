@@ -100,6 +100,10 @@ coincide. This is the prediction surface \pkg{marginaleffects} uses
 for average predictions and slopes.
 }
 \details{
+On a fit with \code{spl(x)} these predictions would leave the curve out, so every
+form of \code{predict()} is refused (\code{spline_prediction_not_supported}).
+\code{\link[=fitted]{fitted()}} includes the curve at the rows of the fit.
+
 With \code{gen} random, \code{classify = "gen"} returns each genotype's fixed part
 plus its random effect, and on a multi-environment fit with \code{gen:env}
 random it also adds that genotype's \code{gen:env} effects averaged over

@@ -398,7 +398,8 @@ PC-canonical hybrid DSL (preferred). When supplied it overrides
 \code{\link[=fb_prior]{fb_prior()}}. On INLA, a random-effect standard deviation the prior
 does not name takes the package's default, \code{half_normal(scale = s)}
 with the family-aware \code{s} described under \code{prior_vc_sd} (divided by
-the covariate's standard deviation for an uncorrelated slope);
+the covariate's standard deviation for an uncorrelated slope, and by
+the walk scale of \code{x} for \code{spl(x)}, see \code{\link[=fb_prior]{fb_prior()}});
 \code{\link[=prior_summary]{prior_summary()}} lists what was filled.
 A standard deviation the prior does name is left exactly as written.}
 
@@ -443,7 +444,9 @@ Gaussian, \code{5} on the logit scale for binomial / beta, \code{3} on the log
 scale for Poisson / negative-binomial / gamma) to \code{sigma} and every
 named random-effect group, on both engines, with the scale on the
 standard deviation of an uncorrelated random slope divided by the
-standard deviation of its numeric covariate. It is weakly informative
+standard deviation of its numeric covariate, and on that of \code{spl(x)}
+divided by the walk scale of \code{x} (see \code{\link[=fb_prior]{fb_prior()}}). It is weakly
+informative
 and has no upper bound. A half-t or half-Cauchy (Gelman 2006,
 \emph{Bayesian Analysis} 1(3):515-534) is stated through \code{\link[=fb_prior]{fb_prior()}}.
 Before 0.13.0 the default was \code{uniform(0, U)} with \code{U} equal to the
@@ -639,9 +642,10 @@ An object of class \code{"flexybayes"}, a list with three
 components.
 
 \describe{
-\item{\verb{$glm}}{A GLM-compatible object (class \code{c("flexybayes_glm", "glm", "lm")}) with posterior mean coefficients, vcov, residuals, fitted values,
-etc. Works with \code{summary()}, \code{emmeans()} and
-\code{marginaleffects()}.}
+\item{\verb{$glm}}{On brms and native Stan fits, a list of class
+\code{c("flexybayes_glm", "list")} with posterior mean coefficients, vcov,
+residuals, fitted values, etc. Works with \code{summary()} and \code{confint()}.
+For emmeans and marginaleffects, pass the fit itself.}
 \item{\verb{$brms}, \verb{$inla} or \verb{$stan}}{The native backend object: a live
 \code{brmsfit} on the brms path, INLA's own fitted object on the INLA path,
 or cmdstanr's \code{CmdStanMCMC} on the native Stan route. Use
@@ -662,10 +666,10 @@ specification on the INLA path.
 \description{
 Specify mixed models using ASReml formula syntax and estimate them on one
 of two active engines: INLA (integrated nested Laplace approximation) or
-brms (the Stan passthrough). Returns a three-part result: a
-GLM-compatible object for use with standard R packages (emmeans,
-marginaleffects, etc.), the native backend object for engine-specific
-diagnostics, and extras for secondary analyses.
+brms (the Stan passthrough). The fit works with standard R packages
+(emmeans, marginaleffects, etc.). It holds up to three parts: posterior
+summaries laid out as a GLM's, the native backend object for
+engine-specific diagnostics, and extras for secondary analyses.
 }
 \section{INLA threads}{
 

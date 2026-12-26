@@ -777,8 +777,9 @@ nobs.flexybayes <- function(object, type = c("design", "observed"), ...) {
   dat <- object$glm$data %||% object$data
   resp <- .fb_fit_ir(object)$response %||%
     object$extras$parse_info$fixed$response
-  if (!is.null(dat) && !is.null(resp) && resp %in% names(dat)) {
-    return(sum(!is.na(dat[[resp]])))
+  y <- if (!is.null(dat)) .fb_response_values(list(response = resp), dat)
+  if (!is.null(y)) {
+    return(sum(!is.na(y)))
   }
   warning(
     "nobs(type = \"observed\") cannot tell how many responses were ",

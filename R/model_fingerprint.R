@@ -362,13 +362,17 @@
   priors
 }
 
-# fb_prior target -> canonical parameter name. Fixed-effect and smooth
-# targets return NA: they are not variance components, and the fixed part
-# of the model is already recorded through the formula strings.
+# fb_prior target -> canonical parameter name. A smooth target is the
+# standard deviation of spl(x), reported as sd_<x>. Fixed-effect targets
+# return NA: they are not variance components, and the fixed part of the
+# model is already recorded through the formula strings.
 .fb_prior_spec_parameter <- function(s) {
   ttype <- s$target$type %||% ""
   if (identical(ttype, "sigma")) {
     return("sigma")
+  }
+  if (identical(ttype, "smooth") && nzchar(s$target$var %||% "")) {
+    return(paste0("sd_", s$target$var))
   }
   if (identical(ttype, "sd")) {
     grp <- s$target$group %||% ""

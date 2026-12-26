@@ -48,6 +48,8 @@
     "emmeans",
     "Package 'emmeans' is required for this method."
   )
+  # Here and not in recover_data(), whose errors emmeans replaces by its own.
+  .fb_refuse_spline_left_out(object, "emmeans()")
   bhat <- coef(object)
   V <- vcov(object)
   data <- .fb_fit_data(object)

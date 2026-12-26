@@ -21,3 +21,10 @@ observed rows, taken from \code{summary.fitted.values}. Without this method
 \code{fitted()} dispatched to \code{stats::fitted.default}, which silently returned
 \code{NULL} for an INLA fit because the object does not populate a \verb{$glm} slot.
 }
+\details{
+A row with a missing response gets the fitted mean of the response, like
+every other row. On a fit saved by version 0.21.2 or earlier with a link
+other than the identity, INLA left those rows on the scale of the linear
+predictor, so they are \code{NA} until the model is refitted. A warning says so
+once per session.
+}

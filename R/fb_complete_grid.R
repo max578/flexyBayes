@@ -105,6 +105,15 @@
     return(unchanged)
   }
 
+  # The columns to blank on a reinstated cell. A response such as log(y) is
+  # not a column: its variables are, less those the model reads elsewhere.
+  blank <- response
+  if (!response %in% names(data)) {
+    blank <- intersect(all.vars(str2lang(response)), names(data))
+    own <- setdiff(blank, c(index_vars, candidate_vars))
+    blank <- if (length(own) > 0L) own else blank
+  }
+
   # ---- What would have to be invented? ---------------------------------
   candidate_vars <- setdiff(
     intersect(candidate_vars, names(data)),
@@ -175,12 +184,30 @@
       as.character(unused_level)
     }
   }
-  if (!is.null(response) && response %in% names(data)) {
-    add[[response]] <- NA
-  }
-
+  add[blank] <- NA
   out <- rbind(data, add)
   rownames(out) <- NULL
+
+  # Read on the whole data, as the fit reads it: a response that fills a
+  # missing value with the mean of the others has none on the new rows alone.
+  values <- .fb_response_values(list(response = response), out)
+  if (!all(is.na(values[-seq_len(nrow(data))]))) {
+    stop(.fb_refusal_condition(
+      reason_code = "augment_cell_not_determinable",
+      message = paste0(
+        length(absent),
+        " cell(s) of the ",
+        paste(index_vars, collapse = " x "),
+        " grid are absent from the data, and the response `",
+        response,
+        "` has a value even where ",
+        paste(blank, collapse = ", "),
+        " is missing, so those cells would be fitted as observed. Add the ",
+        "response to the data as a column and fit the model to that column."
+      ),
+      family_class = "flexybayes_augment_cell_not_determinable"
+    ))
+  }
   list(data = out, added = length(absent), filled = filled)
 }
 

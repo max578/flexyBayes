@@ -364,3 +364,14 @@ test_that("extras contains expected components", {
   expect_true(!is.null(fit$extras$run_time))
   expect_true(!is.null(fit$extras$model_info))
 })
+
+test_that("nobs() counts an expression response without a missing record", {
+  fit <- structure(
+    list(
+      data = data.frame(y = c(1, NA, 3)),
+      extras = list(parse_info = list(fixed = list(response = "log(y)")))
+    ),
+    class = "flexybayes"
+  )
+  expect_identical(stats::nobs(fit, type = "observed"), 2L)
+})

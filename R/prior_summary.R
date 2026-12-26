@@ -513,6 +513,7 @@ prior_summary.default <- function(object, ...) {
     completion$covariate_scaled
   )
   out$covariate_sd <- completion$covariate_sd %||% numeric(0)
+  out$spline_scale <- completion$spline_scale %||% numeric(0)
   out$fixed_default_sd <- completion$fixed_default_sd %||% numeric(0)
   out$fixed_default_multiplier <- completion$fixed_default_multiplier
 
@@ -644,10 +645,19 @@ prior_summary.default <- function(object, ...) {
   cat("\n  ", heading, "\n", sep = "")
   for (nm in names(priors)) {
     group <- sub("^sd_", "", nm)
+    spline_scale <- x$spline_scale %||% numeric(0)
     divisor <- if (group %in% names(covariate_sd)) {
       paste0(
         "  (bound divided by the covariate SD, ",
         format(signif(covariate_sd[[group]], 6)),
+        ")"
+      )
+    } else if (group %in% names(spline_scale)) {
+      paste0(
+        "  (scale divided by the walk scale of spl(",
+        group,
+        "), ",
+        format(signif(spline_scale[[group]], 6)),
         ")"
       )
     } else {
@@ -658,6 +668,8 @@ prior_summary.default <- function(object, ...) {
     } else {
       input_id <- if (startsWith(nm, "loading_")) {
         paste0("loading:", sub("^loading_", "", nm))
+      } else if (group %in% names(spline_scale)) {
+        paste0("smooth:", group)
       } else {
         paste0("sd:", group)
       }
@@ -734,7 +746,9 @@ print.prior_summary_flexybayes <- function(x, ...) {
           "    prior_vc_sd    = ",
           format(x$vc_sd),
           "  ",
-          "(sigma and every variance component ~ Lognormal(0, ",
+          "(sigma and every variance component",
+          if (length(x$spline_scale)) " except that of spl()",
+          " ~ Lognormal(0, ",
           format(x$vc_sd),
           ") on the SD scale)\n",
           sep = ""

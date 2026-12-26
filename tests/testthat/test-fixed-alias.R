@@ -254,3 +254,64 @@ test_that("fixing a column at zero fits the model without it", {
     tolerance = 1e-5
   )
 })
+
+test_that("a missing row the data do not estimate is listed without numbers", {
+  skip_if_not_installed("INLA")
+  skip_on_cran()
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  set.seed(9L)
+  d <- expand.grid(a = factor(1:3), b = factor(1:3), r = 1:12)
+  eta <- 0.3 * as.integer(d$a) + 0.2 * as.integer(d$b)
+  d$cnt <- stats::rpois(nrow(d), exp(0.3 + eta))
+  d$y <- 10 * eta + stats::rnorm(nrow(d))
+  empty <- which(d$a == "3" & d$b == "3")
+  d$cnt[c(1L, empty)] <- NA
+  d$y[c(1L, empty)] <- NA
+  for (case in list(c("cnt", "poisson"), c("y", "gaussian"))) {
+    fit <- suppressMessages(suppressWarnings(flexybayes(
+      stats::reformulate("a * b", case[[1L]]),
+      data = d,
+      family = case[[2L]],
+      backend = "inla",
+      fixed_alias = "drop",
+      verbose = FALSE
+    )))
+    mv <- stats::coef(fit, what = "missing")
+    expect_identical(mv$row, c(1L, empty))
+    expect_equal(mv$estimate, fitted(fit)[mv$row], tolerance = 1e-12)
+    numbers <- mv[c("estimate", "std.error", "conf.low", "conf.high")]
+    expect_true(all(is.na(numbers[-1L, ])))
+    expect_false(anyNA(numbers[1L, ]))
+  }
+})
+
+test_that("fitted() finds the aliased rows of a fit with poly()", {
+  skip_if_not_installed("INLA")
+  skip_on_cran()
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.inla_best_of = 1L
+  )
+  set.seed(9L)
+  d <- expand.grid(a = factor(1:3), b = factor(1:3), r = 1:6)
+  d$x <- stats::rnorm(54L)
+  d$y <- as.integer(d$a) + d$x + stats::rnorm(54L)
+  empty <- which(d$a == "3" & d$b == "3")
+  fit_it <- function(data) {
+    suppressMessages(suppressWarnings(flexybayes(
+      y ~ a * b + poly(x, 2),
+      data = data,
+      backend = "inla",
+      fixed_alias = "drop",
+      verbose = FALSE
+    )))
+  }
+  expect_false(anyNA(fitted(fit_it(d[-empty, ]))))
+  d$y[c(1L, empty)] <- NA
+  fit <- fit_it(d)
+  expect_identical(which(is.na(fitted(fit))), empty)
+  # Which rows are estimable does not depend on the contrasts in force.
+  withr::local_options(contrasts = c("contr.sum", "contr.poly"))
+  expect_identical(which(is.na(fitted(fit))), empty)
+  expect_identical(stats::coef(fit, what = "missing")$row, c(1L, empty))
+})

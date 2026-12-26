@@ -22,5 +22,25 @@
 A data frame with \code{rowid} and \code{estimate}.
 }
 \description{
-marginaleffects support: population-level predictions (default method)
+The fixed part of the model, its \code{offset()} included, with random effects
+held at zero. A fit or a row whose number would be wrong is refused by name.
+}
+\details{
+Refused are:
+\itemize{
+\item a link other than the identity, and a \code{lognormal} or \code{hurdle_gamma} fit on
+any link, whose mean response is not the linear predictor
+(\code{marginaleffects_link_not_supported}),
+\item a fit with \code{spl(x)}, whose curve is not in the fixed part
+(\code{spline_prediction_not_supported}),
+\item new rows without a column the offset reads (\code{newdata_offset_missing}),
+\item on a fit with \code{fixed_alias = "drop"}, a call that needs a row the data do
+not estimate (\code{fixed_effects_aliased}). This includes a slope or contrast
+at such a row, even one the data estimate. \code{emmeans()} gives those
+contrasts and reports what is not estimated as \code{nonEst}, and \code{coef()}
+gives the slope of a covariate.
+}
+
+Some marginaleffects calls replace the class of a refusal by their own, and
+then only the text of the error names it.
 }

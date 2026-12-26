@@ -77,10 +77,6 @@ test_that("DC-04 guard: every route of the fitting verb carries the whole input"
     flexyBayes.silence_default_prior_note = TRUE,
     flexyBayes.inla_threads = "1:1"
   )
-  # The Poisson missing-response input empties the unobserved-cell table.
-  # That warning is tested in test-na-action-augment.R.
-  local_clean_emit_state()
-  set_emit_state("missing_link_scale_warning")
   d <- .g04_data()
   d_na <- d
   d_na$cnt[5] <- NA

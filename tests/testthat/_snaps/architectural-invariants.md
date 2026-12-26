@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=209
+      .refusal_registry: locked=TRUE n_keys=210
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -274,6 +274,7 @@
         socket_draws_not_canonical
         socket_engine_cannot_fit
         spatial_field_requires_ar1_field
+        spline_prediction_not_supported
         stan_cannot_represent_ar1_field
         stan_cannot_represent_ar1_residual
         stan_cannot_represent_structured_cov

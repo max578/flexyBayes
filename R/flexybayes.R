@@ -2,10 +2,10 @@
 #'
 #' Specify mixed models using ASReml formula syntax and estimate them on one
 #' of two active engines: INLA (integrated nested Laplace approximation) or
-#' brms (the Stan passthrough). Returns a three-part result: a
-#' GLM-compatible object for use with standard R packages (emmeans,
-#' marginaleffects, etc.), the native backend object for engine-specific
-#' diagnostics, and extras for secondary analyses.
+#' brms (the Stan passthrough). The fit works with standard R packages
+#' (emmeans, marginaleffects, etc.). It holds up to three parts: posterior
+#' summaries laid out as a GLM's, the native backend object for
+#' engine-specific diagnostics, and extras for secondary analyses.
 #'
 #' @param fixed Two-sided formula `response ~ fixed_effects`. This is the
 #'   universal entry's model slot: it accepts the ASReml `fixed` form
@@ -328,7 +328,8 @@
 #'   [fb_prior()]. On INLA, a random-effect standard deviation the prior
 #'   does not name takes the package's default, `half_normal(scale = s)`
 #'   with the family-aware `s` described under `prior_vc_sd` (divided by
-#'   the covariate's standard deviation for an uncorrelated slope);
+#'   the covariate's standard deviation for an uncorrelated slope, and by
+#'   the walk scale of `x` for `spl(x)`, see [fb_prior()]);
 #'   [prior_summary()] lists what was filled.
 #'   A standard deviation the prior does name is left exactly as written.
 #' @param prior_fixed_sd Numeric: SD for fixed-effect normal priors,
@@ -371,7 +372,9 @@
 #'   scale for Poisson / negative-binomial / gamma) to `sigma` and every
 #'   named random-effect group, on both engines, with the scale on the
 #'   standard deviation of an uncorrelated random slope divided by the
-#'   standard deviation of its numeric covariate. It is weakly informative
+#'   standard deviation of its numeric covariate, and on that of `spl(x)`
+#'   divided by the walk scale of `x` (see [fb_prior()]). It is weakly
+#'   informative
 #'   and has no upper bound. A half-t or half-Cauchy (Gelman 2006,
 #'   *Bayesian Analysis* 1(3):515-534) is stated through [fb_prior()].
 #'   Before 0.13.0 the default was `uniform(0, U)` with `U` equal to the
@@ -554,10 +557,10 @@
 #'   components.
 #'
 #' \describe{
-#'   \item{`$glm`}{A GLM-compatible object (class `c("flexybayes_glm", "glm",
-#'     "lm")`) with posterior mean coefficients, vcov, residuals, fitted values,
-#'     etc. Works with `summary()`, `emmeans()` and
-#'     `marginaleffects()`.}
+#'   \item{`$glm`}{On brms and native Stan fits, a list of class
+#'     `c("flexybayes_glm", "list")` with posterior mean coefficients, vcov,
+#'     residuals, fitted values, etc. Works with `summary()` and `confint()`.
+#'     For emmeans and marginaleffects, pass the fit itself.}
 #'   \item{`$brms`, `$inla` or `$stan`}{The native backend object: a live
 #'     `brmsfit` on the brms path, INLA's own fitted object on the INLA path,
 #'     or cmdstanr's `CmdStanMCMC` on the native Stan route. Use
@@ -932,7 +935,8 @@ flexybayes <- function(
     prior <- hn_default
     .default_prior_note_once(
       scale = attr(hn_default, "fb_prior_default_scale"),
-      basis = attr(hn_default, "fb_prior_default_basis")
+      basis = attr(hn_default, "fb_prior_default_basis"),
+      spline = length(.fb_spline_vars(fb)) > 0L
     )
   }
 

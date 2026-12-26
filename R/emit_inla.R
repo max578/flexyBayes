@@ -606,6 +606,9 @@ emit_inla <- function(
   data <- level_map$data
   # The summed offset on the rows this fit is handed, or NULL.
   offset_values <- .fb_offset_values(fb, data)
+  # Before the ordinal rows are built, so that the data kept on an ordinal
+  # fit hold the merged values as well.
+  data <- .fb_inla_merge_close_spline_x(fb, data)
   # An ordinal response is fitted on the IR and rows its engine route needs
   # (R/ordinal.R). The user's IR and rows go back on the fit at the end.
   user_fb <- fb
@@ -1489,17 +1492,21 @@ emit_inla <- function(
     inla_args$control.inla <- list(int.strategy = integration$strategy)
   }
   inla_args$num.threads <- .fb_inla_thread_plan(inla_args$num.threads)
-  # A refit read for its draws has missing responses on the held-out rows.
-  # Without a link for those rows the INLA program prints, on its own
-  # standard error and for every fold, that it computes their fitted values
-  # with the identity link. The draws read the linear predictor, which the
-  # link does not touch, so naming the first likelihood's link removes the
-  # note and moves no estimate beyond INLA's numerical noise (an ordinal
-  # K-fold ELPD moved 5e-5). The "fitted" readout reads the fitted
-  # values of those rows on the linear-predictor scale and is left as it is.
+  # INLA computes the fitted value of a row with a missing response through
+  # the identity link unless a link is named, so off the identity link those
+  # rows would come back on the scale of the linear predictor beside rows on
+  # the scale of the response. Naming the first likelihood's link gives every
+  # row the same scale. An ordinal fit does not read INLA's fitted values
+  # (R/ordinal_methods.R). A refit read for its draws names the link on every
+  # family, because INLA otherwise prints a note about it for every fold. The
+  # draws read the linear predictor, which the link does not touch (an ordinal
+  # K-fold ELPD moved 5e-5, INLA's numerical noise).
   if (
-    identical(fold_refit$readout, "draws") &&
-      is.null(inla_args$control.predictor)
+    is.null(inla_args$control.predictor) &&
+      (identical(fold_refit$readout, "draws") ||
+        (!identical(fb$link %||% "identity", "identity") &&
+          is.null(ordinal) &&
+          anyNA(.fb_response_values(fb, data))))
   ) {
     inla_args$control.predictor <- list(link = 1L)
   }
@@ -1585,9 +1592,26 @@ emit_inla <- function(
   # compared (R/inla_restart_probe.R). Costs one extra fit, only in that
   # case.
   num_check <- .lgm_check_numerical(fit)
+  # NULL without a spline, and the probe takes its logarithm.
+  walk_scale <- unlist(lapply(hyper_ctrl, function(e) e$meta$walk_scale)) %||%
+    numeric(0)
   restart_probe <- tryCatch(
-    .fb_inla_restart_probe(fit, inla_args, .fb_inla_collapsed_hyper(fit)),
-    error = function(e) NULL
+    .fb_inla_restart_probe(
+      fit,
+      inla_args,
+      .fb_inla_collapsed_hyper(fit, walk_scale),
+      walk_scale
+    ),
+    error = function(e) {
+      warning(
+        "flexyBayes: the check of this INLA fit against a second start ",
+        "stopped (",
+        conditionMessage(e),
+        "), so the fit was not compared with one.",
+        call. = FALSE
+      )
+      NULL
+    }
   )
   restart_adopted <- FALSE
   if (!is.null(restart_probe) && isTRUE(restart_probe$better)) {
@@ -2510,7 +2534,12 @@ emit_inla <- function(
         call. = FALSE
       )
     )
-    hyper_str <- .inla_hyper_arg(hyper_ctrl[[key]])
+    hyper_str <- .inla_hyper_arg(
+      hyper_ctrl[[key]],
+      initial = if (identical(term$type, "spline")) {
+        .fb_inla_spline_start(hyper_ctrl[[key]])
+      }
+    )
     note(term[["var"]], model_name, term$type, key, hyper_ctrl[[key]])
     contrib <- paste0(
       "f(",
@@ -2586,8 +2615,9 @@ emit_inla <- function(
 # no entry is present so default INLA priors apply. `extra` is a further
 # hyper element already written as text, for a latent model with a second
 # hyperparameter the package states, such as an AR1 correlation; it is
-# written whether or not the precision has an entry.
-.inla_hyper_arg <- function(entry, extra = NULL) {
+# written whether or not the precision has an entry. `initial` is a
+# starting log precision to write when the uniform rule below writes none.
+.inla_hyper_arg <- function(entry, extra = NULL, initial = NULL) {
   parts <- character(0)
   prior <- entry$prior
   if (!is.null(entry) && !is.null(prior)) {
@@ -2596,7 +2626,11 @@ emit_inla <- function(
     if (length(param)) {
       body <- paste0(body, ", param = c(", paste(param, collapse = ", "), ")")
     }
-    start <- .fb_inla_uniform_start(entry, .FB_INLA_LATENT_PRECISION_INITIAL)
+    start <- .fb_inla_uniform_start(
+      entry,
+      initial %||% .FB_INLA_LATENT_PRECISION_INITIAL
+    ) %||%
+      initial
     if (!is.null(start)) {
       body <- paste0(body, ", initial = ", sprintf("%.16g", start))
     }
@@ -2681,6 +2715,112 @@ emit_inla <- function(
     return(NULL)
   }
   -2 * log((lower + upper) / 2)
+}
+
+# .fb_inla_spline_start() --- the starting log precision of an rw2 spline:
+# INLA's own start of 4, moved to the units of x.
+#
+# The walk scale c(x) (.fb_spline_walk_scale()) turns the spline's standard
+# deviation into response units, so the log precision goes with
+# 2 log(c(x)). At 4 + 2 log(c(x)) the search starts from a curve of the same
+# size whatever units x is recorded in. INLA's fixed start of 4 does not
+# move with them.
+#
+# The prior's own scale is not a start: a Gaussian fit starts the residual at
+# a standard deviation of 0.135 of the response's, far too small, and from a
+# curve that wide INLA's first steps overshoot to a spline log precision near
+# 30, where the posterior is a slope with no mode (INLA 26.8.7).
+.fb_inla_spline_start <- function(entry) {
+  walk_scale <- entry$meta$walk_scale
+  if (is.null(walk_scale)) {
+    return(NULL)
+  }
+  .FB_INLA_LATENT_PRECISION_INITIAL + 2 * log(walk_scale)
+}
+
+# .fb_spline_merge_close() --- values of a spline's covariate closer than a
+# set fraction of the mean spacing, merged into one node.
+#
+# INLA refuses an rw2 whose distinct locations have min.ds / mean.ds below
+# 1e-8 (INLA:::inla.check.location). Far above that limit the fit is still
+# not stable: at a ratio of 8.6e-5 the precision marginal of a Poisson
+# spline split differently in different processes, and the SD came out 153%
+# off (INLA 26.8.7). A ladder of planted pairs (4 series, 3 processes,
+# Poisson and Gaussian, x in two units) found every fit within 1% of the
+# same data with the pair merged from a ratio of 3e-3 up, and fits 1% to
+# 1,086% off below it. A pair that close carries no information about the
+# curve's bend between its two values that one node does not.
+#
+# Each distinct value closer than `ratio` times the mean spacing to the
+# distinct value below it is set to that value, and a run of such values to
+# the run's first, until no spacing is below the mark. Returns the merged
+# `x` and the values moved, `from`, with the node each went to, `to`.
+.FB_SPLINE_MERGE_RATIO <- 3e-3
+
+.fb_spline_merge_close <- function(x, ratio = .FB_SPLINE_MERGE_RATIO) {
+  ok <- is.finite(x)
+  x_in <- x
+  repeat {
+    s <- sort(unique(x[ok]))
+    n <- length(s)
+    if (n < 3L) {
+      break
+    }
+    far <- diff(s) >= ratio * diff(range(s)) / (n - 1L)
+    if (all(far)) {
+      break
+    }
+    run <- cumsum(c(TRUE, far))
+    node <- s[!duplicated(run)][run]
+    x[ok] <- node[match(x[ok], s)]
+  }
+  moved <- ok & x != x_in
+  from <- sort(unique(x_in[moved]))
+  list(x = x, from = from, to = x[moved][match(from, x_in[moved])])
+}
+
+# .fb_inla_merge_close_spline_x() --- the merge above, on the covariate of
+# every spl() term, with one note per term naming the values moved. It runs
+# before the default prior is completed, so the prior's walk scale, INLA's
+# nodes and the stored data all see the merged values.
+.fb_inla_merge_close_spline_x <- function(fb, data) {
+  for (v in .fb_spline_vars(fb)) {
+    x <- data[[v]]
+    if (!is.numeric(x)) {
+      next
+    }
+    m <- .fb_spline_merge_close(x)
+    if (!length(m$from)) {
+      next
+    }
+    data[[v]] <- m$x
+    shown <- utils::head(seq_along(m$from), 5L)
+    message(
+      "flexyBayes: spl(",
+      v,
+      ") fits ",
+      length(m$from),
+      if (length(m$from) == 1L) " value" else " values",
+      " of ",
+      v,
+      " at the next lower value, because ",
+      if (length(m$from) == 1L) "it lies" else "they lie",
+      " closer to it than ",
+      format(.FB_SPLINE_MERGE_RATIO),
+      " of the mean spacing, where INLA's fit is not stable: ",
+      paste0(
+        format(signif(m$from[shown], 8)),
+        " at ",
+        format(signif(m$to[shown], 8)),
+        collapse = ", "
+      ),
+      if (length(m$from) > 5L) ", and more" else "",
+      ". Round or bin ",
+      v,
+      " to fit other nodes."
+    )
+  }
+  data
 }
 
 # ---------------------------------------------------------------- #
@@ -3159,8 +3299,21 @@ emit_inla <- function(
 #
 # priors_to_inla() keys the residual standard deviation as "sigma" and a
 # random term by its variable, so under that name one prior would replace the
-# other. The package default states the same prior on both.
+# other. The package default states the same prior on both, except on a
+# spline, whose prior is divided by the walk scale of its variable.
 .fb_inla_refuse_sigma_name <- function(fb, known_matrices = list()) {
+  package_prior <- !is.null(attr(fb$priors, "fb_prior_default_scale")) ||
+    .fb_prior_scalar_supplied(fb, "vc_sd")
+  if (package_prior && "sigma" %in% .fb_spline_vars(fb)) {
+    stop(.fb_refusal_condition(
+      reason_code = "prior_target_unsupported",
+      message = paste0(
+        "The model has spl(sigma), and `sigma` is also the name the prior ",
+        "gives the residual standard deviation, so the spline would take ",
+        "that prior in place of its own. Rename that column in the data."
+      )
+    ))
+  }
   if (
     !inherits(fb$priors, "fb_prior") ||
       !is.null(attr(fb$priors, "fb_prior_default_scale")) ||

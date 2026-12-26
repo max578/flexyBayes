@@ -1260,12 +1260,7 @@ emit_brms <- function(
 # what an optimiser returns from a ragged design. See the note in
 # R/na_action.R.
 .fb_brms_missing_response_mode <- function(fb, data) {
-  resp <- fb$response
-  has_missing <- !is.null(resp) &&
-    nzchar(resp) &&
-    resp %in% names(data) &&
-    anyNA(data[[resp]])
-  if (!has_missing) {
+  if (!anyNA(.fb_response_values(fb, data))) {
     return("none")
   }
   fam <- tolower(as.character(fb$family %||% "gaussian"))
@@ -1675,12 +1670,17 @@ emit_brms <- function(
     ]),
     error = function(e) fitted_vals
   )
-  response_col <- all.vars(.brms_main_formula(formula_used)[[2L]])[1L]
-  y_vec <- if (!is.null(response_col) && response_col %in% names(data)) {
-    as.numeric(data[[response_col]])
-  } else {
-    rep(NA_real_, nrow(data))
+  # The response without brms's addition terms, as in y | mi(). It can be an
+  # expression such as log(y), whose residuals are on that scale.
+  lhs <- .brms_main_formula(formula_used)[[2L]]
+  while (is.call(lhs) && identical(lhs[[1L]], as.name("|"))) {
+    lhs <- lhs[[2L]]
   }
+  y_vec <- .fb_response_values(
+    list(response = paste(deparse(lhs, backtick = FALSE), collapse = "")),
+    data
+  )
+  y_vec <- if (is.null(y_vec)) rep(NA_real_, nrow(data)) else as.numeric(y_vec)
   residual_vec <- y_vec - fitted_vals
 
   fixed_formula <- .brms_fixed_only_formula(formula_used)

@@ -35,9 +35,10 @@
 #
 # Returns NULL when the check does not apply (no fixed term beside the
 # intercept, or a term type outside `.FB_FIXED_ALIAS_TYPES`). Otherwise
-# `list(columns, terms, n_columns, n_rows, nbasis)`, where `nbasis` has one
-# row per design column and one column per dropped column and spans the
-# directions the fitting rows do not estimate.
+# `list(columns, terms, n_columns, n_rows, nbasis, aliased_rows)`, where
+# `nbasis` has one row per design column and one column per dropped column and
+# spans the directions the fitting rows do not estimate, and `aliased_rows`
+# says of each row of `data` whether it is one the fitting rows do not estimate.
 .fb_fixed_alias <- function(fb, data) {
   terms_in <- fb$fixed_terms %||% list()
   types <- vapply(terms_in, function(t) t$type %||% "", character(1L))
@@ -103,7 +104,12 @@
     terms = design$column_terms[dropped],
     n_columns = ncol(X),
     n_rows = length(rows),
-    nbasis = nbasis
+    nbasis = nbasis,
+    aliased_rows = .fb_fixed_alias_status(
+      list(extras = list(fixed_alias = list(nbasis = nbasis))),
+      X
+    ) %in%
+      "Aliased"
   )
 }
 

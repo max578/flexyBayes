@@ -3547,13 +3547,28 @@ fb_refuse <- function(
   .register_refusal(
     reason_code = "marginaleffects_link_not_supported",
     description = paste0(
-      "A marginaleffects prediction on a fit whose link is not the identity. ",
-      "Posterior draws from fb_as_draws_simple() are the alternative."
+      "A marginaleffects prediction on a fit whose link is not the identity, ",
+      "or of the lognormal or hurdle_gamma family, whose mean is not the ",
+      "linear predictor. Posterior draws from fb_as_draws_simple() are the ",
+      "alternative."
     ),
     message_template = "%s",
     registered_in_adr = "Aggregated count accessors (2026-09-15)",
     plan_field = NA_character_,
     since_version = "0.11.0.9000"
+  )
+  .register_refusal(
+    reason_code = "spline_prediction_not_supported",
+    description = paste0(
+      "A population-level prediction, from predict(), emmeans or ",
+      "marginaleffects, on a fit with spl(x). Those routes build on the ",
+      "fixed effects alone and would leave the curve out. fitted() includes ",
+      "it at the rows of the fit."
+    ),
+    message_template = "%s",
+    registered_in_adr = "Release 0.21.3 (2026-12-26)",
+    plan_field = NA_character_,
+    since_version = "0.21.3"
   )
   invisible(NULL)
 }

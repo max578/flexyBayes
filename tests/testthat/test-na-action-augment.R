@@ -773,44 +773,119 @@ test_that("a complete grid reports a typed zero-row missing table", {
   )
 })
 
-test_that("a non-identity link withholds the table and says why", {
-  # INLA computes a fitted value for an NA response on the identity link
-  # unless control.predictor names another, so on a Poisson fit those rows
-  # would be on the linear-predictor scale while the rows around them are
-  # on the response scale. The table is withheld instead of mixed, and
-  # the reason is not left to be discovered.
+test_that("a row with a missing response is on the scale of the response", {
+  # Unless a link is named, INLA computes the fitted value of an NA response
+  # through the identity link. With one factor and no random term, such a row
+  # has the fitted value of the other rows of its cell.
   skip_if_not_installed("INLA")
   skip_on_cran()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   local_clean_emit_state()
+  set.seed(11L)
+  d <- data.frame(a = factor(rep(1:3, each = 40L)))
+  d$cnt <- stats::rpois(120L, c(2, 6, 15)[d$a])
+  d$bin <- stats::rbinom(120L, 1L, c(0.3, 0.6, 0.9)[d$a])
+  lost <- c(1L, 41L, 81L)
+  d$cnt[lost] <- NA
+  d$bin[lost] <- NA
+  for (case in list(c("cnt", "poisson"), c("bin", "binomial"))) {
+    fit <- suppressMessages(flexybayes(
+      stats::reformulate("a", case[[1L]]),
+      data = d,
+      family = case[[2L]],
+      backend = "inla",
+      verbose = FALSE
+    ))
+    cell_mean <- as.numeric(tapply(d[[case[[1L]]]], d$a, mean, na.rm = TRUE))
+    expect_equal(fitted(fit)[lost], fitted(fit)[lost + 1L], tolerance = 1e-6)
+    expect_equal(fitted(fit)[lost], cell_mean, tolerance = 0.03)
+    expect_no_warning(mv <- stats::coef(fit, what = "missing"))
+    expect_identical(mv$row, lost)
+    expect_equal(mv$estimate, fitted(fit)[lost], tolerance = 1e-12)
+    lean <- suppressMessages(fb_refit(fit, readout = "fitted"))
+    expect_equal(fitted(lean), fitted(fit), tolerance = 1e-4)
+  }
 
-  set.seed(707L)
-  d <- data.frame(
-    g = factor(rep(letters[1:6], each = 8L)),
-    x = stats::rnorm(48L)
-  )
-  d$y <- stats::rpois(48L, exp(0.6 + 0.3 * d$x))
-  d$y[c(2L, 17L)] <- NA
-  fit <- suppressMessages(suppressWarnings(flexybayes(
-    y ~ x,
-    random = ~g,
-    data = d,
-    family = "poisson",
-    backend = "inla",
-    na_action = "augment",
-    verbose = FALSE
-  )))
-
-  expect_warning(
-    mv <- stats::coef(fit, what = "missing"),
-    "linear-predictor scale"
-  )
+  # A fit saved before the link was named: withheld, once with a warning.
+  old <- fit
+  old$inla$.args$control.predictor$link <- NULL
+  expect_warning(before <- fitted(old), "0.21.2 or earlier", fixed = TRUE)
+  expect_identical(which(is.na(before)), lost)
+  expect_identical(before[-lost], fitted(fit)[-lost])
+  expect_no_warning(mv <- stats::coef(old, what = "missing"))
   expect_identical(nrow(mv), 0L)
-  # The count is still reachable, which is the point of saying so.
-  expect_equal(
-    stats::nobs(fit) - stats::nobs(fit, type = "observed"),
-    2
+})
+
+test_that("a response written as an expression keeps its missing rows", {
+  skip_if_not_installed("INLA")
+  skip_on_cran()
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  local_clean_emit_state()
+  set.seed(4L)
+  d <- data.frame(a = factor(rep(1:3, each = 40L)))
+  d$y <- stats::rgamma(120L, 5, 5 / c(3, 6, 12)[d$a])
+  lost <- c(1L, 41L, 81L)
+  d$y[lost] <- NA
+  fit <- suppressMessages(flexybayes(
+    I(y * 2) ~ a,
+    data = d,
+    family = "gamma",
+    backend = "inla",
+    verbose = FALSE
+  ))
+  mv <- stats::coef(fit, what = "missing")
+  expect_identical(mv$row, lost)
+  expect_equal(mv$estimate, fitted(fit)[lost + 1L], tolerance = 1e-6)
+  old <- fit
+  old$inla$.args$control.predictor$link <- NULL
+  # The ordinal message must not silence the one for a saved fit.
+  expect_warning(
+    .fb_warn_missing_link_scale(structure(
+      list(),
+      class = "flexybayes_ordinal"
+    )),
+    "category probabilities"
   )
-  # Once per session, not once per call.
-  expect_no_warning(stats::coef(fit, what = "missing"))
+  expect_warning(before <- fitted(old), "0.21.2 or earlier", fixed = TRUE)
+  expect_identical(which(is.na(before)), lost)
+
+  gaussian <- suppressMessages(flexybayes(
+    log(y) ~ a,
+    data = d,
+    backend = "inla",
+    verbose = FALSE
+  ))
+  expect_identical(stats::coef(gaussian, what = "missing")$row, lost)
+})
+
+test_that("an ordinal fit withholds the table and points to fitted()", {
+  skip_if_not_installed("INLA")
+  skip_on_cran()
+  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  set.seed(11L)
+  d <- data.frame(a = factor(rep(1:3, each = 40L)))
+  d$s <- cut(as.numeric(d$a) + stats::rlogis(120L), 3, labels = FALSE)
+  d$s <- factor(d$s, ordered = TRUE)
+  d$s[c(1L, 41L)] <- NA
+  for (family in c("cumulative", "cratio")) {
+    local_clean_emit_state()
+    fit <- suppressMessages(suppressWarnings(flexybayes(
+      s ~ a,
+      data = d,
+      family = family,
+      backend = "inla",
+      verbose = FALSE
+    )))
+    set_emit_state("missing_ordinal_warning", FALSE)
+    expect_warning(
+      mv <- stats::coef(fit, what = "missing"),
+      "category probabilities"
+    )
+    expect_identical(nrow(mv), 0L)
+    # A refit read for its draws names the link on every family.
+    lean <- suppressMessages(suppressWarnings(
+      fb_refit(fit, readout = "draws")
+    ))
+    expect_identical(nrow(stats::coef(lean, what = "missing")), 0L)
+  }
 })

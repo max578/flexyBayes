@@ -134,8 +134,15 @@
 #' deviation and on the standard deviation of every variance component
 #' the default reaches, on both engines. `s` is `5 * sd(y)` on an identity
 #' link, `3` on a log link and `5` on a logit link. On an uncorrelated
-#' random slope on a numeric covariate `x` it is `s / sd(x)`. The default
-#' has no upper bound. [prior_summary()] prints the scale a fit ran under.
+#' random slope on a numeric covariate `x` it is `s / sd(x)`. On a spline
+#' `spl(x)` it is `s / c(x)`, where `c(x)` is the typical standard deviation
+#' of a unit second-order random walk around its straight line at the
+#' distinct values of `x` (Sørbye and Rue, 2014,
+#' \doi{10.1016/j.spasta.2013.06.004}), so the prior means the same in any
+#' units of `x`. A `smooth("x")` prior you state is used as written, on the
+#' standard deviation in the units of `x` you fit, so a scale that suits `x` in
+#' metres can flatten the curve with `x` in kilometres. The
+#' default has no upper bound. [prior_summary()] prints the scale a fit ran under.
 #' A Gaussian identity-link fit on INLA runs on the response divided by
 #' `sd(y)`, where the same prior is `half_normal(scale = 5)`. The printed
 #' formula and `prior_summary()` show it on both scales.
@@ -1565,7 +1572,7 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
 # The once-flag is held in the package-internal emit-state env (see
 # R/emit_state.R), not in options(), where unrelated callers could consume
 # it before the intended emission.
-.default_prior_note_once <- function(scale, basis = NULL) {
+.default_prior_note_once <- function(scale, basis = NULL, spline = FALSE) {
   if (isTRUE(getOption("flexyBayes.silence_default_prior_note", FALSE))) {
     return(invisible())
   }
@@ -1578,7 +1585,14 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     .fb_signif_string(scale),
     ") prior, ",
     .fb_default_scale_units(basis),
-    ", with the scale divided by sd(x) for a random slope on x. ",
+    ", with the scale divided by sd(x) for a random slope on x",
+    if (isTRUE(spline)) {
+      paste0(
+        " and by the walk scale of x for spl(x), so that its prior means ",
+        "the same in any units of x"
+      )
+    },
+    ". ",
     "See ?fb_prior to set other priors; ",
     "options(flexyBayes.silence_default_prior_note = TRUE) hides this note."
   )
