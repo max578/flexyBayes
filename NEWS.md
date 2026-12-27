@@ -63,13 +63,13 @@ where an item asks for a refit.
     expression that gives a value for a missing `y` is refused there.
   - On brms, a row with a missing response was dropped. It is now sampled in
     `gaussian` and `lognormal` models and refused in the others, as for a plain
-    column.
+    column. Refit such a model to get those rows.
   - `summary()` and `coef(what = "missing")` gave an empty table. They now list
     those rows.
 * `residuals()` on a brms fit whose response is an expression, such as `log(y)`,
   returned `y` minus the fitted value of `log(y)`. They are now on the scale of
   the model. The residual plots and `augment()` read them. The estimates were
-  right.
+  right. A saved fit keeps its old residuals, so refit it to get the right ones.
 * The default results of `spl(x)` on INLA change. Refit every model with a
   `spl(x)` term that ran on the default prior. The old fit could lose a clear
   curve and return an almost flat one. In a simulation with 300 rows and a
