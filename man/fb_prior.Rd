@@ -117,7 +117,8 @@ distinct values of \code{x} (Sørbye and Rue, 2014,
 units of \code{x}. A \code{smooth("x")} prior you state is used as written, on the
 standard deviation in the units of \code{x} you fit, so a scale that suits \code{x} in
 metres can flatten the curve with \code{x} in kilometres. The
-default has no upper bound. \code{\link[=prior_summary]{prior_summary()}} prints the scale a fit ran under.
+default has no upper bound. \code{\link[=prior_summary]{prior_summary()}} prints the scale a fit ran
+under.
 A Gaussian identity-link fit on INLA runs on the response divided by
 \code{sd(y)}, where the same prior is \code{half_normal(scale = 5)}. The printed
 formula and \code{prior_summary()} show it on both scales.

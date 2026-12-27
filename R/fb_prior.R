@@ -142,7 +142,8 @@
 #' units of `x`. A `smooth("x")` prior you state is used as written, on the
 #' standard deviation in the units of `x` you fit, so a scale that suits `x` in
 #' metres can flatten the curve with `x` in kilometres. The
-#' default has no upper bound. [prior_summary()] prints the scale a fit ran under.
+#' default has no upper bound. [prior_summary()] prints the scale a fit ran
+#' under.
 #' A Gaussian identity-link fit on INLA runs on the response divided by
 #' `sd(y)`, where the same prior is `half_normal(scale = 5)`. The printed
 #' formula and `prior_summary()` show it on both scales.
