@@ -111,7 +111,10 @@
   "Uncorrelated random slope" =
     "one-to-one: the intercept and slope standard deviations each take a field",
   "Ordinal response, cumulative" =
-    "one-to-one: a Dirichlet(1) prior on the thresholds on both engines",
+    paste0(
+      "one-to-one: a Dirichlet(1) prior on the category probabilities, at a ",
+      "linear predictor of zero, with the covariates at their means on brms"
+    ),
   "Ordinal response, continuation ratio" =
     "engine default: the thresholds keep each engine's intercept prior",
   "Temporal AR1 on the random side" =

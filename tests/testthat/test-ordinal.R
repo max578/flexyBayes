@@ -670,8 +670,8 @@ test_that("the cumulative family carries INLA's threshold prior on brms", {
     ))
   }
   # Dirichlet(1) on the category probabilities at a linear predictor of zero
-  # is the link's density on each ordered threshold, taken where brms
-  # reports b_Intercept: its centred thresholds shifted back.
+  # is the link's density on each ordered threshold. With factors only it is
+  # taken where brms reports b_Intercept: its centred thresholds shifted back.
   logit <- code_of(stage ~ depth)
   expect_match(
     logit,
@@ -695,6 +695,111 @@ test_that("the cumulative family carries INLA's threshold prior on brms", {
   expect_match(scaled, "logistic_lpdf(Intercept + dot_product", fixed = TRUE)
   expect_no_match(scaled, "normal_lpdf(Intercept", fixed = TRUE)
   expect_match(scaled, "normal_lpdf(b | 0, 1)", fixed = TRUE)
+})
+
+test_that("the brms threshold prior is stated with the covariates at their means", {
+  d <- data.frame(
+    y = ordered(rep(1:3, 8L)),
+    f = factor(rep(c("a", "b"), 12L)),
+    x = 20 + seq_len(24L),
+    z = 5 + cos(seq_len(24L))
+  )
+  row <- function(fixed) {
+    .fb_ordinal_prior_row(
+      fb_from_asreml(fixed, data = d, family = "cumulative"),
+      d
+    )
+  }
+  mx <- mean(d$x)
+  mz <- mean(d$z)
+  expect_identical(row(y ~ f)$at, 0)
+  expect_equal(row(y ~ x)$at, mx)
+  expect_equal(row(y ~ x)$means, mx)
+  expect_equal(row(y ~ scale(x))$at, 0)
+  expect_equal(row(y ~ f * x)$at, c(0, mx, 0))
+  expect_equal(row(y ~ x * z)$at, c(mx, mz, mx * mz))
+  expect_equal(row(y ~ f:x)$at, c(mx, 0))
+  expect_length(row(y ~ 1)$at, 0L)
+  # A character or a logical column is read as a factor is.
+  d$ch <- as.character(d$f)
+  d$lg <- d$f == "b"
+  for (v in c("ch", "lg")) {
+    like_f <- function(fixed) {
+      row(stats::as.formula(gsub("V", v, fixed, fixed = TRUE)))
+    }
+    expect_equal(like_f("y ~ V"), row(y ~ f))
+    expect_equal(like_f("y ~ V + x"), row(y ~ f + x))
+    expect_equal(like_f("y ~ V * x"), row(y ~ f * x))
+    expect_equal(like_f("y ~ x + V:x"), row(y ~ x + f:x))
+  }
+  # A row without a response does not count.
+  d$y[1:4] <- NA
+  expect_equal(row(y ~ x)$at, mean(d$x[-(1:4)]))
+  skip_if_not_installed("brms")
+  code <- .ord_quiet(flexybayes(
+    y ~ f * x,
+    data = d[-(1:4), ],
+    family = "cumulative",
+    backend = "brms",
+    return_code = TRUE,
+    verbose = FALSE
+  ))
+  expect_match(
+    code,
+    sprintf(
+      "Intercept + dot_product(means_X - [0, %.15g, 0]', b) | 0, 1)",
+      mean(d$x[-(1:4)])
+    ),
+    fixed = TRUE
+  )
+  # The factor stays at zero beside a covariate of any size.
+  d$x <- d$x * 1e8
+  for (fixed in list(y ~ f + x, y ~ ch + x)) {
+    code <- .ord_quiet(flexybayes(
+      fixed,
+      data = d[-(1:4), ],
+      family = "cumulative",
+      backend = "brms",
+      return_code = TRUE,
+      verbose = FALSE
+    ))
+    expect_match(
+      code,
+      "Intercept + dot_product(means_X - [0, ",
+      fixed = TRUE
+    )
+  }
+})
+
+test_that("a cumulative brms fit keeps the slope of a covariate far from zero", {
+  skip_on_cran()
+  skip_if_not_installed("brms")
+  skip_if_not_installed("MASS")
+  set.seed(5)
+  u <- as.numeric(scale(stats::rnorm(200L)))
+  d <- data.frame(x = 20 + u)
+  d$score <- cut(
+    0.6 * u + stats::rlogis(200L),
+    c(-Inf, -1, 1, Inf),
+    labels = 1:3,
+    ordered_result = TRUE
+  )
+  # INLA refuses this covariate, so auto comes here.
+  fit <- .ord_quiet(flexybayes(
+    score ~ x,
+    data = d,
+    family = "cumulative",
+    backend = "auto",
+    verbose = FALSE,
+    mcmc_verbose = FALSE,
+    chains = 2L,
+    n_samples = 2000L,
+    warmup = 1000L,
+    seed = 1L
+  ))
+  expect_s3_class(fit, "flexybayes_brms")
+  ref <- summary(MASS::polr(score ~ x, d, Hess = TRUE))$coefficients
+  expect_lt(abs(coef(fit)[["x"]] - ref["x", 1L]), 0.2 * ref["x", 2L])
 })
 
 test_that("both families fit on brms, and agree with INLA without the field", {

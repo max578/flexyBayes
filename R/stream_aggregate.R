@@ -107,15 +107,17 @@
 #'   random-effect standard deviation takes the default [flexybayes()]
 #'   applies, `half_normal(scale = 3)` for Poisson and
 #'   `half_normal(scale = 5)` for binomial, on the link scale. The fixed
-#'   effects keep INLA's default priors. [prior_summary()] lists the prior
-#'   on every parameter of the fit.
+#'   effects keep INLA's default priors, but for the contrasts of a level
+#'   with no events (see `prior_fixed_sd` in [flexybayes()]).
+#'   [prior_summary()] lists the prior on every parameter of the fit.
 #' @param fit When `TRUE` (default) the aggregated model is fitted and a
 #'   `<flexybayes>` object is returned. When `FALSE` the function returns
 #'   the `<fb_aggregated>` sufficient-statistics object without fitting,
 #'   which shows the compression a design will achieve.
 #' @param verbose When `TRUE`, report streaming progress and the
 #'   compression achieved.
-#' @param ... Further arguments passed to the aggregated emit.
+#' @param ... `prior_fixed_sd` and `prior_vc_sd`, read as [flexybayes()]
+#'   reads them, and further arguments passed to the aggregated emit.
 #'
 #' @returns When `fit = TRUE`, a `<flexybayes>` fit object carrying
 #'   `extras$aggregation_meta$streamed == TRUE`. When `fit = FALSE`, an
@@ -212,11 +214,25 @@ flexybayes_stream <- function(
     return(agg)
   }
 
+  # A scalar prior in the call, recorded as flexybayes() records it.
+  scalars <- list(...)[c("prior_fixed_sd", "prior_vc_sd")]
+  names(scalars) <- c("fixed_sd", "vc_sd")
+  supplied <- !vapply(scalars, is.null, logical(1))
+  fb$prior_scalars <- c(scalars[supplied], list(supplied = supplied))
+  # prior_summary() reads the scalars of a call with no `prior` here.
+  if (isTRUE(fb$priors$legacy)) {
+    fb$priors[names(scalars)[supplied]] <- scalars[supplied]
+  }
+
+  # A response with no events refused, a level with none named, from the
+  # totals of every row read (R/event_counts.R).
+  .fb_check_event_counts(fb, agg, backend)
+
   # No prior stated: the package's bounded default, as flexybayes() builds it
   # for an in-memory fit. Left to INLA's own hyperprior, 20 identical streamed
   # fits of a four-block design gave a block SD above 1e6 on 10 and an engine
   # failure on 4.
-  if (is.null(prior)) {
+  if (is.null(prior) && !supplied[["vc_sd"]]) {
     targets <- .fb_default_prior_targets(fb)
     fb$priors <- .default_half_normal_prior(
       data = NULL,
@@ -1094,6 +1110,7 @@ flexybayes_stream <- function(
     list(
       cell_design = cell_design,
       sufficient_stats = ss,
+      event_levels = .fb_stream_event_levels(fixed_form, acc, family),
       cell_key_cols = c(fixed_cols, random_cols),
       fixed_cols = fixed_cols,
       random_cols = random_cols,
@@ -1105,6 +1122,46 @@ flexybayes_stream <- function(
       streamed = TRUE
     ),
     class = c("fb_aggregated", "list")
+  )
+}
+
+
+#' The events on each level of the fixed part, from the cell totals
+#'
+#' Exact on every row the aggregation read, where the `data` an aggregated
+#' fit receives may hold only the first rows. A binomial level counts its
+#' successes in its trials, a Poisson level its count in its rows.
+#' `.fb_event_free_levels()` reads it.
+#'
+#' @param fixed_form The fixed-effect design formula, or `NULL`.
+#' @param acc The accumulated cell statistics, keyed by the cell columns.
+#' @param family `"binomial"`, `"poisson"` or `"gaussian"`.
+#' @returns The table of `.fb_event_level_table()`, or `NULL` for a Gaussian
+#'   fit or one with no fixed term.
+#' @noRd
+#' @keywords internal
+.fb_stream_event_levels <- function(fixed_form, acc, family) {
+  if (!family %in% c("binomial", "poisson") || is.null(fixed_form)) {
+    return(NULL)
+  }
+  cells <- .fb_cell_event_totals(acc, family)
+  .fb_event_level_table(
+    fixed_form,
+    as.data.frame(acc),
+    k = cells$k,
+    n = cells$n,
+    yes_no = cells$trials
+  )
+}
+
+# The events `k` and the rows or trials `n` of each cell, and whether `n`
+# counts trials.
+.fb_cell_event_totals <- function(cells, family) {
+  trials <- identical(family, "binomial")
+  list(
+    k = as.numeric(cells[[if (trials) "succ_k" else "count_k"]]),
+    n = as.numeric(cells[[if (trials) "trials_k" else "n_k"]]),
+    trials = trials
   )
 }
 
@@ -1287,6 +1344,8 @@ flexybayes_stream <- function(
   # attach it in .dispatch_backend(). prior_summary() reads it from here.
   if (!is.null(fit$extras)) {
     fit$extras$fb_terms <- fb
+    # They code each factor with none of its own, as .fb_finish_fit() records.
+    fit$extras$contrasts <- getOption("contrasts")
   }
   # The manifest names the streamed route. The count emit records the
   # aggregated one.

@@ -118,6 +118,11 @@
   # route, because repeated identical calls did not agree within the
   # tolerance declared before they were measured.
   .populate_refusal_registry_factor_analytic()
+  # A yes/no or count response with no events, and a hurdle gamma response
+  # with no non-zero value on a treatment.
+  .populate_refusal_registry_event_counts()
+  # A covariate far from zero for its spread on INLA.
+  .populate_refusal_registry_inla_design()
 
   # A fit asked to run in a separate R process, callr absent,
   # and a process that ended before it returned.

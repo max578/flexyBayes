@@ -100,7 +100,7 @@
         both engines. INLA fits the cumulative family as its proportional
         odds likelihood, with at most 11 categories, and the continuation
         ratio as binomial steps; both take the AR1 field there. brms fits
-        the families without the field.",
+        the families without the field, from three categories up.",
       anchor = "test-ordinal.R"
     ),
     list(

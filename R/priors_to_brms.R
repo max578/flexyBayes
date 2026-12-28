@@ -204,6 +204,97 @@
   out
 }
 
+#' The event-family fixed-effect default as brms prior rows
+#'
+#' On a yes/no or count model with an intercept the contrast of a level with
+#' no events, or only events, takes the default INLA receives
+#' (`.fb_inla_default_fixed_sd()`), `normal(0, 2.82)`, when no stated row
+#' covers it. Every other coefficient keeps brms's flat default: the
+#' covariate-scaled rows INLA receives are not passed on. brms names its
+#' coefficients in its own vocabulary, so each design column is paired with
+#' the column at the same position of the design matrix brms builds.
+#' `default_prior()` lists the same names in alphabetical order, so its order
+#' is not read.
+#'
+#' @param fb An `fb_terms` object.
+#' @param specs The rows already built, whose `b` coefficients keep them.
+#' @param formula,data,data2,family The model as brms will fit it.
+#' @returns A list: `specs`, the rows to add, each tagged with its input
+#'   identifier, and `fixed_default_sd`, their standard deviations keyed by
+#'   brms coefficient with the `basis` attribute.
+#' @noRd
+#' @keywords internal
+.brms_event_default_specs <- function(fb, specs, formula, data, data2, family) {
+  none <- list(
+    specs = list(),
+    fixed_default_sd = structure(numeric(0), basis = character(0))
+  )
+  default_sd <- .fb_event_default_sd(fb, data)
+  if (!length(default_sd)) {
+    return(none)
+  }
+
+  # Design columns paired with brms's coefficient names ---------------------
+  columns <- .fb_inla_fixed_coef_names(fb, data)
+  available <- as.data.frame(brms::default_prior(
+    formula,
+    data = data,
+    data2 = data2,
+    family = family
+  ))
+  is_b <- available$class == "b" &
+    nzchar(as.character(available$coef)) &
+    !nzchar(as.character(available$dpar)) &
+    !nzchar(as.character(available$nlpar))
+  listed <- as.character(available$coef[is_b])
+  design <- brms::standata(formula, data = data, data2 = data2, family = family)
+  brms_names <- setdiff(colnames(design$X), "Intercept")
+  if (length(brms_names) != length(columns) || !setequal(brms_names, listed)) {
+    stop(
+      "flexyBayes could not pair the fixed-effect design columns (",
+      paste(columns, collapse = ", "),
+      ") with the coefficients brms lists (",
+      paste(listed, collapse = ", "),
+      "), so the default prior on a yes/no or count model has no brms ",
+      "row to go to. State the fixed-effect prior with `prior_fixed_sd` ",
+      "or `b()` rows of fb_prior().",
+      call. = FALSE
+    )
+  }
+  brms_of <- stats::setNames(brms_names, columns)
+
+  # One row per coefficient no stated row covers ----------------------------
+  stated <- vapply(
+    specs,
+    function(r) {
+      if (identical(r$class, "b")) r$coef %||% NA_character_ else NA_character_
+    },
+    character(1)
+  )
+  basis <- attr(default_sd, "basis")
+  out <- list()
+  sd_out <- numeric(0)
+  basis_out <- character(0)
+  for (nm in names(default_sd)) {
+    coef <- brms_of[[nm]]
+    if (coef %in% stated) {
+      next
+    }
+    row <- .brms_b_row(
+      coef,
+      sprintf("normal(0, %s)", .fmt_num(default_sd[[nm]]))
+    )
+    row$input <- paste0("b:", coef)
+    out[[length(out) + 1L]] <- row
+    sd_out[[coef]] <- default_sd[[nm]]
+    basis_out[[coef]] <- basis[[nm]]
+  }
+  list(
+    specs = out,
+    fixed_default_sd = structure(sd_out, basis = basis_out)
+  )
+}
+
 # Families brms parameterises with a residual `sigma` hyperparameter.
 # The roster lives in one place (`.fb_brms_families_with_sigma()`,
 # R/family_traits.R) because this predicate and the

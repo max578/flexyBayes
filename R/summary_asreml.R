@@ -469,6 +469,16 @@
   keys <- components
   hit <- keys %in% names(vm_key)
   keys[hit] <- vm_key[keys[hit]]
+  # The slope's standard deviation under (x | g) is reported as sd_<g>__<x>
+  # and its prior is keyed sd_<x>_<g>, with a scale of its own.
+  for (term in .fb_fit_ir(object)$random_terms %||% list()) {
+    if (identical(term$type, "simple_slope_cor")) {
+      own <- paste0("sd_", term$slope_var, "_", term$var)
+      if (own %in% names(recorded)) {
+        keys[keys == paste0("sd_", term$var, "__", term$slope_var)] <- own
+      }
+    }
+  }
 
   cells <- vapply(
     keys,
@@ -802,7 +812,8 @@
     sigma_nm <- if (length(sigma) == 1L) {
       "sigma"
     } else {
-      paste0("sigma_", seq_along(sigma))
+      # sprintf() names nothing when there is nothing to name.
+      sprintf("sigma_%d", seq_along(sigma))
     }
   }
 
@@ -819,7 +830,7 @@
       character(0)
     }
     if (length(tau_nm) != length(tau) || any(!nzchar(tau_nm))) {
-      tau_nm <- paste0("sd_", seq_along(tau))
+      tau_nm <- sprintf("sd_%d", seq_along(tau))
     }
   }
 

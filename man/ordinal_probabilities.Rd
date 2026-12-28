@@ -43,7 +43,8 @@ other \code{predict()} methods that has no meaning here is refused by name.}
 \value{
 A matrix with one row per row of the data and one column per
 category, named by the category labels. With \code{summary = FALSE}, an
-array, draws by rows by categories.
+array, draws by rows by categories. \code{predict()} on a fit with
+\code{fixed_alias = "drop"} adds the attribute \code{status}, one value per row.
 }
 \description{
 \code{fitted()} returns, for each row the model was fitted to, the posterior
@@ -64,6 +65,12 @@ fitted variances (random intercepts, their interactions and an AR1
 field, whose marginal variance is its fitted variance), and the
 probability is integrated over it by 40-node Gauss-Hermite quadrature in
 each draw. On brms, \code{fitted()} reads \code{\link[brms:posterior_epred]{brms::posterior_epred()}}.
+
+On a fit with \code{fixed_alias = "drop"}, \code{predict()} returns \code{NA} for a row the
+data do not estimate, as at an empty cell of a factorial. The \code{status}
+attribute reads \code{"Aliased"} there and \code{"Estimable"} elsewhere, and is \code{NA}
+for a row with a missing covariate. \code{fitted()} returns \code{NA} for such a cell
+too, at a row whose response is missing.
 
 The probability of a set of categories is the sum of their columns, for
 example \code{rowSums(p[, c("Z5", "Z6")])} for a stage of Z5 or later.

@@ -853,7 +853,8 @@ model.matrix.flexybayes <- function(object, newdata = NULL, ...) {
       terms_fixed,
       as.data.frame(newdata),
       names(stats::coef(object)),
-      .fb_fit_data(object)
+      .fb_fit_data(object),
+      object$extras$contrasts
     )
     if (!identical(colnames(X), names(stats::coef(object)))) {
       X <- X[, names(stats::coef(object)), drop = FALSE]
@@ -882,7 +883,7 @@ model.matrix.flexybayes <- function(object, newdata = NULL, ...) {
     ))
   }
 
-  stats::model.matrix(form, data = dat)
+  .fb_with_fit_contrasts(object, stats::model.matrix(form, data = dat))
 }
 
 #' Re-fit a flexyBayes model with modified arguments

@@ -122,6 +122,18 @@ emit_count_aggregated <- function(
   fam <- fb$family
   agg <- as.data.frame(fb_aggregated$sufficient_stats)
 
+  # INLA does not find a column whose name is not a plain R name, such as the
+  # contrast of level "N:50" or an interaction column, so such a column runs
+  # under an alias and the fit gets its own name back.
+  fixed_cols <- setdiff(fb_aggregated$fixed_cols, "(Intercept)")
+  alias <- .fb_inla_column_alias(fixed_cols, taken = names(agg))
+  names(agg)[match(fixed_cols, names(agg))] <- alias
+  engine_cells <- fb_aggregated
+  engine_cells$fixed_cols <- c(
+    intersect(fb_aggregated$fixed_cols, "(Intercept)"),
+    alias
+  )
+
   # Response + family-specific exposure column.
   if (identical(fam, "binomial")) {
     agg$.resp <- agg$succ_k
@@ -159,7 +171,7 @@ emit_count_aggregated <- function(
   hyper_ctrl <- completion$hyper_ctrl
   built <- .agg_count_inla_formula(
     fb,
-    fb_aggregated,
+    engine_cells,
     ri_plan,
     hyper_ctrl,
     lhs = ".resp",
@@ -196,10 +208,25 @@ emit_count_aggregated <- function(
   control_fixed <- .build_inla_control_fixed(
     fb,
     .fb_prior_scalar_value(fb, "fixed_sd"),
-    coef_names = setdiff(fb_aggregated$fixed_cols, "(Intercept)")
+    coef_names = fixed_cols,
+    event_data = fb_aggregated
+  )
+  # The event-family default on the contrast of a level with no events
+  # (R/inla_default_priors.R), for the manifest and prior_summary(). The
+  # levels are read from the cell totals, since a streamed fit's `data` is
+  # only its first rows.
+  fixed_default_sd <- .fb_inla_default_fixed_sd(
+    fb,
+    NULL,
+    coef_names = fixed_cols,
+    event_data = fb_aggregated
   )
   if (length(control_fixed)) {
-    inla_args$control.fixed <- control_fixed
+    inla_args$control.fixed <- .fb_inla_rename_prior(
+      control_fixed,
+      fixed_cols,
+      alias
+    )
   }
   inla_args$num.threads <- .fb_inla_thread_plan(inla_args$num.threads)
 
@@ -216,6 +243,10 @@ emit_count_aggregated <- function(
   inla_fit <- .inla_call(inla_args)
   best_of <- .fb_inla_best_of(inla_fit, inla_args, best_of_k, best_of_pool)
   inla_fit <- best_of$fit
+  # A finer integration over the variance parameters, as on the per-row route
+  # (R/inla_refine.R).
+  inla_fit <- .fb_inla_refine(inla_fit, inla_args)
+  inla_fit <- .fb_inla_rename_fixed(inla_fit, alias, fixed_cols)
 
   # Every bounded prior checked against the fit (R/inla_support_audit.R).
   support_audit <- .fb_inla_support_audit(inla_fit)
@@ -231,6 +262,7 @@ emit_count_aggregated <- function(
     control_fixed = control_fixed,
     scalars = .fb_manifest_inla_scalars(fb),
     completion = completion$record,
+    fixed_default_sd = fixed_default_sd,
     route = "aggregated_count"
   )
 
@@ -239,12 +271,87 @@ emit_count_aggregated <- function(
     inla = inla_fit,
     manifest = manifest,
     support_audit = support_audit,
-    prior_completion = completion$record,
+    prior_completion = c(
+      completion$record,
+      list(
+        fixed_default_sd = fixed_default_sd,
+        fixed_default_multiplier = .fb_inla_fixed_sd_multiplier(fb)
+      )
+    ),
     fixed_form = inla_form,
     K = fb_aggregated$K,
     N = fb_aggregated$N,
     best_of = best_of$record
   )
+}
+
+#' Names under which INLA finds every fixed column
+#'
+#' @param columns The design column names.
+#' @param taken Every column name of the cell table.
+#' @returns `columns`, each one that is not a plain R name replaced by a
+#'   name that no column has.
+#' @noRd
+#' @keywords internal
+.fb_inla_column_alias <- function(columns, taken) {
+  awkward <- make.names(columns) != columns
+  proposed <- make.unique(c(taken, paste0("fb_col_", which(awkward))))
+  columns[awkward] <- proposed[-seq_along(taken)][seq_len(sum(awkward))]
+  columns
+}
+
+# The per-coefficient entries of a `control.fixed` list under new names.
+.fb_inla_rename_prior <- function(control_fixed, from, to) {
+  for (part in c("mean", "prec")) {
+    if (is.list(control_fixed[[part]])) {
+      names(control_fixed[[part]]) <- .fb_swap_names(
+        names(control_fixed[[part]]),
+        from,
+        to
+      )
+    }
+  }
+  control_fixed
+}
+
+# `x` with each element found in `from` replaced by its partner in `to`.
+.fb_swap_names <- function(x, from, to) {
+  at <- match(x, from)
+  x[!is.na(at)] <- to[at[!is.na(at)]]
+  x
+}
+
+#' Give an INLA fit's fixed effects their design names back
+#'
+#' Every field the package's methods read a coefficient's name from. The
+#' call INLA ran (`$.args`) keeps the aliases, so that it can run again.
+#'
+#' @param inla_fit An `inla` object.
+#' @param from,to The aliases and the design names.
+#' @returns `inla_fit`, renamed.
+#' @noRd
+#' @keywords internal
+.fb_inla_rename_fixed <- function(inla_fit, from, to) {
+  if (identical(from, to)) {
+    return(inla_fit)
+  }
+  swap <- function(x) if (!is.null(x)) .fb_swap_names(x, from, to)
+  inla_fit$names.fixed <- swap(inla_fit$names.fixed)
+  rownames(inla_fit$summary.fixed) <- swap(rownames(inla_fit$summary.fixed))
+  names(inla_fit$marginals.fixed) <- swap(names(inla_fit$marginals.fixed))
+  if (!is.null(colnames(inla_fit$model.matrix))) {
+    colnames(inla_fit$model.matrix) <- swap(colnames(inla_fit$model.matrix))
+  }
+  tags <- inla_fit$misc$configs$contents$tag
+  if (!is.null(tags)) {
+    inla_fit$misc$configs$contents$tag <- swap(tags)
+  }
+  for (i in seq_along(inla_fit$all.hyper$fixed)) {
+    inla_fit$all.hyper$fixed[[i]]$label <- swap(
+      inla_fit$all.hyper$fixed[[i]]$label
+    )
+  }
+  inla_fit
 }
 
 # Build the cell-level INLA formula for a count family. Mirrors
@@ -467,6 +574,9 @@ emit_count_aggregated <- function(
       # Every bounded prior checked against the fit
       # (R/inla_support_audit.R).
       support_audit = engine_out[["support_audit"]],
+      # The finer integration over the variance parameters, NULL when the
+      # fit did not need one (R/inla_refine.R).
+      inla_refine = engine_out[["inla"]]$fb_refine,
       # The versions, threads and seed the fit ran with
       # (R/reproducibility_record.R).
       reproducibility = .fb_repro_record_inla(

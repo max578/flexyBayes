@@ -346,12 +346,13 @@
       link = "identity",
       y = f$d_cap$y
     ),
-    # (x | g) has no INLA counterpart, so its slope SD takes the scale
-    # undivided, as the intercept SD does.
+    # From 0.22.0 the slope SD under (x | g) takes the scale divided by
+    # sd(x), as under (x || g), so its prior does not move with the unit of x.
     "Correlated random slope" = list(
       code = function() fb_code(y ~ x + (x | gen), data = f$d_cap),
       link = "identity",
-      y = f$d_cap$y
+      y = f$d_cap$y,
+      slope_x = f$d_cap$x
     ),
     "Nested / interaction random effects, multi-stratum" = list(
       code = function() fb_code(y ~ env, random = ~ gen:env, data = f$d_cap),

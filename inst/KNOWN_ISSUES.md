@@ -34,7 +34,7 @@ least one engine fits, without the notes.
 | Gaussian LMM, simple random intercept | `random = ~ g` / `(1 \| g)` | fits | fits | `random = ~ g` fits. `(1 \| g)` refuses. | The class both engines fit, and the one on which the tests check that the two agree. |
 | GLMM (binomial, Poisson, negative binomial, gamma, beta), simple random effect | `(1 \| g)` with `family =` | fits | fits | refuses | On INLA each family is checked against `INLA::inla.models()` when INLA is installed. |
 | Hurdle gamma (zero mass plus a positive gamma part) | `family = "hurdle_gamma"` | refuses | fits | refuses | A brms family (parameters mu, shape and hu); `hu` keeps brms's own prior. INLA has no hurdle-gamma likelihood, so the INLA route refuses it and `backend = "auto"` sends it to brms. |
-| Ordinal regression (cumulative, continuation ratio) | `family = "cumulative"` / `family = "cratio"` | fits | fits | refuses | An ordered response with thresholds in brms's convention on both engines. INLA fits the cumulative family as its proportional odds likelihood, with at most 11 categories, and the continuation ratio as binomial steps; both take the AR1 field there. brms fits the families without the field. |
+| Ordinal regression (cumulative, continuation ratio) | `family = "cumulative"` / `family = "cratio"` | fits | fits | refuses | An ordered response with thresholds in brms's convention on both engines. INLA fits the cumulative family as its proportional odds likelihood, with at most 11 categories, and the continuation ratio as binomial steps; both take the AR1 field there. brms fits the families without the field, from three categories up. |
 | Uncorrelated random slope | `(x \|\| g)` | fits | fits | refuses | Two independent iid fields on INLA, one for the intercept and one for the slope, checked against lme4's REML fit of the same model. Reported as `sd_<g>` and `sd_<x>_<g>` on INLA and as `sd_<g>` and `sd_<g>__<x>` on brms; `canonical_names()` maps both to the INLA names. |
 | Factor-by-numeric fixed interaction | `y ~ f * x` with numeric `x` | fits | fits | fits | An ordinary treatment-coded design matrix on both engines. Under a weak prior the INLA posterior means sit on the least-squares estimates of the same model. |
 | Correlated random slope | `(x \| g)` | refuses | fits | refuses | One intercept SD, one slope SD and the correlation between them. brms takes `(x \| g)` as written and reports `sd_<g>`, `sd_<g>__<x>` and `cor_<g>__Intercept__<x>`. flexyBayes does not fit estimated correlation matrices on INLA, and `backend = "auto"` sends this one to brms. On INLA the structure was one iid2d field under a joint Wishart prior. Paired against ASReml 4.2 and lme4 on `lme4::sleepstudy` it gave a slope variance of 46.4 at the posterior mode, against 35.08 and 35.07, and rescaling the response by ten moved the intercept-slope correlation from 0.02 to 0.969, where REML stays at 0.066. |
@@ -621,22 +621,25 @@ has priority.
     *What is open*: a parameterisation of the R2 tail that samples without
     divergences.
 
-33. **On `lognormal` and `hurdle_gamma` fits, `emmeans()` and
-    `predict(classify = )` do not give the mean of `y`.** They average the
-    linear predictor. For `lognormal` that is the mean of log(y): 0.94 in one
-    group where the mean of `y` was 3.04. For `hurdle_gamma` it is the mean of
-    the responses above zero, on the scale of the link: 3.77 under an identity
-    link where the mean of `y`, zeros included, was 2.44. The table is headed
-    "Predicted means" and `emmeans(type = "response")` does not convert it.
-    On any other family with a link other than the identity, the table of
-    `predict(classify = )` has the same heading and holds means of the linear
-    predictor: 0.75, on the log scale, for a Poisson group whose mean is
-    2.13.
-    marginaleffects refuses both families by name.
-    *Workaround*: `predict(fit, newdata = , re_formula = NA)` gives the mean of
-    `y` at each row of `newdata`. On INLA that call stops for a link other than
-    the identity, and `fitted(fit)` gives the mean at the rows of the data.
-    *What is open*: tables of the mean of `y` for these families.
+33. **INLA places a weakly determined standard deviation too high in a model
+    with four or more variance parameters.** INLA integrates over the
+    variance parameters on a small set of points, 34 to 40 with two of them
+    and 15 with three, whatever grid it is asked for. Its log density at each
+    point is right, but a standard deviation on few groups has a posterior
+    that reaches down to zero, and those points miss that tail. On
+    `agridat::gilmour.serpentine` with `random = ~ rep + gen` the exact 95%
+    interval of the genotype standard deviation is 10.3 to 65.9, and 0.21.2
+    gave 26.8 to 64.7. Fits with one to three variance parameters are now
+    integrated again on up to 400 points and come close to the exact
+    posterior: 12.6 to 65.0 on that example.
+    *What is open*: with four or more, such as a separable AR1 field, a grid
+    is too large and INLA's own points are still used. With fewer, INLA
+    sometimes returns a density that rests on one to a few points, on a
+    treatment with no events and on some splines, or a grid that ends inside
+    the posterior, on some AR1 fields with one factor. The finer integration
+    is then dropped, with a warning, and INLA's own points are used.
+    *Workaround*: fit with `backend = "stan"`, or `"brms"` for a response
+    that is not Gaussian.
 
 34. **A fit with `spl(x)` cannot be predicted from.** `predict()`,
     `emmeans()` and marginaleffects build on the fixed part of the model, which
@@ -657,6 +660,153 @@ has priority.
     *Workaround*: `emmeans()` gives those contrasts and reports what is not
     estimated as `nonEst`, and `coef()` gives the slope of a covariate.
     *What is open*: a check of each slope and contrast in marginaleffects.
+
+36. **With no events on a treatment, its interval depends on the prior on
+    the fixed effects.** The data say only that the rate is low, and the
+    prior decides how low. On simulated trials the upper 95% limits under
+    `normal(0, 1.5)` and `normal(0, 5)` on the contrasts differed by a
+    factor of two to three. On a yes/no or count model with an intercept and
+    a log or logit link the contrast of such a treatment takes
+    `normal(0, 2.82)` by default, a warning names the treatment, and a response with no events at all, or a yes/no response with
+    only events, is refused unless the call states a prior on every fixed
+    effect. The prior is on the coefficients, so the limit depends on how the
+    factor is coded. With 25, 10 and 0 events of 250, where the exact upper
+    limit of the last treatment is 1.46%, INLA gave 1.24% under treatment
+    contrasts, 1.45% with that treatment as the reference, 1.03% under
+    polynomial contrasts and 0.54% under sum contrasts.
+    Where a treatment with events is joined to the others only through one
+    with none, as in some incomplete block designs, its contrast is open too
+    and takes the same prior. The warning lists every such coefficient.
+    Known cases that are not covered: a model on another link or with no
+    intercept has no such prior. A slope that only the
+    treatment's rows determine, its own (`trt * x`, `trt:x`) or that of a
+    covariate the other treatments hold at one value (`trt + dose` with dose 0
+    on the control), has no such prior, nor has one that several treatments
+    with no events determine between them, and the interval can be 0% to 100% or
+    a single point. The warning asks for a prior in both. A
+    cell of an interaction with no events, on levels that each have events,
+    keeps the default of the other contrasts and is not named.
+    *Workaround*: state the prior with
+    `fb_prior(b("<coefficient>") ~ normal(0, s))` and report the limit
+    under two or three values of `s`.
+    *What is open*: a default whose limit does not depend on the prior.
+    On a `hurdle_gamma` model a treatment or cell whose every response is 0
+    has no default: it is refused unless its prior is stated.
+
+37. **On `lognormal` and `hurdle_gamma` fits, the intervals of
+    `emmeans(type = "response")` leave out one source of uncertainty.** The
+    mean of `y` reads the residual standard deviation or the probability of a
+    zero, which emmeans takes at its posterior mean. A note under the table
+    says so. `predict(classify = )` has no table for these two families and
+    refuses, and marginaleffects refuses both.
+    *Workaround*: `predict(fit, newdata = , re_formula = NA)` gives the mean of
+    `y` at each row of `newdata`.
+    *What is open*: intervals that include that uncertainty.
+
+38. **On INLA, a covariate far from zero for its spread can give a wrong slope
+    or an interval that is too narrow.** Let `r` be the size of the covariate's
+    mean over its standard deviation, on the rows with a response. A calendar
+    year over ten years has `r` near 700. There are two causes, and INLA 26.08.07
+    reports neither. The numbers below are from simulated data.
+    *A ridge.* INLA can add a small ridge to its precision matrix. We looked for
+    it with one covariate and a treatment factor, on yes/no data of 400 to
+    20,000 rows and on counts of mean 2 to 1,000. It came on in some fits and not
+    in others, more often with more data. Where it did, the standard error of
+    the slope was 0.99 of the right one at `r` = 300, 0.95 at 700, 0.91 at 1,000
+    and 0.74 at 2,000, and in some fits with large counts the slope itself was 9%
+    too small at 700 and 17% at 1,000. A model other than Gaussian with the
+    identity link gets a warning from 300 and is refused from 850
+    (`inla_design_nearly_singular`), whether or not the ridge is on. With
+    `x + I(x^2)` the refusal starts at `r` near 28 for evenly spread values and
+    35 for normal ones. `prior_fixed_sd`, or a prior on the intercept, takes the
+    ridge's effect away when it is tight enough for the size of the data, and
+    then a model without powers of the covariate is not refused.
+    *The default priors.* They act where the covariate is zero. In `trt * x`
+    the prior on a treatment contrast holds the slopes together. On 400 yes/no
+    rows with four treatments the standard error of a slope contrast was 0.97 of
+    the right one at `r` = 20, 0.85 at 50 and 0.31 at 300, and the contrast itself
+    fell towards zero. A Gaussian `trt * x` does this too, at larger `r`. A
+    warning starts at 20, also for a model with no intercept. On yes/no and count
+    models it covers `x * z` too, the continuation ratio, and `x + I(x^2)` from
+    `r` near 16 to 21. Gaussian fits of those two were right up to `r` = 700. The
+    warning does not appear when the call states the priors concerned. In a cumulative model the
+    prior on the thresholds does the same to any covariate. It acts once on each
+    threshold, so the loss grows with (K - 1) `r` for K categories. It is larger
+    with fewer rows and with categories of unequal size. The table gives the
+    share of the slope that INLA kept, against the same model centred. Each figure
+    is a mean over 4 to 8 simulated data sets with one covariate, a slope of 0.6
+    or 1.2 per standard deviation and independent rows, and a range is over 3, 5
+    and 9 categories where they were run. "Unequal" has 60% of the rows in the
+    lowest category.
+
+    | (K - 1) `r` | Categories | 60 rows | 100 rows | 400 rows |
+    |---|---|---|---|---|
+    | 2 | equal, K = 3 | 93% | 98% | 99% |
+    | 2 | unequal | 84% to 88% | 90% to 92% | 97% to 98% |
+    | 4 | equal | 79% (K = 3) | 91% to 95% | 98% (K = 5) |
+    | 4 | unequal | 66% to 75% | 78% to 83% | 94% to 95% |
+    | 10 | equal | 45% (K = 3) | 63% to 76% | 87% to 92% |
+    | 10 | unequal | 29% to 41% | 49% to 58% | 84% to 87% |
+
+    A single data set can lose more. The least kept near 4 was 21%, on 60 rows
+    with a slope of 0.6 and unequal categories. The
+    warning starts at 2 and the refusal at 4, so for three categories a covariate
+    is refused from `r` = 2 and for nine from 0.5. Two categories take the limits
+    of three. A small trial can still lose a tenth of a slope or more with no
+    message, and a quarter of it where one category holds most of the rows, so
+    centre the covariate whatever its `r`. That holds for a covariate coded 0 and
+    1 too, which is refused where the same variable as a factor is not.
+    For a covariate with its powers, `r` is that of the covariate itself, when
+    the powers are zero where it is. In `I(x - 3) + I(x^2)` they are not, and
+    `x^2` counts too, by the smaller of its mean and its value at `x` = 3, over its
+    standard deviation, when `d` below is more than twice the largest `r`.
+    The square of a centred covariate still has a mean, and so can a product of
+    two centred covariates or a hinge such as `pmax(x, 0)`. INLA then takes part
+    of that column's coefficient. These are not refused. They get a warning when
+    (K - 1) times `d` is above 4, where `d` is the distance of zero from the data
+    in the plane of all the covariate's columns (the Mahalanobis distance). It is
+    large when the columns nearly repeat each other, as `x - mean(x)` and `x^2`
+    do. On 100 rows with equal categories, 23 pairs of a covariate and a curve,
+    and K of 3 to 5, INLA returned 82% to 117% of the curve's coefficient below 4,
+    66% to 96% from 4 to 8 and 28% to 86% above 8, as means over 4 data sets. If
+    the warning names a column whose own mean is zero, centre the covariate. A
+    function that is not zero where the covariate is, such as `exp(x)`, can be
+    refused. The figures below are for nine categories of equal size and 4 or 5 simulated data sets each. The square kept
+    76% on 60 rows and 85% on 100 when the covariate had three values, and 84%
+    and 90% with five. A product kept 95% or more where both covariates were
+    normal, up to a correlation of 0.9. Where both had two values it kept 80% to
+    95% on 60 rows, and 83% to 89% on 400 rows with a correlation of 0.9. On 100
+    rows with that correlation two of four data sets kept 65% and 70%. A hinge
+    kept 80% to 88% on 60 to 100 rows. Data that nearly separate the categories
+    lose more: one product was 1.36 where `MASS::polr()` gives 3.83. To avoid all
+    this, centre the square, product or hinge as a column of its own:
+    `d$x <- d$x - mean(d$x)`, then `d$x2 <- d$x^2 - mean(d$x^2)`, and fit
+    `x + x2`.
+    brms fits an ordinal model from three categories up, so an ordinal model with
+    two is refused there (`ordinal_two_categories_on_brms`). Code the lower
+    category 0 and the upper one 1, and use `family = "binomial"`. No argument
+    changes the threshold prior on INLA. The prior also acts at the first level of each
+    factor, on both engines, and pulls treatment contrasts towards zero on small
+    data: with nine categories, 60 rows and four treatments a contrast was 2.05
+    where `MASS::polr()` gives 2.48 (SE 0.69). The brms route states it with the
+    covariates at their means, where it does no such harm to a slope.
+    `fb_kfold()` stops when one fold passes the limit, even if the whole data did
+    not.
+    A Gaussian model `trt + x` with the identity link agreed
+    with `lm()` whenever INLA finished, but INLA stopped on 17 of 20 simulated
+    trials at `r` of 5,000 and more, and on none of 12 at 2,000 and less.
+    `backend = "auto"` goes to brms after a refusal or a stop, where brms can fit
+    the model. brms centres each
+    column itself, which is enough for a plain covariate and not for one crossed
+    with a factor or squared.
+    *Workaround*: subtract the covariate's mean, before squaring or crossing it.
+    In a cumulative model, centre the square or the product too.
+    *Not covered*: a square computed as a column of the data is read as a
+    covariate of its own. Two covariates that are both far from zero and strongly
+    related are judged one at a time. On 400 counts of mean 500 a cubic in 20 to 29
+    lost more than half of its cubic term with a warning and no refusal. The
+    covariate of a random slope is not checked.
+    *What is open*: centring inside the package, with the intercept mapped back.
 
 ## Closed since the previous revision
 

@@ -121,7 +121,9 @@ test_that("an offset inside each cell reaches the aggregated fitted values", {
 
   agg <- .acc_fit("aggregated", y ~ env + offset(log(E)), d, "poisson")
   row <- .acc_fit("per_row", y ~ env + offset(log(E)), d, "poisson")
-  expect_equal(unname(fitted(agg)), unname(fitted(row)), tolerance = 1e-6)
+  # Each route places its own integration points (R/inla_refine.R), from a mode
+  # that agrees to INLA's optimiser tolerance.
+  expect_equal(unname(fitted(agg)), unname(fitted(row)), tolerance = 1e-5)
   # Residuals sit near zero, where a relative tolerance against the per-row
   # fit measures nothing useful. They are held to their definition instead.
   expect_equal(

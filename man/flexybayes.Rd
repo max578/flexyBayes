@@ -243,10 +243,11 @@ follow brms's convention: \code{P(Y <= k) = F(tau_k - eta)} for
 \code{"cratio"}. The model keeps its intercept, whose place the thresholds
 take. INLA fits both families with the random structures it fits for
 a binomial response, the \code{ar1(row):ar1(col)} field included, and the
-cumulative family with at most 11 categories. brms fits both without
-the field. A factor that is not ordered, or a character or logical
-response, is refused (\code{ordinal_response_unordered}), and so is an
-offset (\code{ordinal_offset_not_supported}). Category probabilities come
+cumulative family with at most 11 categories. brms fits both from
+three categories up, without the field. A factor that is not ordered,
+or a character or logical response, is refused
+(\code{ordinal_response_unordered}), and so is an offset
+(\code{ordinal_offset_not_supported}). Category probabilities come
 from \code{fitted()} and \code{predict()}, and \code{\link[=fb_kfold]{fb_kfold()}} cross-validates
 the fit.}
 
@@ -429,6 +430,29 @@ column built from a numeric variable the covariate-scaled default
 read over the rows whose response is observed, so a
 covariate's units do not change the fit, and keeps its own
 \code{prec = 0.001} on factor contrasts and its flat intercept.
+On a \code{"binomial"}, \code{"poisson"} or \code{"negative_binomial"} model with an
+intercept and a log or logit link, the contrast of a factor level with
+no events, or a yes/no level with only events, takes \code{normal(0, 2.82)}
+on both engines (Gunhan, Rover and Friede,
+\emph{Research Synthesis Methods} 11(1):74-90, \doi{10.1002/jrsm.1370}).
+Without it, such a treatment had an upper limit near 0 on INLA. The
+level is named in a warning, since its interval depends on this prior.
+Under sum or polynomial contrasts, or when the level is the reference,
+every coefficient of the factor that reads the level takes the prior, as
+does any other contrast that only this level's rows determine. The
+remaining contrasts keep the default above. On another link, with no
+intercept, or on a slope that only the level's rows determine (\code{trt * x},
+or a dose given on that treatment alone), no such prior is added and the
+warning asks for one. A response
+with no events at all is refused (\code{response_has_no_events}), and so is a
+yes/no response with only events (\code{response_has_only_events}), unless
+the call states a prior on every fixed effect.
+On a \code{"hurdle_gamma"} model the fixed effects set the mean of the
+non-zero values, so a factor level, or a cell of an interaction, whose
+every response is 0 has no estimate. It is refused
+(\code{level_has_no_nonzero_values}) unless a \code{b()} row of \code{\link[=fb_prior]{fb_prior()}} or
+this argument states the prior that determines it, and so is a response
+with no non-zero value at all (\code{response_has_no_nonzero_values}).
 \code{\link[=prior_summary]{prior_summary()}} names what a fit ran under. A supplied value is
 never rescaled by a covariate: it is a standard deviation in response
 units per covariate unit, so on a covariate recorded in small units
@@ -441,9 +465,12 @@ when both \code{prior} and \code{prior_vc_sd} are left at their defaults, the
 package applies a half-normal default on the SD scale
 (\code{half_normal(scale = s)} with family-aware \code{s}: \code{5 * sd(y)} for
 Gaussian, \code{5} on the logit scale for binomial / beta, \code{3} on the log
-scale for Poisson / negative-binomial / gamma) to \code{sigma} and every
-named random-effect group, on both engines, with the scale on the
-standard deviation of an uncorrelated random slope divided by the
+scale for Poisson / negative-binomial / gamma, \code{5 * sd(log(y))} for
+lognormal, and the response's scale carried onto any other link) to
+\code{sigma} and every
+named random-effect group, on every engine, with \code{5 * sd(y)} on the
+\code{sigma} of a Gaussian model whatever its link, the scale on the
+standard deviation of a random slope divided by the
 standard deviation of its numeric covariate, and on that of \code{spl(x)}
 divided by the walk scale of \code{x} (see \code{\link[=fb_prior]{fb_prior()}}). It is weakly
 informative
@@ -513,8 +540,12 @@ Otherwise it routes to brms when brms is installed \emph{and} its
 capability predicate accepts the model. When neither can represent
 the model, the call refuses with \code{auto_no_active_route} instead of
 fitting something else. Nothing is translated silently. \code{auto} does
-change engine in one case after starting: an INLA program failure
-is caught and re-routed to brms, and a message reports it. The fit's
+change engine in one case after starting: an INLA program failure,
+or a refusal of a fixed-effect design INLA cannot solve accurately (a
+covariate far from zero for its spread, which should be centred),
+is caught and re-routed to brms, and a message reports it. An INLA fit
+that such a covariate can bias without a refusal gives a warning that
+names it (class \code{flexybayes_warning_covariate_far_from_zero}). The fit's
 class and \code{backend} field always record which engine produced it.
 \code{\link[=backend_decision]{backend_decision()}} surfaces the full dispatch trace (including
 \code{rejected_routes}) post-fit, and \code{\link[=fb_backend_status]{fb_backend_status()}} reports which
@@ -709,6 +740,18 @@ The fresh-process fits run beside the session fit, at most
 them) and fewer, with a message, when the free memory holds fewer. The
 record gives each fit's time in seconds (\code{wall_s}) and whether they ran at
 once (\code{parallel}).
+
+INLA integrates over the variance parameters on a small set of points. Where
+the data determine a standard deviation weakly, that set covers its
+posterior badly. A fit with one to three variance parameters, one of them
+weakly determined, is therefore integrated again on up to 400 points that
+follow the posterior. This takes two more INLA runs and stores a larger fit.
+\verb{$extras$inla_refine} records the number of points before and after, and
+\code{options(flexyBayes.inla_refine = FALSE)} turns it off. With four or more
+variance parameters INLA's own points are used. The same happens, with a
+warning, where the second run returns no usable density, and
+\verb{$extras$inla_refine$reason} then says why. \code{backend = "stan"} does not
+have this limit.
 }
 
 \section{Fitting in a separate process}{

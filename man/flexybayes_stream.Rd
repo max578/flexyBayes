@@ -59,8 +59,9 @@ memory modest while amortising read overhead.}
 random-effect standard deviation takes the default \code{\link[=flexybayes]{flexybayes()}}
 applies, \code{half_normal(scale = 3)} for Poisson and
 \code{half_normal(scale = 5)} for binomial, on the link scale. The fixed
-effects keep INLA's default priors. \code{\link[=prior_summary]{prior_summary()}} lists the prior
-on every parameter of the fit.}
+effects keep INLA's default priors, but for the contrasts of a level
+with no events (see \code{prior_fixed_sd} in \code{\link[=flexybayes]{flexybayes()}}).
+\code{\link[=prior_summary]{prior_summary()}} lists the prior on every parameter of the fit.}
 
 \item{fit}{When \code{TRUE} (default) the aggregated model is fitted and a
 \verb{<flexybayes>} object is returned. When \code{FALSE} the function returns
@@ -70,7 +71,8 @@ which shows the compression a design will achieve.}
 \item{verbose}{When \code{TRUE}, report streaming progress and the
 compression achieved.}
 
-\item{...}{Further arguments passed to the aggregated emit.}
+\item{...}{\code{prior_fixed_sd} and \code{prior_vc_sd}, read as \code{\link[=flexybayes]{flexybayes()}}
+reads them, and further arguments passed to the aggregated emit.}
 }
 \value{
 When \code{fit = TRUE}, a \verb{<flexybayes>} fit object carrying

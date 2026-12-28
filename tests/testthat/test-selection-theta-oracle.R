@@ -215,12 +215,17 @@ test_that("the weakly identified component is recorded, not asserted away", {
   cmp <- f$cmp
   rep_row <- cmp[cmp$component == "sd_rep", ]
 
-  # `rep` rests on three levels. Its posterior CV exceeds one, the point
+  # `rep` rests on three levels. Its posterior CV is close to one, the point
   # summaries differ by more than a posterior width, and REML still lies
   # inside the interval. All three are true at once and none of them is a
   # defect: that combination is what weak identification looks like. It is
   # recorded here so that a future change in any direction is visible.
-  expect_gt(rep_row$post_cv, 1)
+  #
+  # 0.9475 is the CV of the exact posterior (mean 0.8780, SD 0.8319), from
+  # numerical integration over the three standard deviations with flat fixed
+  # effects and the same half-normal priors, without INLA. Two grids agree to
+  # four digits. INLA's default integration gives 1.003 and fails here.
+  expect_lt(abs(rep_row$post_cv - 0.9475), 0.02)
   expect_gt(rep_row$rel_gap, rep_row$post_cv)
   expect_true(
     rep_row$reml_sd >= rep_row$fb_lo && rep_row$reml_sd <= rep_row$fb_hi

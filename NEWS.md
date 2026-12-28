@@ -39,8 +39,17 @@ where an item asks for a refit.
   means of `y`. On a `hurdle_gamma` fit with an identity link it returned the
   mean of the responses above zero. Both are now refused
   (`marginaleffects_link_not_supported`), and `predict(newdata = )` gives the
-  mean of `y`. `emmeans()` and `predict(classify = )` still give those other
-  means on such fits (see `KNOWN_ISSUES.md`).
+  mean of `y`.
+* `emmeans(type = "response")` returned the linear predictor on every link
+  other than the identity, with no message: -0.19 for a count whose mean is
+  0.87. It now gives the mean response, and contrasts on a log or logit link
+  become ratios or odds ratios. The table names its scale. On `lognormal` and
+  `hurdle_gamma` it gives the mean of `y`, zeros included, and a note says
+  what its interval leaves out (`KNOWN_ISSUES.md`, item 37).
+* `predict(classify = )` on a link other than the identity was headed
+  "Predicted means" and held means of the linear predictor. The numbers do not
+  change. The heading now names the scale. On a brms `lognormal` or
+  `hurdle_gamma` fit the table is refused (`method_argument_not_supported`).
 * `fitted()` on an INLA fit gave a row with a missing response its value on the
   scale of the linear predictor, on every link but the identity: 0.35 for a
   Poisson count whose group mean is 1.44, and -0.60 for a probability of 0.36.
@@ -70,6 +79,113 @@ where an item asks for a refit.
   returned `y` minus the fitted value of `log(y)`. They are now on the scale of
   the model. The residual plots and `augment()` read them. The estimates were
   right. A saved fit keeps its old residuals, so refit it to get the right ones.
+* Five default priors moved with the unit of measurement, or did not fit the
+  scale they were on. Refit any of these models that ran on the default prior.
+  - `sigma` of a Gaussian model with a log or logit link on brms had
+    `half_normal(3)` or `half_normal(5)` in any unit of `y`. On yields in
+    kg/ha, `sigma` came out as 74 where `lm()` gives 268, with no warning. It
+    is now `half_normal(5 * sd(y))` on every link. The centre of a
+    `pooled()` prior on `sigma` follows `sd(y)` there too.
+  - The slope's standard deviation under `(x | g)` on brms is now divided by
+    `sd(x)`, as it was under `(x || g)`.
+  - The standard deviations of a `lognormal` model are read off `sd(log(y))`,
+    not `sd(y)`.
+  - The random-effect standard deviations of a count, gamma or hurdle gamma
+    model on an identity, sqrt, inverse, softplus or squareplus link, and of a
+    Gaussian model on the inverse link, take the response's scale carried onto
+    the link. A gamma model on the identity link had `half_normal(3)` in any
+    unit.
+  - The random-effect standard deviations of a Gaussian model on a probit,
+    cloglog or cauchit link take `half_normal(5)`.
+
+  A standard deviation with a prior stated in full does not change. `update()` of an older fit on
+  the default prior takes the new default.
+* On `backend = "inla"`, a standard deviation the data determine weakly came
+  out too high in a model with one to three variance parameters, and the lower
+  end of its interval much too high: 0.050 where the exact limit is 0.013, on
+  20 groups of two plots. `vpredict()`, `predict()` and every probability
+  computed from draws carried the same error. Refit such a model. It now takes
+  two or three more INLA runs, and `options(flexyBayes.inla_refine = FALSE)` turns them
+  off. Where those runs give no usable answer the fit is as in 0.21.2 and a
+  warning says so. Models with four or more variance parameters are unchanged
+  (`KNOWN_ISSUES.md`, item 33). `summary()` also gave the mean of such a
+  standard deviation up to 10% low.
+* A treatment with no events had an upper 95% limit near zero on INLA: 0.000%
+  for 0 events in 250 plants, where the exact limit is 1.46%. brms gave
+  limits of 0% and 100%. On a `"binomial"`, `"poisson"` or
+  `"negative_binomial"` model with an intercept and a log or logit link, the
+  contrast of a treatment with no events, or a yes/no treatment with only
+  events, now takes the prior `normal(0, 2.82)` on both engines, unless the
+  call states one, and a warning names the treatment, because its interval
+  depends on this prior. On another link, with no intercept, or where only that
+  treatment's rows determine a slope (`trt * x`, or a dose given on that
+  treatment alone), the warning asks for a prior
+  (`KNOWN_ISSUES.md`, item 36). `flexybayes_stream()` does the same. Refit
+  such a model. A response with no events at all is refused
+  (`response_has_no_events`), and so is a yes/no response with only events
+  (`response_has_only_events`), unless the call states a prior on every fixed
+  effect.
+* `flexybayes_stream()` ignored `prior_fixed_sd` and `prior_vc_sd` without a
+  message, so such a fit ran on the default priors. It now uses them as
+  `flexybayes()` does, `prior_vc_sd` only when the call gives no `prior`. Refit
+  any streamed model that stated one.
+* On `backend = "inla"`, a covariate whose mean is many times its standard
+  deviation, such as a field northing or a calendar year, could give a wrong
+  slope or an interval far too narrow, with no message. Subtract its mean
+  first, as in `d$x <- d$x - mean(d$x)`, and refit any such model
+  (`KNOWN_ISSUES.md`, item 38).
+  - With a northing near 6,130,000 that varied by 100 m, a yes/no model gave
+    -0.00073 to -0.00057 where the interval is -0.0028 to 0.0015. A model other
+    than Gaussian with the identity link is now refused when the mean is more
+    than 850 times the standard deviation, or about 30 times when the square of
+    the covariate is in the model too (`inla_design_nearly_singular`). From 300
+    times it gets a warning.
+  - In `treatment * year` the default prior on a treatment contrast acts at year
+    0 and pulls the slopes together, on Gaussian models too. On 400 rows a slope
+    contrast of 1.12 (SE 0.26) came out as 0.13 (0.08). The numbers are
+    unchanged, and a warning now names the covariate, from a mean 20 times the
+    standard deviation. On other links it also covers `x * z`.
+  - A cumulative model does this with any covariate, and much earlier, the more
+    so with more categories, fewer rows and categories of unequal size. At a
+    mean 2.5 times the standard deviation, a slope lost 8% on 400 rows with five
+    categories of equal size, and 37% on 100 rows with nine. With K categories
+    it is now refused from 4 / (K - 1) times, which is 2 for three categories
+    and 0.5 for nine, and gets a warning from half of that. Two categories have
+    the limits of three. `fb_kfold()` stops when one of its folds passes
+    the limit. The square of a centred covariate, or a product, can
+    still lose part of its coefficient, and a warning now names it (`KNOWN_ISSUES.md`,
+    item 38).
+    The brms route lost the slope too, because flexyBayes gave the thresholds
+    the same prior there, at covariates of zero. It now states that prior with the
+    covariates at their means. On 200 rows and 20 times, brms gave 0.11 where
+    `MASS::polr()` gives 0.60, and now gives 0.61. A cumulative fit on brms
+    with only factors, or with centred covariates and no power of them, does
+    not change.
+  - An ordinal model with two categories stopped on brms with an engine error,
+    "The model does not contain posterior draws". It is now refused by name
+    (`ordinal_two_categories_on_brms`), and the message says to use
+    `family = "binomial"` with the response coded 0 and 1.
+  - When INLA stops on such a model, the message names the covariate to centre.
+* A `"binomial"` or `"poisson"` model on the aggregated INLA route stopped
+  with `object 'trtN:50' not found` when a level name held a blank, `:`, `+` or
+  another such mark, and `flexybayes_stream()` did so on any interaction.
+* A `hurdle_gamma` model with a treatment whose every response is 0 is refused
+  (`level_has_no_nonzero_values`), and so is a response with no non-zero value
+  (`response_has_no_nonzero_values`). The data say nothing about that mean, and
+  brms gave the treatment's coefficient as -9.9 (SD 11.4). To fit it, state the
+  prior: `prior = fb_prior(b("trtC") ~ normal(0, 2))`.
+* A fit now stores the default contrasts of the session it was made in. Read
+  in a session with others, `predict()` and `emmeans()` on it stopped, and
+  `model.matrix(fit)` and `fb_refit()` used the session's. A fit saved by an
+  earlier version is still read with the session's `options(contrasts = )`.
+* On an ordinal fit with `fixed_alias = "drop"`, `predict()` returned
+  probabilities for a row the data do not estimate. They are now `NA`, and the
+  attribute `status` names the rows.
+* `predict()` and `fitted()` on an INLA ordinal fit with no fixed effect,
+  `s ~ 1`, and `summary()` on an INLA yes/no or count fit with no random term,
+  stopped with an internal error. They now work.
+* `prior_summary()` said that `prior_fixed_sd` is on every fixed effect when a
+  `b()` row gave one of them a prior of its own.
 * The default results of `spl(x)` on INLA change. Refit every model with a
   `spl(x)` term that ran on the default prior. The old fit could lose a clear
   curve and return an almost flat one. In a simulation with 300 rows and a

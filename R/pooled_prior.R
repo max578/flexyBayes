@@ -240,9 +240,17 @@
 }
 
 # The location prior's centre on the log-SD scale: log(s / 5), with s the
-# default prior's scale, which is log(sd(y)) on an identity link.
-.fb_pooled_location <- function(fb, data) {
-  s <- .default_half_normal_scale(data, fb$response, fb$family, fb$link)$scale
+# scale of the default prior on that standard deviation, which is log(sd(y))
+# on an identity link. `kind` is "sigma" for the residual ones, which stay in
+# the units of `y` on every link of a Gaussian model, and "sd" for the
+# random-effect ones, which are on the link's scale.
+.fb_pooled_location <- function(fb, data, kind) {
+  scale_of <- if (identical(kind, "sigma")) {
+    .default_sigma_scale
+  } else {
+    .default_half_normal_scale
+  }
+  s <- scale_of(data, fb$response, fb$family, fb$link)$scale
   log(s / .FB_DEFAULT_SD_MULTIPLIER)
 }
 
@@ -319,7 +327,17 @@
   if (!length(blocks)) {
     return(NULL)
   }
-  location <- .fb_pooled_location(fb, data)
+  kinds <- unique(vapply(blocks, function(b) b$kind, character(1L)))
+  location <- vapply(
+    kinds,
+    function(kind) .fb_pooled_location(fb, data, kind),
+    numeric(1L)
+  )
+  # One name for both kinds where they share a centre.
+  location_name <- stats::setNames(rep("pool_location", length(kinds)), kinds)
+  if (length(unique(location)) > 1L) {
+    location_name[["sigma"]] <- "pool_location_sigma"
+  }
   rows <- list()
   add_row <- function(
     string,
@@ -344,7 +362,7 @@
   for (b in Filter(function(b) identical(b$kind, "sigma"), blocks)) {
     dens <- .brms_vc_density(b$scale)
     add_row(
-      "normal(pool_location, 2)",
+      paste0("normal(", location_name[["sigma"]], ", 2)"),
       "Intercept",
       dpar = "sigma",
       input = b$input_id
@@ -443,7 +461,15 @@
     }
   }
 
-  stanvars <- brms::stanvar(x = location, name = "pool_location")
+  stanvars <- brms::stanvar(
+    x = location[[1L]],
+    name = location_name[[1L]]
+  )
+  if (length(unique(location_name)) > 1L) {
+    stanvars <- stanvars +
+      brms::stanvar(x = location[[2L]], name = location_name[[2L]])
+  }
+  location <- if (length(unique(location)) == 1L) location[[1L]] else location
   if (length(par_code)) {
     stanvars <- stanvars +
       brms::stanvar(

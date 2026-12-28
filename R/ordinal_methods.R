@@ -120,7 +120,8 @@
 
   # Coefficients and linear predictor ----------------------------------
   coef_rows <- setdiff(rownames(fit$summary.fixed), ord$engine_rows)
-  beta <- .fb_ordinal_latent_rows(latent, paste0(coef_rows, ":1"))
+  # sprintf() keeps a model with no coefficient, s ~ 1, at no rows.
+  beta <- .fb_ordinal_latent_rows(latent, sprintf("%s:1", coef_rows))
   colnames(beta) <- .inla_restore_term_labels(object$level_labels, coef_rows)
   eta <- if (length(rows)) {
     .fb_ordinal_latent_rows(
@@ -290,7 +291,8 @@
     trms,
     newdata,
     c("(Intercept)", coef_names),
-    .fb_fit_data(object)
+    .fb_fit_data(object),
+    object$extras$contrasts
   )
   X[, coef_names, drop = FALSE]
 }
@@ -355,6 +357,12 @@
 #' probability is integrated over it by 40-node Gauss-Hermite quadrature in
 #' each draw. On brms, `fitted()` reads [brms::posterior_epred()].
 #'
+#' On a fit with `fixed_alias = "drop"`, `predict()` returns `NA` for a row the
+#' data do not estimate, as at an empty cell of a factorial. The `status`
+#' attribute reads `"Aliased"` there and `"Estimable"` elsewhere, and is `NA`
+#' for a row with a missing covariate. `fitted()` returns `NA` for such a cell
+#' too, at a row whose response is missing.
+#'
 #' The probability of a set of categories is the sum of their columns, for
 #' example `rowSums(p[, c("Z5", "Z6")])` for a stage of Z5 or later.
 #'
@@ -375,7 +383,8 @@
 #'
 #' @returns A matrix with one row per row of the data and one column per
 #'   category, named by the category labels. With `summary = FALSE`, an
-#'   array, draws by rows by categories.
+#'   array, draws by rows by categories. `predict()` on a fit with
+#'   `fixed_alias = "drop"` adds the attribute `status`, one value per row.
 #'
 #' @examples
 #' \donttest{
@@ -430,8 +439,27 @@ fitted.flexybayes_ordinal <- function(
       ord$link,
       summary = isTRUE(summary)
     )
+    if (!is.null(object$extras$fixed_alias)) {
+      X <- .fb_ordinal_design(object, .fb_fit_data(object), colnames(dr$beta))
+      out <- .fb_ordinal_na_aliased(
+        out,
+        .fb_fixed_alias_status(object, cbind("(Intercept)" = 1, X))
+      )
+    }
   }
   .fb_ordinal_label_probs(out, ord$levels)
+}
+
+# Probabilities with NA in the rows whose `status` is "Aliased". `out` is
+# rows by categories, or draws by rows by categories.
+.fb_ordinal_na_aliased <- function(out, status) {
+  aliased <- status %in% "Aliased"
+  if (length(dim(out)) == 2L) {
+    out[aliased, ] <- NA_real_
+  } else {
+    out[, aliased, ] <- NA_real_
+  }
+  out
 }
 
 #' @rdname ordinal_probabilities
@@ -467,7 +495,14 @@ predict.flexybayes_ordinal <- function(
     ord$link,
     summary = isTRUE(summary)
   )
-  .fb_ordinal_label_probs(out, ord$levels)
+  out <- .fb_ordinal_label_probs(out, ord$levels)
+  # The thresholds take the place of the intercept.
+  status <- .fb_fixed_alias_status(object, cbind("(Intercept)" = 1, X))
+  if (!is.null(status)) {
+    out <- .fb_ordinal_na_aliased(out, status)
+    attr(out, "status") <- status
+  }
+  out
 }
 
 #' Name the category dimension of a probability matrix or array

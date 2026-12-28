@@ -29,4 +29,10 @@ terms included, the variables averaged over and the variables left
 out, as ASReml's own notes do. Otherwise, on an INLA fit, the banner
 says the interval comes from the Gaussian approximation of the joint
 fixed-effect posterior, not from INLA's own marginal densities.
+
+On a link other than the identity the table holds means of the linear
+predictor, not of the response. The banner says so and names the link, and
+the attribute \code{link} of the table holds its name. Choosing columns, as
+\code{subset()} does, drops the attributes, and the banner then says that the
+scale is not recorded.
 }

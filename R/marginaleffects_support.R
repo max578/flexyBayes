@@ -86,7 +86,13 @@
   bhat <- attr(model, .fb_coef_override_attr) %||% coef(model)
   trms <- .fb_fixef_terms(model)
   data <- .fb_fit_data(model)
-  X <- .fb_fixef_model_matrix(trms, newdata, names(bhat), data)
+  X <- .fb_fixef_model_matrix(
+    trms,
+    newdata,
+    names(bhat),
+    data,
+    model$extras$contrasts
+  )
   eta <- as.numeric(X %*% bhat[colnames(X)])
   if (!is.null(offset)) {
     eta <- eta + offset

@@ -132,9 +132,17 @@
 #' A fit that states neither `prior` nor `prior_vc_sd` runs under the
 #' package default: `half_normal(scale = s)` on the residual standard
 #' deviation and on the standard deviation of every variance component
-#' the default reaches, on both engines. `s` is `5 * sd(y)` on an identity
-#' link, `3` on a log link and `5` on a logit link. On an uncorrelated
-#' random slope on a numeric covariate `x` it is `s / sd(x)`. On a spline
+#' the default reaches, on every engine. `s` is `5 * sd(y)` on an identity
+#' link, `3` on a log link and `5` on a logit, probit, cloglog or cauchit
+#' link. On any other link `g` (inverse, sqrt, softplus, squareplus, and the
+#' identity of a count or positive family) it is `5 * sd(y) * |g'(mean(y))|`,
+#' the response's scale carried onto the link at its mean, so it does not
+#' move with the unit of `y` (since 0.21.3). The residual standard
+#' deviation of a Gaussian model is in the units of `y` on every link, so
+#' it takes `5 * sd(y)` on every link (since 0.21.3). A lognormal model
+#' takes `5 * sd(log(y))`, since its standard deviations act on `log(y)`
+#' (since 0.21.3). On a random slope on a numeric covariate `x`,
+#' `(x || g)` or `(x | g)`, it is `s / sd(x)`. On a spline
 #' `spl(x)` it is `s / c(x)`, where `c(x)` is the typical standard deviation
 #' of a unit second-order random walk around its straight line at the
 #' distinct values of `x` (Sørbye and Rue, 2014,
@@ -1169,6 +1177,9 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
 # - Log link (Poisson, NegBin, Gamma): s = 3 / d; basis = "log_link_half_normal"
 #   (3 on the log scale is a 20x ratio of group means).
 # - Logit link (Binomial, Beta): s = 5 / d; basis = "logit_half_normal"
+# - Lognormal: s = 5 * sd(log y) / d; basis = "lognormal_log_sd_half_normal"
+# - Any other link of the Gaussian, count and positive families:
+#   .fb_link_carried_scale()
 # where d is .FB_DEFAULT_SCALE_DIVISOR. The 5 * sd(y) is a flexyBayes
 # heuristic, wide enough to be weakly informative, Gelman (2006, Bayesian
 # Analysis 1(3):515-534) discusses half-t and half-Cauchy alternatives for
@@ -1185,6 +1196,38 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
   resp_sd = NULL
 ) {
   link_class <- .fb_default_link_class(family, link)
+
+  # lognormal: sigma and every random-effect SD act on log(y), where a
+  # change of the response's unit is a shift, so the scale is read off
+  # sd(log y) and does not move with the unit. Read as sd(y) it did: the
+  # default was half_normal(10.68) on y and half_normal(10684) on 1000 y,
+  # with sd(log y) 0.579 for both. `resp_sd` is in the response's units and
+  # is not used here; an offset is not subtracted.
+  fam <- tolower(
+    if (inherits(family, "family")) family$family else as.character(family)
+  )
+  if (identical(fam[1L], "lognormal")) {
+    y <- if (is.data.frame(data)) {
+      .fb_response_values(list(response = response), data)
+    } else {
+      NULL
+    }
+    yv <- if (is.numeric(y)) as.numeric(y) else numeric(0)
+    yv <- log(yv[is.finite(yv) & yv > 0])
+    sdv <- if (length(yv) >= 2L) stats::sd(yv) else NA_real_
+    if (!is.finite(sdv) || sdv <= 0) {
+      sdv <- 1.0
+    }
+    return(list(
+      scale = .FB_DEFAULT_SD_MULTIPLIER * sdv,
+      basis = "lognormal_log_sd_half_normal"
+    ))
+  }
+
+  carried <- .fb_link_carried_scale(data, response, fam[1L], family, link)
+  if (!is.null(carried)) {
+    return(carried)
+  }
 
   if (identical(link_class, "logit")) {
     return(list(
@@ -1236,6 +1279,121 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     scale = .FB_DEFAULT_SD_MULTIPLIER * sdv,
     basis = "identity_sd_half_normal"
   )
+}
+
+#' The default scale on a link that is neither the family's log nor logit
+#'
+#' A Gaussian response on probit, cloglog or cauchit takes 5, the constant
+#' of the bounded links. A Gaussian response on the inverse link, and a
+#' count or positive response on its identity, sqrt, inverse, softplus or
+#' squareplus link, takes 5 sd(y) |g'(mean y)|, the response's scale carried
+#' onto the link at its mean, which does not move with the unit of y. For
+#' hurdle gamma, y is its non-zero values.
+#'
+#' @param data The analysis data.
+#' @param response The response, as `.fb_response_values()` reads it.
+#' @param fam The family name, lower case.
+#' @param family,link The family and link as the caller has them.
+#' @returns A list (`scale`, `basis`), or `NULL` on any other family and
+#'   link.
+#' @noRd
+#' @keywords internal
+.fb_link_carried_scale <- function(data, response, fam, family, link) {
+  link_name <- tolower(
+    link %||% if (inherits(family, "family")) family$link else ""
+  )
+  carried_families <- c(
+    "gaussian",
+    "poisson",
+    "negative_binomial",
+    "negbinom",
+    "nbinomial",
+    "gamma",
+    "hurdle_gamma"
+  )
+  if (!fam %in% carried_families || length(link_name) != 1L) {
+    return(NULL)
+  }
+
+  # Gaussian on a bounded link ------------------------------------------------
+
+  if (
+    identical(fam, "gaussian") &&
+      link_name %in% c("probit", "cloglog", "cauchit")
+  ) {
+    return(list(
+      scale = 5 / .FB_DEFAULT_SCALE_DIVISOR,
+      basis = "bounded_link_half_normal"
+    ))
+  }
+  is_carried <- if (identical(fam, "gaussian")) {
+    identical(link_name, "inverse")
+  } else {
+    link_name %in% c("identity", "sqrt", "inverse", "softplus", "squareplus")
+  }
+  if (!is_carried) {
+    return(NULL)
+  }
+
+  # The response's scale carried onto the link ------------------------------
+
+  y <- if (is.data.frame(data)) {
+    .fb_response_values(list(response = response), data)
+  } else {
+    NULL
+  }
+  yv <- if (is.numeric(y)) as.numeric(y) else numeric(0)
+  yv <- yv[is.finite(yv)]
+  if (identical(fam, "hurdle_gamma")) {
+    yv <- yv[yv > 0]
+  }
+  mu <- if (length(yv) >= 2L) mean(yv) else NA_real_
+  slope <- switch(
+    link_name,
+    identity = 1,
+    sqrt = 1 / (2 * sqrt(mu)),
+    inverse = 1 / mu^2,
+    softplus = 1 / -expm1(-mu),
+    squareplus = 1 + 1 / mu^2
+  )
+  s <- .FB_DEFAULT_SD_MULTIPLIER * stats::sd(yv) * abs(slope)
+  if (!is.finite(s) || s <= 0) {
+    s <- 1.0
+  }
+  list(scale = s, basis = "link_carried_half_normal")
+}
+
+# The scale of the default half-normal on the residual standard deviation,
+# as .default_half_normal_scale() returns it. sigma of a Gaussian model is in
+# the units of y on every link, while the random-term standard deviations act
+# on the link's scale. On the identity link the two scales are one. On a log
+# or logit link the link's constant, 3 or 5, is right for the random terms
+# and was half_normal(3) on sigma whatever the unit of y: on yields in kg/ha
+# with a residual SD of 300 it held sigma at 83 to 90. sigma takes 5 sd(y) on
+# every Gaussian link. The link is read by name: the inverse link is of class
+# "identity" in .fb_default_link_class(), and its random-term scale is on 1/y.
+# `resp_sd`, sd(y - o) on an offset model, is in the units of y only on the
+# identity link, the one place it is passed on.
+.default_sigma_scale <- function(
+  data,
+  response,
+  family,
+  link = NULL,
+  resp_sd = NULL
+) {
+  is_object <- inherits(family, "family")
+  fam <- tolower(if (is_object) family$family else as.character(family))
+  link_name <- tolower(link %||% if (is_object) family$link else "identity")
+  if (!identical(fam[1L], "gaussian") || identical(link_name[1L], "identity")) {
+    return(.default_half_normal_scale(
+      data,
+      response,
+      family,
+      link,
+      resp_sd = resp_sd
+    ))
+  }
+  .default_half_normal_scale(data, response, "gaussian", "identity")
 }
 
 # Which scale a default prior is written on: "logit" and "log" for the links
@@ -1317,11 +1475,18 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     link,
     resp_sd = resp_sd
   )
+  sigma_scl <- .default_sigma_scale(
+    data,
+    response,
+    family,
+    link,
+    resp_sd = resp_sd
+  )
   # A nugget-free residual field has no residual SD to put a prior on.
   specs <- if (residual_sigma) {
     list(list(
       target = list(type = "sigma"),
-      spec = list(family = "half_normal", args = list(scale = scl$scale))
+      spec = list(family = "half_normal", args = list(scale = sigma_scl$scale))
     ))
   } else {
     list()
@@ -1354,6 +1519,11 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
   class(obj) <- c("fb_prior", "list")
   attr(obj, "fb_prior_default_basis") <- scl$basis
   attr(obj, "fb_prior_default_scale") <- scl$scale
+  # Recorded only where sigma's scale is not the random terms' scale.
+  if (residual_sigma && !identical(sigma_scl$basis, scl$basis)) {
+    attr(obj, "fb_prior_default_sigma_scale") <- sigma_scl$scale
+    attr(obj, "fb_prior_default_sigma_basis") <- sigma_scl$basis
+  }
   if (length(vm_ped_groups) > 0L) {
     attr(obj, "fb_prior_default_vm_ped_groups") <- unique(vm_ped_groups)
   }
@@ -1573,16 +1743,38 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
 # The once-flag is held in the package-internal emit-state env (see
 # R/emit_state.R), not in options(), where unrelated callers could consume
 # it before the intended emission.
-.default_prior_note_once <- function(scale, basis = NULL, spline = FALSE) {
+.default_prior_note_once <- function(
+  scale,
+  basis = NULL,
+  spline = FALSE,
+  sigma_scale = NULL,
+  sigma_basis = NULL
+) {
   if (isTRUE(getOption("flexyBayes.silence_default_prior_note", FALSE))) {
     return(invisible())
   }
   if (.emit_state_get("default_prior_note")) {
     return(invisible())
   }
+  # On a Gaussian link other than the identity sigma's scale is in the units
+  # of y and the random terms' on the link's scale, so the note states both.
+  lead <- if (is.null(sigma_scale)) {
+    "flexyBayes: by default the residual and each random-effect standard "
+  } else {
+    paste0(
+      "flexyBayes: by default the residual standard deviation has a ",
+      "half_normal(scale = ",
+      .fb_signif_string(sigma_scale),
+      ") prior, ",
+      .fb_default_scale_units(sigma_basis),
+      ", and each random-effect standard "
+    )
+  }
   message(
-    "flexyBayes: by default the residual and each random-effect standard ",
-    "deviation have a half_normal(scale = ",
+    lead,
+    "deviation ",
+    if (is.null(sigma_scale)) "have" else "has",
+    " a half_normal(scale = ",
     .fb_signif_string(scale),
     ") prior, ",
     .fb_default_scale_units(basis),
@@ -1607,6 +1799,9 @@ is_fb_prior <- function(x) inherits(x, "fb_prior")
     basis %||% "",
     log_link_half_normal = "on the log scale of the mean",
     logit_half_normal = "on the logit scale",
+    bounded_link_half_normal = "on the scale of the link",
+    link_carried_half_normal = "on the scale of the link",
+    lognormal_log_sd_half_normal = "on the log scale of the response",
     "in the units of the response"
   )
 }

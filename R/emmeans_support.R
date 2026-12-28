@@ -42,7 +42,9 @@
 # carries the posterior covariance as V, and supplies a non-estimability
 # basis so emmeans rejects non-estimable combinations should the fit's
 # coef() carry an over-parameterised (all-levels) basis for any factor.
-# df = Inf gives z-based intervals.
+# df = Inf gives z-based intervals. `misc` carries the link, so the table says
+# which scale it is on and `type = "response"` gives the mean response
+# (R/response_scale.R).
 .fb_emm_basis <- function(object, trms, xlev, grid, ...) {
   .check_installed(
     "emmeans",
@@ -53,7 +55,13 @@
   bhat <- coef(object)
   V <- vcov(object)
   data <- .fb_fit_data(object)
-  X <- .fb_fixef_model_matrix(trms, grid, names(bhat), data)
+  X <- .fb_fixef_model_matrix(
+    trms,
+    grid,
+    names(bhat),
+    data,
+    object$extras$contrasts
+  )
   bhat <- bhat[colnames(X)]
   V <- V[colnames(X), colnames(X), drop = FALSE]
   # With fixed_alias = "drop", the directions the fitting rows do not
@@ -69,7 +77,8 @@
     },
     V = V,
     dffun = function(k, dfargs) Inf,
-    dfargs = list()
+    dfargs = list(),
+    misc = .fb_emm_misc(object)
   )
 }
 
@@ -99,12 +108,25 @@ recover_data.flexybayes_inla <- function(object, ...) {
 #' The bare `flexybayes` method: reached by any fit whose engine has no
 #' more specific override, which today is the brms backend.
 #'
+#' The table is on the scale of the linear predictor unless
+#' `type = "response"` asks for the mean response, as for a [stats::glm()].
+#' A contrast on a log or logit link then becomes a ratio or an odds ratio.
+#'
+#' The mean of a lognormal response is `exp(eta + sigma^2 / 2)`, as
+#' `predict()` gives it, and the mean of a hurdle gamma response includes its
+#' zeros. Both take `sigma` or the probability of a zero, `hu`, at its
+#' posterior mean, and the interval leaves out the uncertainty in it. A note
+#' under the table says so. Contrasts of these means stay on the link scale
+#' unless `emmeans::regrid()` is called first. A lognormal fit with one
+#' residual standard deviation for each level of a factor has no single mean
+#' to give and is refused (`emmeans_response_scale_unavailable`).
+#'
 #' @param object A `flexybayes` fit.
 #' @param trms Fixed-effect terms supplied by emmeans.
 #' @param xlev Factor levels supplied by emmeans.
 #' @param grid Reference grid supplied by emmeans.
 #' @param ... Ignored. Present for compatibility with the generic.
-#' @return A list with `X`, `bhat`, `nbasis`, `V`, `dffun`, `dfargs`.
+#' @return A list with `X`, `bhat`, `nbasis`, `V`, `dffun`, `dfargs`, `misc`.
 #' @exportS3Method emmeans::emm_basis
 emm_basis.flexybayes <- function(object, trms, xlev, grid, ...) {
   .fb_emm_basis(object, trms, xlev, grid, ...)

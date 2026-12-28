@@ -462,6 +462,10 @@ test_that("every INLA fit an entry point returns carries the record", {
   skip_on_cran()
   skip_if_not_long_tier()
   .vr_silence()
+  # The finer integration calls INLA twice more for a fit. It is switched off,
+  # as the restart probe is below, so that every engine call is a fit that is
+  # returned.
+  withr::local_options(flexyBayes.inla_refine = FALSE)
   d <- .vr_inla_data()
 
   counts <- new.env(parent = emptyenv())

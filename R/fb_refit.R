@@ -152,6 +152,9 @@ fb_refit <- function(
     )
   }
 
+  # The refit codes its factors as the fit did.
+  old <- options(contrasts = fit$extras$contrasts %||% getOption("contrasts"))
+  on.exit(options(old), add = TRUE)
   info <- fit$extras$call_info %||% list()
   ir <- .fb_fit_ir(fit)
   fixed <- .fb_refit_fixed(

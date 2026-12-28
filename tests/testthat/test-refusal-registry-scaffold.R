@@ -650,9 +650,23 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   expect_true("native_stan_us_without_inner_factor" %in% entries)
   expect_true("prior_block_native_stan_only" %in% entries)
   #
-  # Release 0.21.3 adds one: a prediction that would leave out the curve of
-  # spl(x) (spline_prediction_not_supported) (= 210).
-  expect_equal(length(entries), 210L)
+  # Release 0.21.3 adds eight: a prediction that would leave out the curve of
+  # spl(x) (spline_prediction_not_supported), a yes/no or count response with
+  # no events or only events (response_has_no_events,
+  # response_has_only_events), a hurdle gamma treatment or response with no
+  # non-zero value (level_has_no_nonzero_values,
+  # response_has_no_nonzero_values), and a lognormal mean with no single
+  # residual SD (emmeans_response_scale_unavailable), a covariate far from
+  # zero for its spread on INLA (inla_design_nearly_singular), and an ordinal
+  # response with two categories on brms (ordinal_two_categories_on_brms)
+  # (= 217).
+  expect_true("response_has_no_events" %in% entries)
+  expect_true("response_has_only_events" %in% entries)
+  expect_true("level_has_no_nonzero_values" %in% entries)
+  expect_true("response_has_no_nonzero_values" %in% entries)
+  expect_true("emmeans_response_scale_unavailable" %in% entries)
+  expect_true("ordinal_two_categories_on_brms" %in% entries)
+  expect_equal(length(entries), 217L)
   # 0.16.0 takes penalised selection out of the package, with its 72 codes,
   # and adds selection_removed, which the removed functions raise (= 164).
   # It adds plan_argument_unknown, an argument fb_plan() does not take (= 165).
@@ -701,7 +715,7 @@ test_that("the refusal registry holds the complete refusal vocabulary", {
   # ridge_reml(), group_ridge(), horseshoe() or r2d2m2() row sent to INLA
   # or brms (= 209).
   expect_identical(unique(tab$package), "flexyBayes")
-  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 210L)
+  expect_equal(length(ls(flexyBayes:::.refusal_registry)), 217L)
   expect_true("family_response_domain_violation" %in% entries)
   expect_true("factor_analytic_not_repeatable" %in% entries)
   expect_true("stream_model_column_not_in_source" %in% entries)

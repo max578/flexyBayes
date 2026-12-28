@@ -226,7 +226,11 @@ test_that("an uncorrelated slope prior is restated on the standardised covariate
 test_that("the stored result equals a raw INLA fit on the standardised covariate", {
   skip_if_not_installed("INLA")
   skip_on_cran()
-  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  # The raw call below integrates on INLA's own points, so the fit does too.
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.inla_refine = FALSE
+  )
 
   d <- .cs_count_data("poisson")
   s <- stats::sd(d$x)
@@ -362,33 +366,47 @@ test_that("an uncorrelated slope comes back in the covariate's own units", {
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
 
   base <- .cs_count_data("poisson")
-  cells <- lapply(c(1, 1000), function(cc) {
-    d <- base
-    d$x <- cc * d$x
-    fit <- .cs_quiet(flexybayes(
-      y ~ x + (x || g),
-      data = d,
-      family = "poisson",
-      backend = "inla",
-      verbose = FALSE
-    ))
-    # The slope field and its standard deviation are in response units per
-    # covariate unit, so both carry the factor back out.
-    c(
-      sd_slope = .cs_component(fit, "sd_x_g") * cc,
-      sd_int = .cs_component(fit, "sd_g"),
-      coef_x = stats::coef(fit)[["x"]] * cc,
-      ranef_slope = stats::sd(
-        fit$inla$summary.random[[
-          paste0("g_for_slope_x")
-        ]]$mean
-      ) *
-        cc
-    )
-  })
-  cells <- do.call(rbind, cells)
-  for (q in colnames(cells)) {
-    expect_lt(diff(range(cells[, q])) / abs(mean(cells[, q])), 1e-4, label = q)
+  slope_cells <- function() {
+    cells <- lapply(c(1, 1000), function(cc) {
+      d <- base
+      d$x <- cc * d$x
+      fit <- .cs_quiet(flexybayes(
+        y ~ x + (x || g),
+        data = d,
+        family = "poisson",
+        backend = "inla",
+        verbose = FALSE
+      ))
+      # The slope field and its standard deviation are in response units per
+      # covariate unit, so both carry the factor back out.
+      c(
+        sd_slope = .cs_component(fit, "sd_x_g") * cc,
+        sd_int = .cs_component(fit, "sd_g"),
+        coef_x = stats::coef(fit)[["x"]] * cc,
+        ranef_slope = stats::sd(
+          fit$inla$summary.random[[
+            paste0("g_for_slope_x")
+          ]]$mean
+        ) *
+          cc
+      )
+    })
+    do.call(rbind, cells)
+  }
+  # On INLA's own points the two fits are one computation. The finer
+  # integration samples its points from a grid, and rounding in the grid moves
+  # a few of them: the largest gap seen is 4.5e-4. A value left in the wrong
+  # units is out by a factor of 1000.
+  for (refine in c(FALSE, TRUE)) {
+    withr::local_options(flexyBayes.inla_refine = refine)
+    cells <- slope_cells()
+    for (q in colnames(cells)) {
+      expect_lt(
+        diff(range(cells[, q])) / abs(mean(cells[, q])),
+        if (refine) 2e-3 else 1e-4,
+        label = paste(q, "with refinement", refine)
+      )
+    }
   }
 })
 

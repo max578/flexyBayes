@@ -186,10 +186,15 @@ emit_brms <- function(
   # threaded into brms via data2 (empty list when there are none).
   brms_data2 <- .fb_brms_data2(fb, known_matrices, data)
   brms_family <- .fb_family_to_brms(fb$family, fb$link)
-  # The auto-default's scale on an uncorrelated slope is divided by its
-  # covariate's standard deviation, as on INLA, so the slope slot carries the
-  # same prior on both engines (R/inla_default_priors.R).
-  default_completion <- .fb_default_covariate_scaled(fb, data)
+  # The auto-default's scale on a slope, under `(x || g)` and `(x | g)`, is
+  # divided by its covariate's standard deviation, as on INLA, so the slope
+  # slot carries the same prior on both engines (R/inla_default_priors.R).
+  # Before 0.21.3 `(x | g)` was left undivided and its prior moved with the
+  # unit of x.
+  default_completion <- .fb_default_covariate_scaled(
+    .fb_slopes_read_uncor(fb),
+    data
+  )
   # .priors_to_brms(), with the rows and stanvars of any pooled() block.
   brms_specs <- .brms_retarget_sigma_for_heterogeneous_residual(
     .priors_to_brms_specs(
@@ -201,9 +206,24 @@ emit_brms <- function(
     ),
     fb
   )
+  # A yes/no or count model's fixed effects take the default INLA receives,
+  # named in brms's vocabulary (R/inla_default_priors.R).
+  event_default <- .brms_event_default_specs(
+    fb,
+    brms_specs,
+    linear_form,
+    data,
+    brms_data2,
+    brms_family
+  )
+  brms_specs <- c(brms_specs, event_default$specs)
+  default_completion$fixed_default_sd <- event_default$fixed_default_sd
+  default_completion$fixed_default_multiplier <- .fb_inla_fixed_sd_multiplier(
+    fb
+  )
   # The cumulative family's threshold prior, the Dirichlet INLA's "pom"
   # likelihood carries, written as one Stan statement (R/ordinal.R).
-  threshold <- .fb_ordinal_brms_threshold_prior(fb, brms_specs)
+  threshold <- .fb_ordinal_brms_threshold_prior(fb, brms_specs, data)
   if (!is.null(threshold)) {
     brms_specs <- threshold$specs
     if (!is.null(threshold$stanvars)) {
@@ -2234,6 +2254,33 @@ confint.flexybayes_brms <- function(object, parm = NULL, level = 0.95, ...) {
   ci_mat
 }
 
+#' Refuse a classify table on a brms fit whose mean reads sigma or hu
+#'
+#' The table averages the linear predictor, which for these two families is
+#' the mean of log(y) and the link of the mean above zero.
+#'
+#' @param object A `flexybayes_brms` fit.
+#' @returns `NULL`, invisibly, on any other family; otherwise does not return.
+#' @noRd
+#' @keywords internal
+.fb_brms_classify_check <- function(object) {
+  family <- .fb_mean_family(object)$family
+  if (!family %in% c("lognormal", "hurdle_gamma")) {
+    return(invisible(NULL))
+  }
+  .fb_refuse_method_argument(
+    paste0("predict() on a brms fit with family ", family),
+    "classify",
+    paste0(
+      "the table averages the linear predictor, which does not give the mean ",
+      "of y for this family. emmeans(fit, ~ f, type = \"response\") gives the ",
+      "mean of y for each level of a fixed factor f, and predict(fit, ",
+      "newdata = ) at the rows you choose."
+    )
+  )
+}
+
+
 #' Predict from a brms-passthrough flexybayes fit
 #'
 #' Delegates to brms's `posterior_epred()` (response-scale posterior
@@ -2330,6 +2377,7 @@ predict.flexybayes_brms <- function(
   }
   if (!is.null(classify)) {
     .fb_classify_newdata_note(newdata)
+    .fb_brms_classify_check(object)
     return(.fb_predict_classify(object, classify, level, ...))
   }
   if (is.null(object$brms)) {

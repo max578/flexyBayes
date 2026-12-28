@@ -41,6 +41,11 @@ the auto-default prior naming the half-normal scale
 and its basis (response-scale \code{sd(y)}, logit-scale
 constant, log-scale constant). \code{NULL} when the prior was
 user-supplied.}
+\item{\code{default_sigma_scale}, \code{default_sigma_basis}}{The scale of the
+auto-default on the residual standard deviation and its basis,
+where it differs from \code{default_scale}: on a Gaussian model with a
+link other than the identity, sigma takes 5 sd(y) in the units
+of the response. \code{NULL} otherwise.}
 \item{\code{fixed_sd}, \code{vc_sd}}{Legacy scalar values (when
 \code{kind == "legacy_scalar"}).}
 \item{\code{scalars_supplied}}{Named logical: whether the caller

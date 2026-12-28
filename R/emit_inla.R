@@ -304,6 +304,9 @@
   n_rows <- if (is.data.frame(data)) as.numeric(nrow(data)) else NA_real_
   latent <- .inla_design_latent_effect_summary(fb, data)
   largest <- .inla_largest_verified()
+  # INLA often stops on a covariate far from zero (R/inla_design_condition.R).
+  far <- .fb_covariate_distances(fb, data)
+  far <- far$covariate[far$distance > .FB_INLA_FAR_REFUSE]
 
   largest_txt <- if (is.null(largest)) {
     "not yet measured"
@@ -342,7 +345,15 @@
     message = paste0(
       "The INLA engine failed while fitting this design: \"",
       engine_message,
-      "\" This design has ",
+      "\" ",
+      if (length(far)) {
+        paste0(
+          "The likely cause is a covariate far from zero for its spread. ",
+          .fb_centre_advice(far),
+          " "
+        )
+      },
+      "This design has ",
       format(n_rows, big.mark = ",", scientific = FALSE),
       " rows",
       if (!is.na(latent$total)) {
@@ -609,6 +620,9 @@ emit_inla <- function(
   # Before the ordinal rows are built, so that the data kept on an ordinal
   # fit hold the merged values as well.
   data <- .fb_inla_merge_close_spline_x(fb, data)
+  # A covariate far from zero (R/inla_design_condition.R), read on the user's
+  # own rows as fb_plan() reads it.
+  .fb_inla_check_fixed_design(fb, data)
   # An ordinal response is fitted on the IR and rows its engine route needs
   # (R/ordinal.R). The user's IR and rows go back on the fit at the end.
   user_fb <- fb
@@ -1545,21 +1559,19 @@ emit_inla <- function(
   # The k - 1 further fits start here and run beside this one.
   best_of_pool <- .fb_inla_best_of_launch(inla_args, best_of_k, fb, data)
   on.exit(.fb_inla_best_of_stop(best_of_pool), add = TRUE)
-  fit <- tryCatch(
-    .inla_call(inla_args),
-    error = function(e) {
-      if (.inla_is_program_death_message(conditionMessage(e))) {
-        stop(.inla_program_failed_condition(
-          fb = fb,
-          data = data,
-          engine_message = conditionMessage(e)
-        ))
-      }
-      # Not an engine death: an error in flexyBayes's own code, or an
-      # INLA argument-validation error it triggered. Re-raised verbatim.
-      stop(e)
+  on_engine_error <- function(e) {
+    if (.inla_is_program_death_message(conditionMessage(e))) {
+      stop(.inla_program_failed_condition(
+        fb = fb,
+        data = data,
+        engine_message = conditionMessage(e)
+      ))
     }
-  )
+    # Not an engine death: an error in flexyBayes's own code, or an
+    # INLA argument-validation error it triggered. Re-raised verbatim.
+    stop(e)
+  }
+  fit <- tryCatch(.inla_call(inla_args), error = on_engine_error)
   if (is.null(fit) || !length(fit)) {
     stop(.inla_program_failed_condition(
       fb = fb,
@@ -1572,12 +1584,15 @@ emit_inla <- function(
   }
   # The k - 1 further fits in fresh R processes (R/inla_best_of.R). The
   # restart probe below examines the fit kept.
-  best_of <- .fb_inla_best_of(
-    fit,
-    inla_args,
-    best_of_k,
-    best_of_pool,
-    fa_term = .fb_fa_term(fb)
+  best_of <- tryCatch(
+    .fb_inla_best_of(
+      fit,
+      inla_args,
+      best_of_k,
+      best_of_pool,
+      fa_term = .fb_fa_term(fb)
+    ),
+    error = on_engine_error
   )
   fit <- best_of$fit
   best_of <- best_of$record
@@ -1631,6 +1646,11 @@ emit_inla <- function(
   restart_probe$fit <- NULL
   num_check$restart_probe <- restart_probe
   num_check$restart_adopted <- restart_adopted
+  # A finer integration over the variance parameters, from the mode of the
+  # fit kept (R/inla_refine.R).
+  t1 <- proc.time()
+  fit <- .fb_inla_refine(fit, inla_args, integration)
+  elapsed <- elapsed + unname((proc.time() - t1)["elapsed"])
   if (!is.null(fold_refit)) {
     # INLA leaves NA in place of the latent marginals it did not compute.
     fit$marginals.fixed <- NULL
@@ -1732,6 +1752,9 @@ emit_inla <- function(
         inla_integration = if (!is.null(integration)) {
           c(integration, list(n_hyper = nrow(fit$summary.hyperpar)))
         },
+        # The finer integration over the variance parameters, NULL when the
+        # fit did not need one (R/inla_refine.R).
+        inla_refine = fit$fb_refine,
         # The argument record update() rebuilds the call from.
         #
         # `n_samples`, `warmup` and `chains` are NULL: the nested Laplace
@@ -3179,7 +3202,11 @@ emit_inla <- function(
 # treat the intercept separately (prec.intercept = 0, i.e. flat).
 #
 # Empty unless the caller wrote `prior_fixed_sd` or supplied a `b()`
-# prior row. Applying the documented default of 100 unconditionally would
+# prior row, or a package default of R/inla_default_priors.R applies (a
+# numeric column, or on a yes/no or count model the contrast of a level
+# with no events). `event_data` is the rows before aggregation, read on the
+# aggregated routes for their events. Applying the
+# documented default of 100 unconditionally would
 # replace INLA's flat intercept prior on every fit, which is a different
 # model for a response far from zero. A supplied value is used, and
 # prior_summary() names the engine default otherwise.
@@ -3193,7 +3220,8 @@ emit_inla <- function(
   fb,
   prior_fixed_sd,
   data = NULL,
-  coef_names = NULL
+  coef_names = NULL,
+  event_data = NULL
 ) {
   scalar_supplied <- .fb_prior_scalar_supplied(fb, "fixed_sd")
   per_coef <- .priors_to_inla_control_fixed(
@@ -3201,10 +3229,17 @@ emit_inla <- function(
     available = coef_names %||% .fb_inla_fixed_coef_names(fb, data)
   )
   if (!scalar_supplied) {
-    # A numeric column nobody gave a prior takes the covariate-scaled default
-    # (R/inla_default_priors.R), written per coefficient so a `b()` row keeps
-    # its own entry and every other coefficient keeps INLA's.
-    default_sd <- .fb_inla_default_fixed_sd(fb, data)
+    # A numeric column nobody gave a prior takes the covariate-scaled default,
+    # and on a yes/no or count model the contrast of a level with no events
+    # takes the event-family default (R/inla_default_priors.R), written per
+    # coefficient so a `b()` row keeps its own entry and every other
+    # coefficient keeps INLA's.
+    default_sd <- .fb_inla_default_fixed_sd(
+      fb,
+      data,
+      coef_names = coef_names,
+      event_data = event_data
+    )
     if (length(default_sd)) {
       per_coef$mean <- c(
         per_coef$mean,
@@ -3644,12 +3679,10 @@ emit_inla <- function(
         unavailable <- c(unavailable, nm)
         next
       }
-      est <- INLA::inla.emarginal(function(x) 1 / sqrt(x), m)
-      second <- INLA::inla.emarginal(function(x) 1 / x, m)
-      sdv <- sqrt(max(second - est^2, 0))
-      # Quantiles come from the log-precision marginal, the scale INLA
+      # Everything comes from the log-precision marginal, the scale INLA
       # integrates on. Read off the precision marginal, a near-zero SD's
-      # median was up to 24% off INLA's own summary (DEF-001).
+      # median was up to 24% off INLA's own summary (DEF-001), and the mean
+      # of an SD on four groups was 9% low.
       m_log <- fit$internal.marginals.hyperpar[[
         sub("^Precision", "Log precision", nm)
       ]]
@@ -3657,6 +3690,9 @@ emit_inla <- function(
         unavailable <- c(unavailable, nm)
         next
       }
+      est <- INLA::inla.emarginal(function(x) exp(-x / 2), m_log)
+      second <- INLA::inla.emarginal(function(x) exp(-x), m_log)
+      sdv <- sqrt(max(second - est^2, 0))
       # 1 / sqrt() is decreasing, so the SD's lower limit is the
       # precision's upper quantile.
       log_prec_q <- INLA::inla.qmarginal(c(0.975, 0.5, 0.025), m_log)

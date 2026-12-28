@@ -53,6 +53,11 @@
 #'       and its basis (response-scale `sd(y)`, logit-scale
 #'       constant, log-scale constant). `NULL` when the prior was
 #'       user-supplied.}
+#'     \item{`default_sigma_scale`, `default_sigma_basis`}{The scale of the
+#'       auto-default on the residual standard deviation and its basis,
+#'       where it differs from `default_scale`: on a Gaussian model with a
+#'       link other than the identity, sigma takes 5 sd(y) in the units
+#'       of the response. `NULL` otherwise.}
 #'     \item{`fixed_sd`, `vc_sd`}{Legacy scalar values (when
 #'       `kind == "legacy_scalar"`).}
 #'     \item{`scalars_supplied`}{Named logical: whether the caller
@@ -364,6 +369,8 @@ prior_summary.default <- function(object, ...) {
       default_origin = origin,
       default_scale = default_scale,
       default_basis = default_basis,
+      default_sigma_scale = attr(priors, "fb_prior_default_sigma_scale"),
+      default_sigma_basis = attr(priors, "fb_prior_default_sigma_basis"),
       fixed_sd = NA_real_,
       vc_sd = NA_real_
     )
@@ -555,24 +562,37 @@ prior_summary.default <- function(object, ...) {
 # ---------------------------------------------------------------- #
 
 # One line for the fixed-effect prior: the scalar when the caller wrote
-# it, the engine's own default by name when they did not.
+# it, the engine's own default by name when they did not. A coefficient
+# with a `b()` row carries that row, so the line leaves it out by name.
 .prior_summary_cat_fixed_line <- function(x) {
   supplied <- isTRUE(unname((x$scalars_supplied %||%
     c(fixed_sd = FALSE))[["fixed_sd"]]))
+  named <- x$fixed_b_named %||% character(0)
   if (supplied) {
+    except <- if (length(named)) {
+      paste0(" except ", paste0("`", named, "`", collapse = ", "))
+    }
+    intercept <- if (!any(c("Intercept", "(Intercept)") %in% named)) {
+      ", intercept included,"
+    }
     cat(
       "    prior_fixed_sd = ",
       format(x$fixed_sd_applied),
       "  ",
       if (isTRUE(x$fixed_sd_thresholds_dirichlet)) {
         paste0(
-          "(every coefficient ~ N(0, ",
+          "(every coefficient",
+          except,
+          " ~ N(0, ",
           format(x$fixed_sd_applied),
           "); the thresholds keep their Dirichlet prior)\n"
         )
       } else {
         paste0(
-          "(every fixed effect, intercept included, ~ N(0, ",
+          "(every fixed effect",
+          except,
+          intercept,
+          " ~ N(0, ",
           format(x$fixed_sd_applied),
           "))\n"
         )
@@ -580,9 +600,22 @@ prior_summary.default <- function(object, ...) {
       sep = ""
     )
   } else {
-    named <- x$fixed_b_named %||% character(0)
-    scaled <- x$fixed_default_sd %||% numeric(0)
-    other <- if (length(scaled)) "other " else ""
+    defaults <- x$fixed_default_sd %||% numeric(0)
+    contrast <- names(defaults) %in%
+      names(which(attr(defaults, "basis") == "event_contrast"))
+    scaled <- defaults[!contrast]
+    contrasts <- defaults[contrast]
+    other <- if (length(defaults)) "other " else ""
+    default_lines <- function(v) {
+      paste0(
+        "        ",
+        names(v),
+        " ~ normal(0, ",
+        format(signif(v, 6)),
+        ")",
+        collapse = "\n"
+      )
+    }
     cat(
       "    prior_fixed_sd:  not supplied, ",
       if (length(scaled)) {
@@ -591,14 +624,20 @@ prior_summary.default <- function(object, ...) {
           "      normal(0, K u / sd(column)), K = ",
           format(signif(x$fixed_default_multiplier %||% NA_real_, 6)),
           ", u = sd(y) on an identity link and 1 otherwise:\n",
-          paste0(
-            "        ",
-            names(scaled),
-            " ~ normal(0, ",
-            format(signif(scaled, 6)),
-            ")",
-            collapse = "\n"
-          ),
+          default_lines(scaled),
+          "\n      "
+        )
+      } else {
+        ""
+      },
+      if (length(contrasts)) {
+        paste0(
+          "each contrast that only a level with no events, or only events,\n",
+          "      determines carries\n",
+          "      normal(0, ",
+          format(.FB_EVENT_FIXED_SD),
+          ") on the logit or log scale:\n",
+          default_lines(contrasts),
           "\n      "
         )
       } else {
@@ -780,6 +819,17 @@ print.prior_summary_flexybayes <- function(x, ...) {
         }
         if (!is.null(x$default_basis)) {
           cat("    Scale basis    = ", x$default_basis, "\n", sep = "")
+        }
+        # On a Gaussian link other than the identity sigma's scale is its own.
+        if (!is.null(x$default_sigma_scale)) {
+          cat(
+            "    Scale s, sigma = ",
+            format(x$default_sigma_scale),
+            " (",
+            .fb_default_scale_units(x$default_sigma_basis),
+            "; the scale above is on the random-effect SDs)\n",
+            sep = ""
+          )
         }
       } else {
         cat("  Source: user-supplied fb_prior()\n")

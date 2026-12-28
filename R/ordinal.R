@@ -743,7 +743,7 @@
           "a Dirichlet(",
           .FB_ORDINAL_POM_DIRICHLET,
           ") prior on the category probabilities at a linear predictor of ",
-          "zero, fixed by flexyBayes"
+          "zero with the covariates at their means, fixed by flexyBayes"
         )
       } else {
         "brms's prior on class Intercept"
@@ -780,6 +780,57 @@
 }
 
 
+#' The design row the threshold prior of a cumulative brms fit is stated at
+#'
+#' Covariates at their means over the rows with a response, and factors at a
+#' linear predictor of zero. A column of a covariate within the levels of a
+#' factor is read at the factor's first level.
+#'
+#' @param fb The `fb_terms` IR the engine fits.
+#' @param data The data the fit is built from.
+#' @returns A list of two vectors over the fixed-effect columns without the
+#'   intercept: `at`, the row, and `means`, the column means.
+#' @noRd
+#' @keywords internal
+.fb_ordinal_prior_row <- function(fb, data) {
+  rows <- !is.na(.fb_response_values(fb, data))
+  design <- fb_fixed_design(
+    .fb_checkable_fixed_formula(fb),
+    data[rows, , drop = FALSE]
+  )
+  used <- attr(design$terms, "factors")
+  if (!length(used)) {
+    return(list(at = numeric(0), means = numeric(0)))
+  }
+  is_numeric <- vapply(
+    design$frame,
+    function(v) !(is.factor(v) || is.character(v) || is.logical(v)),
+    logical(1L)
+  )
+  one <- design$frame[1L, , drop = FALSE]
+  for (v in names(one)) {
+    x <- design$frame[[v]]
+    if (is.character(x)) {
+      # One value alone would be a factor of one level.
+      x <- factor(x)
+    }
+    one[[v]] <- if (!is_numeric[[v]]) {
+      x[match(sort(unique(x))[[1L]], x)]
+    } else if (is.matrix(x)) {
+      matrix(colMeans(x), 1L, dimnames = list(NULL, colnames(x)))
+    } else {
+      mean(as.numeric(x))
+    }
+  }
+  # The columns are numbers already, so the terms' own scaling is not redone.
+  at <- stats::model.matrix(design$terms, one, xlev = design$xlev)[1L, ]
+  only_factors <- colSums(used[is_numeric, , drop = FALSE] > 0) == 0
+  at[design$assign %in% which(only_factors)] <- 0
+  keep <- design$assign > 0L
+  list(at = unname(at[keep]), means = unname(colMeans(design$X)[keep]))
+}
+
+
 #' The threshold prior of a cumulative brms fit
 #'
 #' INLA's "pom" likelihood puts a Dirichlet prior on the category
@@ -788,28 +839,34 @@
 #' Dirichlet density is constant, so the prior it induces on the thresholds
 #' is the product of the link's densities at each threshold, on the ordered
 #' thresholds: logistic(0, 1) under the logit link, standard normal under the
-#' probit link. brms gets the same prior as one Stan statement, with its own
+#' probit link. brms gets that density as one Stan statement, with its own
 #' threshold prior replaced by a flat row.
 #'
+#' The prior is on the thresholds with every covariate at its mean and every
+#' factor at a linear predictor of zero, as INLA states it for covariates the
+#' user has centred. Stated with the covariates at zero, it pulls the slope of
+#' one whose mean is far from zero: at a mean 20 times the standard deviation,
+#' on 200 rows, the slope was 0.11 where `MASS::polr()` gives 0.60, and it is
+#' now 0.61. INLA refuses such a covariate (R/inla_design_condition.R).
+#'
 #' brms centres the fixed-effect columns, and its `Intercept` vector holds the
-#' thresholds at the column means. The thresholds at a linear predictor of
-#' zero are `Intercept + dot_product(means_X, b)`, the `b_Intercept` brms
-#' reports. The shift does not depend on the thresholds, so its Jacobian is 1.
-#' (`bf(center = FALSE)` is not used: under brms 2.23 a cumulative model
-#' without random effects then passes thresholds of 0 to its likelihood.)
+#' thresholds at the column means. Those at a design row x are `Intercept +
+#' dot_product(means_X - x, b)`. The shift does not depend on the thresholds,
+#' so its Jacobian is 1.
 #'
 #' A threshold prior the caller wrote (a class `Intercept` row that did not
 #' come from `prior_fixed_sd`) is kept, and no statement is added.
 #'
 #' @param fb The `fb_terms` IR the engine fits.
 #' @param specs The brms prior specifications built so far.
+#' @param data The data the fit is built from.
 #' @returns `NULL` unless the family is cumulative, otherwise a list:
 #'   `specs`, the specifications with the threshold row, `stanvars`, the
 #'   statement as a brms `stanvars` object or `NULL`, and `statement`, its
 #'   text or `NULL`.
 #' @noRd
 #' @keywords internal
-.fb_ordinal_brms_threshold_prior <- function(fb, specs) {
+.fb_ordinal_brms_threshold_prior <- function(fb, specs, data) {
   if (!identical(.fb_ordinal_family(fb$family), "cumulative")) {
     return(NULL)
   }
@@ -834,10 +891,18 @@
     return(list(specs = specs, stanvars = NULL, statement = NULL))
   }
   link <- fb$link %||% "logit"
-  thresholds <- if (length(fb$fixed_terms) > 0L) {
+  row <- .fb_ordinal_prior_row(fb, data)
+  # Column by column, so that a very large covariate does not hide a factor.
+  at_means <- abs(row$at - row$means) <= 1e-8 * pmax(1, abs(row$means))
+  thresholds <- if (all(at_means)) {
+    "Intercept"
+  } else if (all(row$at == 0)) {
     "Intercept + dot_product(means_X, b)"
   } else {
-    "Intercept"
+    sprintf(
+      "Intercept + dot_product(means_X - [%s]', b)",
+      paste(sprintf("%.15g", row$at), collapse = ", ")
+    )
   }
   density <- switch(
     link,
@@ -898,6 +963,22 @@
   reg(
     "ordinal_response_too_few_categories",
     "An ordinal family was given a response with fewer than two categories."
+  )
+  .register_refusal(
+    reason_code = "ordinal_two_categories_on_brms",
+    description = paste0(
+      "An ordinal family with two response categories, on brms, whose program ",
+      "for these families needs at least three."
+    ),
+    message_template = paste0(
+      "brms fits an ordinal model with three or more response categories, and ",
+      "this response has two. Code the lower category 0 and the upper one 1 ",
+      "and use family = \"binomial\", which brms and INLA both fit, or pass ",
+      "backend = \"inla\"."
+    ),
+    registered_in_adr = "brms two-category ordinal response (2026-12-28)",
+    plan_field = NA_character_,
+    since_version = "0.21.3"
   )
   reg(
     "ordinal_response_category_unknown",

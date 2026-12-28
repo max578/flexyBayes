@@ -392,6 +392,11 @@
   if (!is.null(.fb_native_only_message(fb))) {
     return("structure_native_stan_only")
   }
+  # The program brms writes for an ordinal family declares at least two
+  # thresholds (`int<lower=2> nthres`, brms 2.24.1).
+  if (!is.null(fb$ordinal) && fb$ordinal$K < 3L) {
+    return("ordinal_two_categories_on_brms")
+  }
   rt <- fb$random_terms %||% list()
   for (t in rt) {
     ty <- t$type %||% ""

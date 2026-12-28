@@ -105,7 +105,7 @@
   .fb_check_classify_random_factor(object, vars)
   spec <- stats::as.formula(paste("~", paste(vars, collapse = " * ")))
   emm <- emmeans::emmeans(object, specs = spec, level = level)
-  tab <- as.data.frame(summary(emm, level = level))
+  tab <- as.data.frame(summary(emm, level = level, type = "link"))
 
   present <- vars[vars %in% names(tab)]
   out <- tab[, present, drop = FALSE]
@@ -138,7 +138,8 @@
     class = c("fb_predict_classify", "data.frame"),
     classify = vars,
     level = level,
-    engine = .fb_fit_engine(object)
+    engine = .fb_fit_engine(object),
+    link = .fb_mean_family(object)$link
   )
 }
 
@@ -425,7 +426,8 @@
     .fb_fixef_terms(object),
     cells,
     names(bhat),
-    data
+    data,
+    object$extras$contrasts
   )
   x_rows <- as.matrix(avg %*% x_cells)
   status <- .fb_fixed_alias_status(object, x_rows)
@@ -783,6 +785,12 @@
 #' says the interval comes from the Gaussian approximation of the joint
 #' fixed-effect posterior, not from INLA's own marginal densities.
 #'
+#' On a link other than the identity the table holds means of the linear
+#' predictor, not of the response. The banner says so and names the link, and
+#' the attribute `link` of the table holds its name. Choosing columns, as
+#' `subset()` does, drops the attributes, and the banner then says that the
+#' scale is not recorded.
+#'
 #' @param x An `fb_predict_classify` table, as returned by
 #'   `predict(fit, classify = )`.
 #' @param digits Number of significant digits for the printed table.
@@ -792,16 +800,47 @@
 print.fb_predict_classify <- function(x, digits = 4L, ...) {
   level <- attr(x, "level") %||% 0.95
   random <- attr(x, "random")
+  link <- attr(x, "link")
+  # Choosing columns drops the attributes, and a table saved by an older
+  # version has no link. A table with random terms exists on the identity only.
+  unknown <- is.null(link) && is.null(random)
+  on_link <- !is.null(link) && !identical(link, "identity")
   cat(sprintf(
     "Predicted %s: %s  (%g%% credible interval)\n",
-    if (is.null(random)) "means" else "values",
+    if (on_link) {
+      paste("values on the", link, "scale")
+    } else if (is.null(random) && !unknown) {
+      "means"
+    } else {
+      "values"
+    },
     paste(attr(x, "classify") %||% character(0), collapse = " x "),
     100 * level
   ))
   if (is.null(random)) {
-    cat(
-      "Estimate = posterior mean of the marginal mean. Not an SED table.\n"
-    )
+    if (on_link) {
+      cat(
+        "Estimate = posterior mean of the linear predictor (",
+        link,
+        " link), not the mean of the response.\n",
+        "emmeans(fit, ~ ",
+        paste(attr(x, "classify") %||% "f", collapse = " * "),
+        ", type = \"response\") gives means of the response. ",
+        "Not an SED table.\n",
+        sep = ""
+      )
+    } else if (unknown) {
+      cat(
+        "This table does not record its scale. On a link other than the ",
+        "identity it\nholds means of the linear predictor, not of the ",
+        "response. Not an SED table.\n",
+        sep = ""
+      )
+    } else {
+      cat(
+        "Estimate = posterior mean of the marginal mean. Not an SED table.\n"
+      )
+    }
     if (identical(attr(x, "engine"), "inla")) {
       cat(
         "INLA: intervals from the Gaussian approximation of the fixed ",

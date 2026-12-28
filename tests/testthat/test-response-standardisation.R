@@ -173,7 +173,11 @@ test_that("the stored result equals a raw INLA fit under the same priors", {
   # A response scale where the raw call is sound: sleepstudy divided by ten,
   # standard deviation 5.6. The priors are written out in raw units here.
   d <- .rs_sleepstudy(0.1)
-  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  # The raw call integrates on INLA's own points, so the fit does too.
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.inla_refine = FALSE
+  )
   fit <- suppressWarnings(flexybayes(
     Reaction ~ Days + (1 | Subject),
     data = d,
@@ -218,14 +222,16 @@ test_that("the stored result equals a raw INLA fit under the same priors", {
   got <- fit$inla
 
   # Neither INLA call is bit-reproducible, so the tolerances come from the
-  # spread of the two against each other over twenty identical repeats on
-  # this data (INLA 26.8.7). Largest relative difference: fixed-effect mean
-  # 1.9e-6, fixed-effect sd 9.0e-3, hyperparameter mean 5.2e-3, random effect
-  # 1.1e-3, fitted value 4.1e-4, effective parameters 1.8e-3. Largest absolute
-  # difference: log marginal likelihood 0.0037, DIC 0.074, WAIC 0.036. Each
-  # tolerance sits about three times above its measured largest value; an
-  # identity error in the mapping moves these quantities by orders of
-  # magnitude more.
+  # spread of the two against each other over identical repeats on this data
+  # (INLA 26.8.7). Largest relative difference over twenty repeats:
+  # fixed-effect mean 1.9e-6, fixed-effect sd 9.0e-3, hyperparameter mean
+  # 5.2e-3, random effect 1.1e-3, fitted value 4.1e-4. The criteria have a
+  # longer tail, which twenty repeats missed. Largest over 240 repeats, 200 of
+  # them on a busy machine: log marginal likelihood 0.058, DIC 0.32, WAIC
+  # 0.19, effective parameters 8.5e-3 (relative). Each tolerance sits about
+  # three times above its measured largest value. A mapping that miscounts
+  # the rows by one moves the log marginal likelihood by 1.7 and DIC and WAIC
+  # by 3.4.
   expect_equal(got$summary.fixed$mean, raw$summary.fixed$mean, tolerance = 1e-3)
   expect_equal(got$summary.fixed$sd, raw$summary.fixed$sd, tolerance = 0.03)
   expect_equal(
@@ -243,10 +249,10 @@ test_that("the stored result equals a raw INLA fit under the same priors", {
     raw$summary.fitted.values$mean,
     tolerance = 2e-3
   )
-  expect_lt(abs(got$mlik[1L, 1L] - raw$mlik[1L, 1L]), 0.05)
-  expect_lt(abs(got$dic$dic - raw$dic$dic), 0.25)
-  expect_lt(abs(got$waic$waic - raw$waic$waic), 0.15)
-  expect_equal(got$dic$p.eff, raw$dic$p.eff, tolerance = 1e-2)
+  expect_lt(abs(got$mlik[1L, 1L] - raw$mlik[1L, 1L]), 0.2)
+  expect_lt(abs(got$dic$dic - raw$dic$dic), 1)
+  expect_lt(abs(got$waic$waic - raw$waic$waic), 0.6)
+  expect_equal(got$dic$p.eff, raw$dic$p.eff, tolerance = 0.025)
 
   # The fit records what it ran on, and INLA's own argument record keeps the
   # standardised coordinates.

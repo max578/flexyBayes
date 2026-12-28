@@ -388,11 +388,16 @@ test_that("an offset on a sectioned residual shifts the fit exactly", {
   # without it, five pairs at INLA's default thread setting (2026-09-13):
   # Days differs by 1 within 3.6e-5 and the intercept by up to 6.0e-5.
   # Under one stated prior on one thread the gaps reached 8.0e-5 and
-  # 1.4e-4. The tolerance is 1e-3. Without the offset Days moves by 1.
+  # 1.4e-4. The tolerance is 1e-3. Without the offset Days moves by 1. The
+  # offset changes the scale the response is fitted on, and with it the points
+  # of the finer integration, so both fits use INLA's own points.
   skip_if_not_installed("INLA")
   skip_if_not_installed("lme4")
   skip_on_cran()
-  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.inla_refine = FALSE
+  )
   d <- .off_sleepstudy()
   d$half <- factor(ifelse(d$Days >= 5, "late", "early"))
   res <- ~ dsum(~ units | half)
@@ -648,11 +653,16 @@ test_that("a Poisson offset reaches the aggregated route as exposure", {
   # and 5.7e-9 relative (hyperparameters), a second per-row call within
   # 1.5e-10 and 1.8e-9, and the streamed fit written with exposure = "E" and no
   # offset within 9.6e-10 and 9.3e-9. Without the offset the aggregated
-  # intercept is 1.95 against 0.26.
+  # intercept is 1.95 against 0.26. The routes are compared on INLA's own
+  # points. The finer integration places its points for each route apart, and
+  # a hyperparameter then reads 4.674698 against 4.674708 (2026-12-24).
   skip_if_not_installed("INLA")
   skip_on_cran()
   skip_if_not_long_tier()
-  withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
+  withr::local_options(
+    flexyBayes.silence_default_prior_note = TRUE,
+    flexyBayes.inla_refine = FALSE
+  )
   threads <- INLA::inla.getOption("num.threads")
   INLA::inla.setOption(num.threads = "1:1")
   withr::defer(INLA::inla.setOption(num.threads = threads))

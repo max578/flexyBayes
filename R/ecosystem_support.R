@@ -20,12 +20,23 @@
   .inla_restore_data_original_levels(object$level_labels, data)
 }
 
+# Evaluate `expr` under the default contrasts of the session `object` was
+# fitted in, the current ones when the fit has no record of them.
+.fb_with_fit_contrasts <- function(object, expr) {
+  if (!is.null(object$extras$contrasts)) {
+    old <- options(contrasts = object$extras$contrasts)
+    on.exit(options(old), add = TRUE)
+  }
+  force(expr)
+}
+
 # How the fit read the fixed part: `terms`, which carry the basis of a call
 # such as scale(x) or poly(x, 2) on the fit's rows, and each factor's levels
 # and contrasts. `data` are the fit's rows. A factor has the contrasts set on
-# its column or, with none set, the session's default.
-.fb_fixef_coding <- function(trms, data) {
-  default <- getOption("contrasts")
+# its column or, with none set, the default of the session it was fitted in
+# (`contrasts`, the current one when the fit has no record of it).
+.fb_fixef_coding <- function(trms, data, contrasts = NULL) {
+  default <- contrasts %||% getOption("contrasts")
   frame <- stats::model.frame(trms, data = data, na.action = stats::na.pass)
   coded <- vapply(
     frame,
@@ -47,10 +58,16 @@
 # names `target_names`. A row of `grid` with a missing value keeps its place
 # and is missing in the design. Refuses when the columns are not those
 # coefficients.
-.fb_fixef_model_matrix <- function(trms, grid, target_names, data) {
+.fb_fixef_model_matrix <- function(
+  trms,
+  grid,
+  target_names,
+  data,
+  contrasts = NULL
+) {
   X <- tryCatch(
     {
-      coding <- .fb_fixef_coding(trms, data)
+      coding <- .fb_fixef_coding(trms, data, contrasts)
       # Contrasts set on a column of the grid are not read, and R would warn
       # that it drops them.
       for (v in intersect(names(coding$xlev), names(grid))) {

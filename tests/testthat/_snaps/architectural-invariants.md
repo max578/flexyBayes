@@ -92,7 +92,7 @@
       .backend_independence_registry: locked=TRUE n_keys=1
         brms||inla
       
-      .refusal_registry: locked=TRUE n_keys=210
+      .refusal_registry: locked=TRUE n_keys=217
         aggregate_argument_invalid
         aggregated_evidence_unavailable
         aggregation_out_of_scope
@@ -145,6 +145,7 @@
         design_memory_exceeds_ceiling
         dsum_malformed
         dsum_structured_inner_unsupported
+        emmeans_response_scale_unavailable
         engine_pin_backend_conflict
         evidence_not_computed
         fa_kernel_cannot_carry
@@ -179,6 +180,7 @@
         heterogeneous_residual_multiple_factors
         inla_best_of_invalid
         inla_config_precision_not_positive_definite
+        inla_design_nearly_singular
         inla_gate_refused
         inla_program_failed
         inla_variable_used_twice
@@ -195,6 +197,7 @@
         known_matrix_level_mismatch
         known_variance_invalid
         known_variance_not_supported
+        level_has_no_nonzero_values
         log_density_producer_unavailable
         loo_requires_sampler_draws
         low_rank_rank_exceeds_basis
@@ -229,6 +232,7 @@
         ordinal_response_not_integer
         ordinal_response_too_few_categories
         ordinal_response_unordered
+        ordinal_two_categories_on_brms
         plan_argument_unknown
         pol_degree_invalid
         pooled_prior_requires_brms
@@ -265,6 +269,9 @@
         refit_not_reconstructable
         representation_unknown_for_preflight
         residual_type_unsupported_for_aggregation
+        response_has_no_events
+        response_has_no_nonzero_values
+        response_has_only_events
         response_not_finite
         response_not_in_data
         response_not_numeric

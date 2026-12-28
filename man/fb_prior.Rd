@@ -107,9 +107,17 @@ parameter list and in the vocabulary the caller wrote.
 A fit that states neither \code{prior} nor \code{prior_vc_sd} runs under the
 package default: \code{half_normal(scale = s)} on the residual standard
 deviation and on the standard deviation of every variance component
-the default reaches, on both engines. \code{s} is \code{5 * sd(y)} on an identity
-link, \code{3} on a log link and \code{5} on a logit link. On an uncorrelated
-random slope on a numeric covariate \code{x} it is \code{s / sd(x)}. On a spline
+the default reaches, on every engine. \code{s} is \code{5 * sd(y)} on an identity
+link, \code{3} on a log link and \code{5} on a logit, probit, cloglog or cauchit
+link. On any other link \code{g} (inverse, sqrt, softplus, squareplus, and the
+identity of a count or positive family) it is \verb{5 * sd(y) * |g'(mean(y))|},
+the response's scale carried onto the link at its mean, so it does not
+move with the unit of \code{y} (since 0.21.3). The residual standard
+deviation of a Gaussian model is in the units of \code{y} on every link, so
+it takes \code{5 * sd(y)} on every link (since 0.21.3). A lognormal model
+takes \code{5 * sd(log(y))}, since its standard deviations act on \code{log(y)}
+(since 0.21.3). On a random slope on a numeric covariate \code{x},
+\code{(x || g)} or \code{(x | g)}, it is \code{s / sd(x)}. On a spline
 \code{spl(x)} it is \code{s / c(x)}, where \code{c(x)} is the typical standard deviation
 of a unit second-order random walk around its straight line at the
 distinct values of \code{x} (Sørbye and Rue, 2014,

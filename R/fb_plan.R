@@ -379,6 +379,26 @@ fb_plan <- function(
     chosen_reason <- routing$reason_code
   }
 
+  # ---- a fixed-effect design INLA refuses ----------------------- #
+  # The fit meets this refusal in the INLA emitter, and "auto" then falls
+  # back as it does on any INLA failure.
+  design_refused <- identical(chosen_backend, "inla") &&
+    .fb_inla_plan_refuses_design(fb, data)
+  if (design_refused && identical(backend, "auto") && !isTRUE(aggregate)) {
+    chosen_backend <- .resolve_auto_fallback_backend(fb)
+    chosen_path <- if (identical(chosen_backend, "brms")) {
+      "auto_inla_numerical_fallback_to_brms"
+    } else {
+      "auto_inla_numerical_fallback_no_route"
+    }
+    chosen_reason <- chosen_path
+    routing$rejected_routes <- c(
+      routing$rejected_routes,
+      list(list(backend = "inla", reason_code = "inla_design_nearly_singular"))
+    )
+    design_refused <- FALSE
+  }
+
   # ---- representation plan ------------------------------------- #
   representation_plan <- .representation_plan_from_preflight(preflight)
   representation_plan <- .annotate_block_diagonal_counts(
@@ -428,12 +448,15 @@ fb_plan <- function(
   }
   will_fit_final <- !preflight_refused &&
     route_resolved &&
+    !design_refused &&
     isTRUE(brms_cap$ok) &&
     isTRUE(stan_cap$ok)
   will_fit_reason <- if (will_fit_final) {
     NA_character_
   } else if (preflight_refused) {
     "preflight refused"
+  } else if (design_refused) {
+    "INLA refuses: inla_design_nearly_singular"
   } else if (!isTRUE(brms_cap$ok)) {
     paste0("brms refuses: ", brms_cap$reason_code)
   } else if (!isTRUE(stan_cap$ok)) {

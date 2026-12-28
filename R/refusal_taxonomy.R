@@ -1,8 +1,8 @@
 # Refusal registry: the canonical refusal-reason vocabulary
 #
 # Container, registration helper, and the user-facing fb_refusals()
-# accessor. Populated: 208 codes registered across versioned
-# .populate_refusal_registry_*() calls in .onLoad(), against 216 distinct
+# accessor. Populated: 215 codes registered across versioned
+# .populate_refusal_registry_*() calls in .onLoad(), against 223 distinct
 # reason_code slugs written in R/; the other 8 are routing and aggregation
 # reasons and one documentation example, not refusals.
 #
@@ -3607,6 +3607,76 @@ fb_refuse <- function(
     registered_in_adr = "2026-09-16 factor-analytic covariance",
     plan_field = "rejected_routes",
     since_version = "0.13.0"
+  )
+  invisible(NULL)
+}
+
+# A yes/no or count response with no events, a yes/no response with only
+# events, a hurdle gamma response or treatment with no non-zero value, and a
+# lognormal mean with no single residual standard deviation.
+.populate_refusal_registry_event_counts <- function() {
+  .register_refusal(
+    reason_code = "emmeans_response_scale_unavailable",
+    description = paste0(
+      "emmeans(type = \"response\") on a lognormal fit with one residual ",
+      "standard deviation for each level of a factor. ",
+      "predict(newdata = ) is the alternative."
+    ),
+    message_template = "%s",
+    registered_in_adr = "Response scale of emmeans and marginaleffects",
+    plan_field = NA_character_,
+    since_version = "0.21.3"
+  )
+  .register_refusal(
+    reason_code = "response_has_no_events",
+    description = paste0(
+      "A yes/no or count response with no events: every observed value is ",
+      "0, and the call states no prior that determines the rate. INLA ",
+      "returned an upper limit of 100% for every treatment. The fit refuses ",
+      "before any engine is called."
+    ),
+    message_template = "%s",
+    registered_in_adr = "Zero-event default prior (2026-12-11)",
+    plan_field = NA_character_,
+    since_version = "0.21.3"
+  )
+  .register_refusal(
+    reason_code = "response_has_only_events",
+    description = paste0(
+      "A yes/no response with only events: every observed value is 1, and ",
+      "the call states no prior that determines the rate. The fit refuses ",
+      "before any engine is called."
+    ),
+    message_template = "%s",
+    registered_in_adr = "Zero-event default prior (2026-12-11)",
+    plan_field = NA_character_,
+    since_version = "0.21.3"
+  )
+  .register_refusal(
+    reason_code = "level_has_no_nonzero_values",
+    description = paste0(
+      "A hurdle gamma model with a factor level, or a cell of an ",
+      "interaction, whose every response is 0, and no stated prior that ",
+      "determines its mean. The fixed effects set the mean of the non-zero ",
+      "values and are flat by default, so the coefficient has no estimate. ",
+      "The fit refuses before any engine is called."
+    ),
+    message_template = "%s",
+    registered_in_adr = "All-zero treatment, hurdle gamma (2026-12-21)",
+    plan_field = NA_character_,
+    since_version = "0.21.3"
+  )
+  .register_refusal(
+    reason_code = "response_has_no_nonzero_values",
+    description = paste0(
+      "A hurdle gamma response with no non-zero value, and no stated prior ",
+      "that determines the fixed effects. The fit refuses before any engine ",
+      "is called."
+    ),
+    message_template = "%s",
+    registered_in_adr = "All-zero treatment, hurdle gamma (2026-12-21)",
+    plan_field = NA_character_,
+    since_version = "0.21.3"
   )
   invisible(NULL)
 }

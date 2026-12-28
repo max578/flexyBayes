@@ -21,9 +21,23 @@
 \item{...}{Ignored. Present for compatibility with the generic.}
 }
 \value{
-A list with \code{X}, \code{bhat}, \code{nbasis}, \code{V}, \code{dffun}, \code{dfargs}.
+A list with \code{X}, \code{bhat}, \code{nbasis}, \code{V}, \code{dffun}, \code{dfargs}, \code{misc}.
 }
 \description{
 The bare \code{flexybayes} method: reached by any fit whose engine has no
 more specific override, which today is the brms backend.
+}
+\details{
+The table is on the scale of the linear predictor unless
+\code{type = "response"} asks for the mean response, as for a \code{\link[stats:glm]{stats::glm()}}.
+A contrast on a log or logit link then becomes a ratio or an odds ratio.
+
+The mean of a lognormal response is \code{exp(eta + sigma^2 / 2)}, as
+\code{predict()} gives it, and the mean of a hurdle gamma response includes its
+zeros. Both take \code{sigma} or the probability of a zero, \code{hu}, at its
+posterior mean, and the interval leaves out the uncertainty in it. A note
+under the table says so. Contrasts of these means stay on the link scale
+unless \code{emmeans::regrid()} is called first. A lognormal fit with one
+residual standard deviation for each level of a factor has no single mean
+to give and is refused (\code{emmeans_response_scale_unavailable}).
 }

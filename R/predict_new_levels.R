@@ -796,7 +796,13 @@
   off <- .fb_offset_values(.fb_fit_ir(object), newdata, newdata = TRUE)
   trms <- stats::delete.response(stats::terms(formula(object)))
   bhat <- coef(object)
-  X <- .fb_fixef_model_matrix(trms, newdata, names(bhat), .fb_fit_data(object))
+  X <- .fb_fixef_model_matrix(
+    trms,
+    newdata,
+    names(bhat),
+    .fb_fit_data(object),
+    object$extras$contrasts
+  )
   list(
     X = X,
     offset = if (is.null(off)) numeric(nrow(newdata)) else off,

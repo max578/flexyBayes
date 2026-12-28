@@ -466,6 +466,9 @@ emit_gaussian_aggregated <- function(
   inla_fit <- .inla_call(inla_call)
   best_of <- .fb_inla_best_of(inla_fit, inla_call, best_of_k, best_of_pool)
   inla_fit <- best_of$fit
+  # A finer integration over the variance parameters, as on the per-row route
+  # (R/inla_refine.R).
+  inla_fit <- .fb_inla_refine(inla_fit, inla_call)
   best_of <- best_of$record
   if (!is.null(standardisation)) {
     best_of <- .fb_best_of_shift(
@@ -653,6 +656,9 @@ emit_gaussian_aggregated <- function(
       # Every bounded prior checked against the fit
       # (R/inla_support_audit.R).
       support_audit = engine_out$support_audit,
+      # The finer integration over the variance parameters, NULL when the
+      # fit did not need one (R/inla_refine.R).
+      inla_refine = engine_out$inla$fb_refine,
       # The versions, threads and seed the fit ran with
       # (R/reproducibility_record.R).
       reproducibility = .fb_repro_record_inla(

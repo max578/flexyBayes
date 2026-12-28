@@ -27,6 +27,7 @@
   "legacy_scalar",
   "filled_default",
   "covariate_scaled_default",
+  "event_contrast_default",
   "structure_default",
   "extra_prior"
 )
@@ -36,6 +37,7 @@
   "shared_default",
   "filled_default",
   "covariate_scaled_default",
+  "event_contrast_default",
   "structure_default"
 )
 
@@ -161,8 +163,9 @@
 #'   `prior_fixed_sd` and `prior_vc_sd`, each a prior density string.
 #' @param completion The INLA completion record (R/inla_default_priors.R),
 #'   or `NULL`.
-#' @param fixed_default_sd The covariate-scaled fixed-effect default SDs,
-#'   keyed by coefficient.
+#' @param fixed_default_sd The fixed-effect default SDs, keyed by
+#'   coefficient, with the `basis` attribute
+#'   `.fb_inla_default_fixed_sd()` gives them.
 #' @param extra A data frame of further inputs in the same columns, or
 #'   `NULL`.
 #' @returns A data frame with one row per input.
@@ -235,6 +238,7 @@
       inputs <- rbind(inputs, scaled)
     }
   }
+  basis <- attr(fixed_default_sd, "basis")
   for (nm in names(fixed_default_sd)) {
     inputs <- rbind(
       inputs,
@@ -243,7 +247,7 @@
         target_key = nm,
         distribution = "normal",
         parameters = sprintf("mean=0, sd=%.12g", fixed_default_sd[[nm]]),
-        source = "covariate_scaled_default"
+        source = paste0(basis[[nm]] %||% "covariate_scaled", "_default")
       )
     )
   }
@@ -1088,8 +1092,8 @@
 #' @param tagged_prior The rows `.priors_to_brms()` built, carrying the input
 #'   identifier of each row in the `fb_input_ids` attribute.
 #' @param completion The default slope priors the brms emit divided by their
-#'   covariates' standard deviations (`.fb_default_covariate_scaled()`), or
-#'   `NULL`.
+#'   covariates' standard deviations (`.fb_default_covariate_scaled()`), with
+#'   the event-family fixed-effect defaults in `fixed_default_sd`, or `NULL`.
 #' @param pooled_slots Slot rows of the pooled() Stan statements, read back
 #'   from the compiled program (`.fb_manifest_brms_pooled_slots()`).
 #' @returns An `fb_manifest`.
@@ -1127,7 +1131,8 @@
   inputs <- .fb_manifest_inputs(
     fb,
     scalars = scalars[!duplicated(names(scalars))],
-    completion = completion
+    completion = completion,
+    fixed_default_sd = completion$fixed_default_sd %||% numeric(0)
   )
 
   # Rows with no specification behind them: prior rows passed to

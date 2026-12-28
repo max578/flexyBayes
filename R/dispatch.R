@@ -2017,6 +2017,17 @@
           # active backend can faithfully fit it and auto refuses,
           # never a silent substitution of an unrepresented engine.
           fallback_backend <- .resolve_auto_fallback_backend(gated)
+          # With no engine left, a refusal that says how to cure the model is
+          # of more use than the statement that neither engine fits it.
+          if (
+            is.na(fallback_backend) &&
+              inherits(
+                inla_fit$cond,
+                "flexybayes_refusal_inla_design_nearly_singular"
+              )
+          ) {
+            stop(inla_fit$cond)
+          }
           if (
             !isTRUE(getOption(
               "flexyBayes.silence_auto_fallback_note",

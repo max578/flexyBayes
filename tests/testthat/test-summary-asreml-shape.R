@@ -935,11 +935,18 @@ test_that("aggregated SD components use the marginal transform", {
 
   naive <- sqrt(1 / hp[row, "mean"])
   reported <- s$varcomp$estimate[s$varcomp$component == "sd_g"]
+  # From the log precision, the scale the reported value is computed on.
   marginal <- INLA::inla.emarginal(
+    function(x) exp(-x / 2),
+    fit$inla$internal.marginals.hyperpar[["Log precision for g"]]
+  )
+  expect_equal(reported, marginal, tolerance = 1e-8)
+  # The precision marginal is a second route to the same mean.
+  other <- INLA::inla.emarginal(
     function(x) 1 / sqrt(x),
     fit$inla$marginals.hyperpar[["Precision for g"]]
   )
-  expect_equal(reported, marginal, tolerance = 1e-8)
+  expect_equal(reported, other, tolerance = 1e-3)
   # And the naive transform of the tabulated mean is a different number,
   # so the assertion above is not vacuous.
   expect_false(isTRUE(all.equal(reported, naive, tolerance = 1e-6)))

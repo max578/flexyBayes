@@ -195,13 +195,13 @@ test_that("every reader of the design takes scale(x) from the fit's rows", {
   got <- predict(fit, newdata = new, allow_new_levels = TRUE)
   expect_equal(got$estimate, value(new$f, new$x), tolerance = 0.02)
 
-  # The table is taken at the mean of x, where scale(x) is zero.
-  expect_equal(
-    predict(fit, classify = "f")$estimate,
-    value(1:3, mean(d$x)),
-    tolerance = 1e-8
-  )
   if (requireNamespace("emmeans", quietly = TRUE)) {
+    # The table is taken at the mean of x, where scale(x) is zero.
+    expect_equal(
+      predict(fit, classify = "f")$estimate,
+      value(1:3, mean(d$x)),
+      tolerance = 1e-8
+    )
     em <- as.data.frame(emmeans::emmeans(fit, ~f, at = list(x = 8)))
     expect_equal(em$emmean, value(1:3, 8), tolerance = 1e-8)
   }

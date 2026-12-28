@@ -15,7 +15,12 @@
 #     brms (.fb_default_covariate_scaled());
 #   * a numeric fixed-effect column with no stated prior takes
 #     normal(0, K sd(y) / sd(x_j)), with sd(y) replaced by 1 and a smaller K
-#     on a log or logit link.
+#     on a log or logit link;
+#   * on a yes/no or count model with an intercept and a log or logit link,
+#     the contrast of a factor level with no events, or only events, takes normal(0, 2.82)
+#     when it has no stated prior (.FB_EVENT_FIXED_SD,
+#     .fb_event_free_columns()). brms receives the same rows
+#     (R/emit_brms.R). Every other column keeps the defaults above.
 #
 # A Gaussian identity-link fit runs on a standardised response
 # (R/inla_standardise.R), and each of these is stated in original units and
@@ -87,6 +92,83 @@
 # K for a model, read off its link class.
 .fb_inla_fixed_sd_multiplier <- function(fb) {
   .FB_INLA_FIXED_SD_MULTIPLIER[[.fb_default_link_class(fb$family, fb$link)]]
+}
+
+# The prior SD on the contrast of a factor level with no events, or only
+# events, on a yes/no or count model, on the logit or log scale (Gunhan,
+# Rover and Friede, Research Synthesis Methods 11(1):74-90,
+# doi:10.1002/jrsm.1370). It admits odds or rate ratios up to about 250
+# either way.
+#
+# With no events on a treatment the data say only that its rate is low, and
+# the prior decides how low. Under INLA's normal(0, 31.6) the upper 95%
+# limit for 0 events in 250 plants was 0.000% against an exact 1.19%; under
+# this prior it was 0.83%. Over 461 simulated treatments with no events the
+# limit held for 94.6%.
+#
+# It is placed on those contrasts alone. On every contrast of the model it
+# moved the contrasts of treatments with more than two events by a median
+# 0.35 of their standard error towards zero, against a pass mark of 0.25,
+# and pulled the control's rate down with them: over 540 simulated trials the
+# bias of those contrasts went from +0.04 to +0.34 on the logit scale and
+# the control's one-sided 95% limit held for 0.939 against 0.976.
+.FB_EVENT_FIXED_SD <- 2.82
+
+# The families whose response counts events: a yes/no outcome or a count.
+.FB_EVENT_FAMILIES <- c(
+  "binomial",
+  "binary",
+  "poisson",
+  "negative_binomial",
+  "negbinom",
+  "nbinomial"
+)
+
+#' Whether a model's response counts events
+#'
+#' @param fb An `fb_terms` object.
+#' @returns `TRUE` for the families in `.FB_EVENT_FAMILIES`.
+#' @noRd
+#' @keywords internal
+.fb_is_event_family <- function(fb) {
+  .fb_family_name(fb) %in% .FB_EVENT_FAMILIES
+}
+
+#' A model's family name, in lower case
+#'
+#' @param fb An `fb_terms` object.
+#' @returns A single string.
+#' @noRd
+#' @keywords internal
+.fb_family_name <- function(fb) {
+  fam <- if (inherits(fb$family, "family")) {
+    fb$family$family
+  } else {
+    as.character(fb$family %||% "")
+  }
+  tolower(fam[[1L]])
+}
+
+#' Whether the event-family fixed-effect default applies
+#'
+#' A yes/no or count model with an intercept, on a log or logit link. Without
+#' an intercept each coefficient of a factor is a level's own mean, and a
+#' prior centred on zero would pull it towards a rate of 50%, or of one count,
+#' so that model keeps the link-class default. On another link a contrast is
+#' not a log ratio: on softplus it is a difference in counts, where 2.82 is
+#' tight, and it halved the control's mean (12.8 against 25.6 in the data).
+#'
+#' @param fb An `fb_terms` object.
+#' @returns A single logical.
+#' @noRd
+#' @keywords internal
+.fb_event_default_applies <- function(fb) {
+  link <- fb$link %||%
+    if (inherits(fb$family, "family")) fb$family$link
+  # With no link stated each of these families is on its log or logit link.
+  .fb_is_event_family(fb) &&
+    isTRUE(fb$intercept) &&
+    (is.null(link) || tolower(link[[1L]]) %in% c("log", "logit"))
 }
 
 
@@ -340,6 +422,26 @@
   )
 }
 
+#' The IR with every correlated slope read as an independent one
+#'
+#' `(x | g)` and `(x || g)` carry the same two standard-deviation keys, so
+#' the slope's divisor is read off the independent form. brms reads it this
+#' way; INLA keeps the IR as it is.
+#'
+#' @param fb An `fb_terms` object.
+#' @returns `fb`, with each `simple_slope_cor` term typed
+#'   `simple_slope_uncor`.
+#' @noRd
+#' @keywords internal
+.fb_slopes_read_uncor <- function(fb) {
+  for (i in seq_along(fb$random_terms)) {
+    if (identical(fb$random_terms[[i]]$type %||% "", "simple_slope_cor")) {
+      fb$random_terms[[i]]$type <- "simple_slope_uncor"
+    }
+  }
+  fb
+}
+
 #' The auto-default with its slope priors divided, as brms receives it
 #'
 #' @param fb An `fb_terms` object.
@@ -552,11 +654,17 @@
 #' its indicator would make the prior depend on how many rows each level
 #' has, which is not a unit. The intercept keeps INLA's flat prior.
 #'
+#' On a yes/no or count model with an intercept
+#' (`.fb_event_default_applies()`) a column built from factors alone that
+#' a level with no events, or only events, sets
+#' (`.fb_event_free_columns()`) takes `normal(0, .FB_EVENT_FIXED_SD)`.
+#'
 #' Empty when the caller supplied `prior_fixed_sd`, which is a statement
 #' about every coefficient. A coefficient named by a `b()` row keeps that
-#' row. Empty too when `data` is not a data frame: the aggregated routes
-#' hold the design as cell contrasts, and a numeric column never reaches
-#' them.
+#' row. When `data` is not a data frame the design is the aggregated routes'
+#' cell contrasts, built from factors alone, named by `coef_names`: each
+#' that a level of `event_data` with no events, or only events, sets takes
+#' the event-family default, and nothing otherwise.
 #'
 #' `sd(x_j)` is read over the rows `.fb_inla_default_rows()` names. The
 #' design is built on every row, so its columns are the ones the fit
@@ -564,17 +672,54 @@
 #'
 #' @param fb An `fb_terms` object.
 #' @param data The data the fit is built from.
+#' @param coef_names The aggregated design's coefficient names, used only
+#'   when `data` is not a data frame.
+#' @param event_data The rows before aggregation, read for their events
+#'   only when `data` is not a data frame.
 #' @returns A named numeric vector of prior standard deviations, in the
-#'   original units, keyed by design column name.
+#'   original units, keyed by design column name. Its `basis` attribute
+#'   names each entry `"covariate_scaled"` or `"event_contrast"`.
 #' @noRd
 #' @keywords internal
-.fb_inla_default_fixed_sd <- function(fb, data) {
-  if (!is.data.frame(data) || .fb_prior_scalar_supplied(fb, "fixed_sd")) {
-    return(numeric(0))
+.fb_inla_default_fixed_sd <- function(
+  fb,
+  data,
+  coef_names = NULL,
+  event_data = NULL
+) {
+  none <- structure(numeric(0), basis = character(0))
+  if (.fb_prior_scalar_supplied(fb, "fixed_sd")) {
+    return(none)
   }
+  named <- if (inherits(fb$priors, "fb_prior")) {
+    unlist(lapply(fb$priors$specs, function(s) {
+      if (identical(s$target$type, "b")) s$target$name else NULL
+    }))
+  } else {
+    character(0)
+  }
+  event <- .fb_event_default_applies(fb)
+
+  # Aggregated cell contrasts ----------------------------------------------
+  if (!is.data.frame(data)) {
+    if (!event) {
+      return(none)
+    }
+    cols <- .fb_event_free_columns(fb, event_data, coef_names)
+    cols <- setdiff(cols, named)
+    if (!length(cols)) {
+      return(none)
+    }
+    return(structure(
+      stats::setNames(rep(.FB_EVENT_FIXED_SD, length(cols)), cols),
+      basis = stats::setNames(rep("event_contrast", length(cols)), cols)
+    ))
+  }
+
+  # Per-row design ----------------------------------------------------------
   form <- .fb_inla_fixed_design_formula(fb)
   if (is.null(form)) {
-    return(numeric(0))
+    return(none)
   }
   mf <- stats::model.frame(form, data = data)
   tt <- attr(mf, "terms")
@@ -594,17 +739,16 @@
     function(v) is.factor(v) || is.character(v) || is.logical(v),
     logical(1)
   )
-  named <- if (inherits(fb$priors, "fb_prior")) {
-    unlist(lapply(fb$priors$specs, function(s) {
-      if (identical(s$target$type, "b")) s$target$name else NULL
-    }))
+  unit <- .fb_inla_fixed_prior_unit(fb, data)
+  multiplier <- .fb_inla_fixed_sd_multiplier(fb)
+  tied <- if (event) {
+    .fb_event_free_columns(fb, data, colnames(mm))
   } else {
     character(0)
   }
-  unit <- .fb_inla_fixed_prior_unit(fb, data)
-  multiplier <- .fb_inla_fixed_sd_multiplier(fb)
 
   out <- numeric(0)
+  basis <- character(0)
   for (j in seq_len(ncol(mm))) {
     a <- assign[[j]]
     nm <- colnames(mm)[[j]]
@@ -613,6 +757,10 @@
     }
     vars <- rownames(factors)[factors[, a] > 0]
     if (isTRUE(all(categorical[vars]))) {
+      if (nm %in% tied) {
+        out[[nm]] <- .FB_EVENT_FIXED_SD
+        basis[[nm]] <- "event_contrast"
+      }
       next
     }
     s <- stats::sd(mm[observed, j])
@@ -620,6 +768,27 @@
       next
     }
     out[[nm]] <- multiplier * unit / s
+    basis[[nm]] <- "covariate_scaled"
   }
-  out
+  structure(out, basis = basis)
+}
+
+#' The event-family part of the fixed-effect default
+#'
+#' The entries of `.fb_inla_default_fixed_sd()` that brms takes too. The
+#' covariate-scaled entries are INLA's alone.
+#'
+#' @inheritParams .fb_inla_default_fixed_sd
+#' @returns As `.fb_inla_default_fixed_sd()`, with `"event_contrast"`
+#'   entries only, possibly none.
+#' @noRd
+#' @keywords internal
+.fb_event_default_sd <- function(fb, data) {
+  if (!.fb_event_default_applies(fb)) {
+    return(structure(numeric(0), basis = character(0)))
+  }
+  default_sd <- .fb_inla_default_fixed_sd(fb, data)
+  basis <- attr(default_sd, "basis")
+  contrast <- basis == "event_contrast"
+  structure(default_sd[contrast], basis = basis[contrast])
 }
