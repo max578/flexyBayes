@@ -71,7 +71,8 @@
         "Check that `",
         fb$response,
         "` is the intended column; a trial with no events is reported as ",
-        "0 events, with its number of rows or trials, and without a model. To fit it on the prior, state one on every fixed ",
+        "0 events, with its number of rows or trials, and without a model. ",
+        "To fit it on the prior, state one on every fixed ",
         "effect with `prior_fixed_sd`, the intercept included."
       ),
       family_class = "flexybayes_response_refusal",
@@ -97,7 +98,8 @@
         "Check that `",
         fb$response,
         "` is the intended column; a trial with only events is reported as ",
-        "its count, without a model. To fit it on the prior, state one on every fixed ",
+        "its count, without a model. To fit it on the prior, state one on ",
+        "every fixed ",
         "effect with `prior_fixed_sd`, the intercept included."
       ),
       family_class = "flexybayes_response_refusal",

@@ -17,8 +17,8 @@
 #     normal(0, K sd(y) / sd(x_j)), with sd(y) replaced by 1 and a smaller K
 #     on a log or logit link;
 #   * on a yes/no or count model with an intercept and a log or logit link,
-#     the contrast of a factor level with no events, or only events, takes normal(0, 2.82)
-#     when it has no stated prior (.FB_EVENT_FIXED_SD,
+#     the contrast of a factor level with no events, or only events, takes
+#     normal(0, 2.82) when it has no stated prior (.FB_EVENT_FIXED_SD,
 #     .fb_event_free_columns()). brms receives the same rows
 #     (R/emit_brms.R). Every other column keeps the defaults above.
 #
