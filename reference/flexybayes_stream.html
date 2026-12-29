@@ -19,7 +19,7 @@ approximation."><meta property="og:image" content="https://aagi-aus.github.io/fl
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -105,7 +105,8 @@ ASReml style (for example <code>~ geno</code>), or <code>NULL</code> for no rand
 by <code><a href="https://rdrr.io/pkg/data.table/man/fread.html" class="external-link">data.table::fread()</a></code>, an in-memory <code>data.frame</code> / <code>data.table</code>
 (chunked internally, mainly for testing), or a function of one
 argument <code>i</code> returning the <code>i</code>-th chunk as a <code>data.frame</code> and <code>NULL</code>
-once the chunks are exhausted.</p></dd>
+once the chunks are exhausted. A delimited file with a line break
+inside a quoted field is refused: write it as <code>.fst</code>.</p></dd>
 
 
 <dt id="arg-family">family<a class="anchor" aria-label="anchor" href="#arg-family"></a></dt>
@@ -142,8 +143,9 @@ memory modest while amortising read overhead.</p></dd>
 random-effect standard deviation takes the default <code><a href="flexybayes.html">flexybayes()</a></code>
 applies, <code>half_normal(scale = 3)</code> for Poisson and
 <code>half_normal(scale = 5)</code> for binomial, on the link scale. The fixed
-effects keep INLA's default priors. <code><a href="prior_summary.html">prior_summary()</a></code> lists the prior
-on every parameter of the fit.</p></dd>
+effects keep INLA's default priors, but for the contrasts of a level
+with no events (see <code>prior_fixed_sd</code> in <code><a href="flexybayes.html">flexybayes()</a></code>).
+<code><a href="prior_summary.html">prior_summary()</a></code> lists the prior on every parameter of the fit.</p></dd>
 
 
 <dt id="arg-fit">fit<a class="anchor" aria-label="anchor" href="#arg-fit"></a></dt>
@@ -159,7 +161,8 @@ compression achieved.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Further arguments passed to the aggregated emit.</p></dd>
+<dd><p><code>prior_fixed_sd</code> and <code>prior_vc_sd</code>, read as <code><a href="flexybayes.html">flexybayes()</a></code>
+reads them, and further arguments passed to the aggregated emit.</p></dd>
 
 </dl></div>
     <div class="section level2">

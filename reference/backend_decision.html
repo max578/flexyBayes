@@ -15,7 +15,7 @@ during dispatch (see the top of this file)."><meta property="og:image" content="
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -133,6 +133,7 @@ bumps this string.</p></dd>
 <span class="r-in"><span>  <span class="va">bd</span><span class="op">$</span><span class="va">reason</span>    <span class="co"># why this backend was chosen</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> flexyBayes: by default the residual and each random-effect standard deviation have a half_normal(scale = 4.276) prior, in the units of the response, with the scale divided by sd(x) for a random slope on x. See ?fb_prior to set other priors; options(flexyBayes.silence_default_prior_note = TRUE) hides this note.</span>
+<span class="r-wrn co"><span class="r-pr">#&gt;</span> <span class="warning">Warning: </span>flexyBayes: a variance component in this fit is weakly identified: sd_g (95% interval 0.00671 to 0.809, 15% of its prior's probability, 5.18 times its median). Its 95% interval spans 40% or more of its prior's probability, or is 4.24 or more times its posterior median, so the data say little about the reported value. Common causes are a grouping factor with few levels and a random term that splits the rows as a fixed term already does. Report the component as weakly identified, not as an estimate, state a prior you can defend with fb_prior(), or remove the term the data cannot separate. summary(fit)$varcomp marks the row `weakly identified`. Silence via options(flexyBayes.silence_weak_identification_warning = TRUE).</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> [1] "lgm_gate() accepted, INLA dispatch."</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>

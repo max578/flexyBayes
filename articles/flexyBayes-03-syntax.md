@@ -91,7 +91,7 @@ Every message flexyBayes can stop with is listed by
 ``` r
 
 nrow(fb_refusals())
-#> [1] 209
+#> [1] 217
 head(fb_refusals()$reason_code)
 #> [1] "aggregate_argument_invalid"             
 #> [2] "aggregated_evidence_unavailable"        

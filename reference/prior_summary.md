@@ -65,6 +65,13 @@ below.
   scale and its basis (response-scale `sd(y)`, logit-scale constant,
   log-scale constant). `NULL` when the prior was user-supplied.
 
+- `default_sigma_scale`, `default_sigma_basis`:
+
+  The scale of the auto-default on the residual standard deviation and
+  its basis, where it differs from `default_scale`: on a Gaussian model
+  with a link other than the identity, sigma takes 5 sd(y) in the units
+  of the response. `NULL` otherwise.
+
 - `fixed_sd`, `vc_sd`:
 
   Legacy scalar values (when `kind == "legacy_scalar"`).

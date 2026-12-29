@@ -4,12 +4,16 @@ mean probability of each category, at the fitted values of the random
 effects. predict() returns the same probabilities for the rows of
 newdata, with the random effects set to zero, or with
 marginal = TRUE integrated over their fitted variances, which is the
-probability for a new unit in a new block."><meta property="og:description" content="fitted() returns, for each row the model was fitted to, the posterior
+probability for a new unit in a new block. On a fit with spl(x),
+predict() would leave the curve out, so it is refused
+(spline_prediction_not_supported). fitted() includes the curve."><meta property="og:description" content="fitted() returns, for each row the model was fitted to, the posterior
 mean probability of each category, at the fitted values of the random
 effects. predict() returns the same probabilities for the rows of
 newdata, with the random effects set to zero, or with
 marginal = TRUE integrated over their fitted variances, which is the
-probability for a new unit in a new block."><meta property="og:image" content="https://aagi-aus.github.io/flexyBayes/logo.png"></head><body>
+probability for a new unit in a new block. On a fit with spl(x),
+predict() would leave the curve out, so it is refused
+(spline_prediction_not_supported). fitted() includes the curve."><meta property="og:image" content="https://aagi-aus.github.io/flexyBayes/logo.png"></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -17,7 +21,7 @@ probability for a new unit in a new block."><meta property="og:image" content="h
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -59,7 +63,9 @@ mean probability of each category, at the fitted values of the random
 effects. <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> returns the same probabilities for the rows of
 <code>newdata</code>, with the random effects set to zero, or with
 <code>marginal = TRUE</code> integrated over their fitted variances, which is the
-probability for a new unit in a new block.</p>
+probability for a new unit in a new block. On a fit with <code>spl(x)</code>,
+<code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> would leave the curve out, so it is refused
+(<code>spline_prediction_not_supported</code>). <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> includes the curve.</p>
     </div>
 
     <div class="section level2">
@@ -122,7 +128,8 @@ other <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link"
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A matrix with one row per row of the data and one column per
 category, named by the category labels. With <code>summary = FALSE</code>, an
-array, draws by rows by categories.</p>
+array, draws by rows by categories. <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> on a fit with
+<code>fixed_alias = "drop"</code> adds the attribute <code>status</code>, one value per row.</p>
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
@@ -134,6 +141,11 @@ fitted variances (random intercepts, their interactions and an AR1
 field, whose marginal variance is its fitted variance), and the
 probability is integrated over it by 40-node Gauss-Hermite quadrature in
 each draw. On brms, <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> reads <code><a href="https://mc-stan.org/rstantools/reference/posterior_epred.html" class="external-link">brms::posterior_epred()</a></code>.</p>
+<p>On a fit with <code>fixed_alias = "drop"</code>, <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> returns <code>NA</code> for a row the
+data do not estimate, as at an empty cell of a factorial. The <code>status</code>
+attribute reads <code>"Aliased"</code> there and <code>"Estimable"</code> elsewhere, and is <code>NA</code>
+for a row with a missing covariate. <code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> returns <code>NA</code> for such a cell
+too, at a row whose response is missing.</p>
 <p>The probability of a set of categories is the sum of their columns, for
 example <code>rowSums(p[, c("Z5", "Z6")])</code> for a stage of Z5 or later.</p>
     </div>
@@ -156,7 +168,9 @@ example <code>rowSums(p[, c("Z5", "Z6")])</code> for a stage of Z5 or later.</p>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict</a></span><span class="op">(</span><span class="va">fit</span>, newdata <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/data.frame.html" class="external-link">data.frame</a></span><span class="op">(</span>trt <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"a"</span>, <span class="st">"b"</span><span class="op">)</span><span class="op">)</span>, marginal <span class="op">=</span> <span class="cn">TRUE</span>,</span></span>
 <span class="r-in"><span>    seed <span class="op">=</span> <span class="fl">1L</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">}</span></span></span>
-<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error in inla.require("sn", stop.on.error = TRUE):</span> Package 'sn' is required to proceed, but is not installed. Please install.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>            low       mid      high       top</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [1,] 0.2992576 0.3127398 0.1913296 0.1966730</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> [2,] 0.1966167 0.2789098 0.2236424 0.3008311</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>

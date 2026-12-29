@@ -1,5 +1,297 @@
 # Changelog
 
+## flexyBayes 0.21.3
+
+This release corrects wrong numbers that 0.21.2 and earlier versions
+returned, most of them without a message. If you used one of the calls
+below, run it again. A saved fit gives the right numbers once the
+package is updated, except where an item asks for a refit.
+
+- On `backend = "inla"`, a missing value inside a call in the fixed
+  part, such as `I(x^2)` or `log(x)`, was fitted as zero. So was a value
+  that the call itself makes missing, as `log(x)` does at a negative
+  `x`. Both are now refused as a missing covariate is
+  (`missing_covariate_not_supported`), on every engine.
+  `na_action = list(y = "include", x = "omit")` drops those rows and
+  says how many. Refit any INLA model with such a term and such rows.
+- That setting now drops the `weights` of the rows it drops. A weighted
+  model stopped before.
+- `predict(newdata = )` on an INLA fit computed `scale(x)` from the new
+  rows, not from the rows of the fit. It also dropped contrasts set on a
+  factor, and misread a covariate named like a level of a factor, as
+  `N0` beside a factor `N` with a level `0`. The same applied to
+  `predict(classify = )`, `predict(allow_new_levels = TRUE)`,
+  `model.matrix(fit, newdata)`, ordinal predictions, emmeans and
+  marginaleffects.
+- `predict(newdata = )` on an INLA fit left out a row with a missing
+  covariate, and with an offset in the model gave the other rows wrong
+  values. The row now keeps its place, with `NA`. A missing value in the
+  offset is still refused.
+- `marginaleffects::predictions(newdata = )` returned extra rows when
+  the new rows lacked a level of a factor, and `avg_predictions()`
+  averaged over them.
+- `marginaleffects::predictions()` left out an
+  [`offset()`](https://rdrr.io/r/stats/offset.html). On one Gaussian
+  model the mean came out as 2.02 where the data gave 4.77. New rows
+  without the offset’s column are now refused
+  (`newdata_offset_missing`), as in
+  [`predict()`](https://rdrr.io/r/stats/predict.html). A slope or
+  comparison in a variable that the offset reads was wrong too, and so
+  was any ratio, lift or elasticity. Other slopes and differences were
+  right.
+- On a fit with `fixed_alias = "drop"`, marginaleffects returned a
+  number for a row the data do not estimate, and averaged over such
+  rows. A call that needs such a row is now refused
+  (`fixed_effects_aliased`), even for a slope or contrast that the data
+  do estimate. `emmeans()` gives those contrasts, and
+  [`coef()`](https://rdrr.io/r/stats/coef.html) the slope of a
+  covariate.
+- On a `lognormal` fit, marginaleffects returned means of log(y) as if
+  they were means of `y`. On a `hurdle_gamma` fit with an identity link
+  it returned the mean of the responses above zero. Both are now refused
+  (`marginaleffects_link_not_supported`), and `predict(newdata = )`
+  gives the mean of `y`.
+- `emmeans(type = "response")` returned the linear predictor on every
+  link other than the identity, with no message: -0.19 for a count whose
+  mean is 0.87. It now gives the mean response, and contrasts on a log
+  or logit link become ratios or odds ratios. The table names its scale.
+  On `lognormal` and `hurdle_gamma` it gives the mean of `y`, zeros
+  included, and a note says what its interval leaves out
+  (`KNOWN_ISSUES.md`, item 37).
+- `predict(classify = )` on a link other than the identity was headed
+  “Predicted means” and held means of the linear predictor. The numbers
+  do not change. The heading now names the scale. On a brms `lognormal`
+  or `hurdle_gamma` fit the table is refused
+  (`method_argument_not_supported`).
+- [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) on an INLA
+  fit gave a row with a missing response its value on the scale of the
+  linear predictor, on every link but the identity: 0.35 for a Poisson
+  count whose group mean is 1.44, and -0.60 for a probability of 0.36.
+  Such a row now gets the mean of the response, like every other row,
+  and [`summary()`](https://rdrr.io/r/base/summary.html) and
+  `coef(what = "missing")` list these rows, where they gave an empty
+  table and a warning. Refit any such model fitted with missing
+  responses: a fit saved by 0.21.2 or earlier gives `NA` at those rows,
+  with a warning once per session. Other rows, the coefficients and
+  Gaussian fits were right. Ordinal fits were not affected:
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) gives their
+  category probabilities, and the table stays empty.
+- [`fitted()`](https://rdrr.io/r/stats/fitted.values.html),
+  [`summary()`](https://rdrr.io/r/base/summary.html) and
+  `coef(what = "missing")` on a fit with `fixed_alias = "drop"` gave a
+  number for a row with a missing response that the data do not
+  estimate. It is now `NA`, as in
+  [`predict()`](https://rdrr.io/r/stats/predict.html).
+- A response written as an expression, such as `log(y)`, was not
+  recognised as missing in three places.
+  - In a model with a structure over a grid, such as
+    `ar1(row):ar1(col)`, each cell absent from the data was fitted with
+    the response of the first row, as if observed, and without a
+    message. Refit any such model. The cell is now a missing response,
+    as it is when `log(y)` is a column of the data. An expression that
+    gives a value for a missing `y` is refused there.
+  - On brms, a row with a missing response was dropped. It is now
+    sampled in `gaussian` and `lognormal` models and refused in the
+    others, as for a plain column. Refit such a model to get those rows.
+  - [`summary()`](https://rdrr.io/r/base/summary.html) and
+    `coef(what = "missing")` gave an empty table. They now list those
+    rows.
+- [`residuals()`](https://rdrr.io/r/stats/residuals.html) on a brms fit
+  whose response is an expression, such as `log(y)`, returned `y` minus
+  the fitted value of `log(y)`. They are now on the scale of the model.
+  The residual plots and
+  [`augment()`](https://generics.r-lib.org/reference/augment.html) read
+  them. The estimates were right. A saved fit keeps its old residuals,
+  so refit it to get the right ones.
+- Five default priors moved with the unit of measurement, or did not fit
+  the scale they were on. Refit any of these models that ran on the
+  default prior.
+  - `sigma` of a Gaussian model with a log or logit link on brms had
+    `half_normal(3)` or `half_normal(5)` in any unit of `y`. On yields
+    in kg/ha, `sigma` came out as 74 where
+    [`lm()`](https://rdrr.io/r/stats/lm.html) gives 268, with no
+    warning. It is now `half_normal(5 * sd(y))` on every link. The
+    centre of a `pooled()` prior on `sigma` follows `sd(y)` there too.
+  - The slope’s standard deviation under `(x | g)` on brms is now
+    divided by `sd(x)`, as it was under `(x || g)`.
+  - The standard deviations of a `lognormal` model are read off
+    `sd(log(y))`, not `sd(y)`.
+  - The random-effect standard deviations of a count, gamma or hurdle
+    gamma model on an identity, sqrt, inverse, softplus or squareplus
+    link, and of a Gaussian model on the inverse link, take the
+    response’s scale carried onto the link. A gamma model on the
+    identity link had `half_normal(3)` in any unit.
+  - The random-effect standard deviations of a Gaussian model on a
+    probit, cloglog or cauchit link take `half_normal(5)`.
+
+  A standard deviation with a prior stated in full does not change.
+  [`update()`](https://rdrr.io/r/stats/update.html) of an older fit on
+  the default prior takes the new default.
+- On `backend = "inla"`, a standard deviation the data determine weakly
+  came out too high in a model with one to three variance parameters,
+  and the lower end of its interval much too high: 0.050 where the exact
+  limit is 0.013, on 20 groups of two plots.
+  [`vpredict()`](https://aagi-aus.github.io/flexyBayes/reference/vpredict.md),
+  [`predict()`](https://rdrr.io/r/stats/predict.html) and every
+  probability computed from draws carried the same error. Refit such a
+  model. It now takes two or three more INLA runs, and
+  `options(flexyBayes.inla_refine = FALSE)` turns them off. Where those
+  runs give no usable answer the fit is as in 0.21.2 and a warning says
+  so. Models with four or more variance parameters are unchanged
+  (`KNOWN_ISSUES.md`, item 33).
+  [`summary()`](https://rdrr.io/r/base/summary.html) also gave the mean
+  of such a standard deviation up to 10% low.
+- A treatment with no events had an upper 95% limit near zero on INLA:
+  0.000% for 0 events in 250 plants, where the exact limit is 1.46%.
+  brms gave limits of 0% and 100%. On a `"binomial"`, `"poisson"` or
+  `"negative_binomial"` model with an intercept and a log or logit link,
+  the contrast of a treatment with no events, or a yes/no treatment with
+  only events, now takes the prior `normal(0, 2.82)` on both engines,
+  unless the call states one, and a warning names the treatment, because
+  its interval depends on this prior. On another link, with no
+  intercept, or where only that treatment’s rows determine a slope
+  (`trt * x`, or a dose given on that treatment alone), the warning asks
+  for a prior (`KNOWN_ISSUES.md`, item 36).
+  [`flexybayes_stream()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stream.md)
+  does the same. Refit such a model. A response with no events at all is
+  refused (`response_has_no_events`), and so is a yes/no response with
+  only events (`response_has_only_events`), unless the call states a
+  prior on every fixed effect.
+- [`flexybayes_stream()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stream.md)
+  ignored `prior_fixed_sd` and `prior_vc_sd` without a message, so such
+  a fit ran on the default priors. It now uses them as
+  [`flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes.md)
+  does, `prior_vc_sd` only when the call gives no `prior`. Refit any
+  streamed model that stated one.
+- On `backend = "inla"`, a covariate whose mean is many times its
+  standard deviation, such as a field northing or a calendar year, could
+  give a wrong slope or an interval far too narrow, with no message.
+  Subtract its mean first, as in `d$x <- d$x - mean(d$x)`, and refit any
+  such model (`KNOWN_ISSUES.md`, item 38).
+  - With a northing near 6,130,000 that varied by 100 m, a yes/no model
+    gave -0.00073 to -0.00057 where the interval is -0.0028 to 0.0015. A
+    model other than Gaussian with the identity link is now refused when
+    the mean is more than 850 times the standard deviation, or about 30
+    times when the square of the covariate is in the model too
+    (`inla_design_nearly_singular`). From 300 times it gets a warning.
+  - In `treatment * year` the default prior on a treatment contrast acts
+    at year 0 and pulls the slopes together, on Gaussian models too. On
+    400 rows a slope contrast of 1.12 (SE 0.26) came out as 0.13 (0.08).
+    The numbers are unchanged, and a warning now names the covariate,
+    from a mean 20 times the standard deviation. On other links it also
+    covers `x * z`.
+  - A cumulative model does this with any covariate, and much earlier,
+    the more so with more categories, fewer rows and categories of
+    unequal size. At a mean 2.5 times the standard deviation, a slope
+    lost 8% on 400 rows with five categories of equal size, and 37% on
+    100 rows with nine. With K categories it is now refused from 4 /
+    (K - 1) times, which is 2 for three categories and 0.5 for nine, and
+    gets a warning from half of that. Two categories have the limits of
+    three.
+    [`fb_kfold()`](https://aagi-aus.github.io/flexyBayes/reference/fb_kfold.md)
+    stops when one of its folds passes the limit. The square of a
+    centred covariate, or a product, can still lose part of its
+    coefficient, and a warning now names it (`KNOWN_ISSUES.md`, item
+    38). The brms route lost the slope too, because flexyBayes gave the
+    thresholds the same prior there, at covariates of zero. It now
+    states that prior with the covariates at their means. On 200 rows
+    and 20 times, brms gave 0.11 where
+    [`MASS::polr()`](https://rdrr.io/pkg/MASS/man/polr.html) gives 0.60,
+    and now gives 0.61. A cumulative fit on brms with only factors, or
+    with centred covariates and no power of them, does not change.
+  - An ordinal model with two categories stopped on brms with an engine
+    error, “The model does not contain posterior draws”. It is now
+    refused by name (`ordinal_two_categories_on_brms`), and the message
+    says to use `family = "binomial"` with the response coded 0 and 1.
+  - When INLA stops on such a model, the message names the covariate to
+    centre.
+- A `"binomial"` or `"poisson"` model on the aggregated INLA route
+  stopped with `object 'trtN:50' not found` when a level name held a
+  blank, `:`, `+` or another such mark, and
+  [`flexybayes_stream()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stream.md)
+  did so on any interaction.
+- A `hurdle_gamma` model with a treatment whose every response is 0 is
+  refused (`level_has_no_nonzero_values`), and so is a response with no
+  non-zero value (`response_has_no_nonzero_values`). The data say
+  nothing about that mean, and brms gave the treatment’s coefficient as
+  -9.9 (SD 11.4). To fit it, state the prior:
+  `prior = fb_prior(b("trtC") ~ normal(0, 2))`.
+- A fit now stores the default contrasts of the session it was made in.
+  Read in a session with others,
+  [`predict()`](https://rdrr.io/r/stats/predict.html) and `emmeans()` on
+  it stopped, and `model.matrix(fit)` and
+  [`fb_refit()`](https://aagi-aus.github.io/flexyBayes/reference/fb_refit.md)
+  used the session’s. A fit saved by an earlier version is still read
+  with the session’s `options(contrasts = )`.
+- On an ordinal fit with `fixed_alias = "drop"`,
+  [`predict()`](https://rdrr.io/r/stats/predict.html) returned
+  probabilities for a row the data do not estimate. They are now `NA`,
+  and the attribute `status` names the rows.
+- [`predict()`](https://rdrr.io/r/stats/predict.html) and
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) on an INLA
+  ordinal fit with no fixed effect, `s ~ 1`, and
+  [`summary()`](https://rdrr.io/r/base/summary.html) on an INLA yes/no
+  or count fit with no random term, stopped with an internal error. They
+  now work.
+- [`prior_summary()`](https://aagi-aus.github.io/flexyBayes/reference/prior_summary.md)
+  said that `prior_fixed_sd` is on every fixed effect when a `b()` row
+  gave one of them a prior of its own.
+- The default results of `spl(x)` on INLA change. Refit every model with
+  a `spl(x)` term that ran on the default prior. The old fit could lose
+  a clear curve and return an almost flat one. In a simulation with 300
+  rows and a clear curve, the old version lost it in 22 of 51 data sets,
+  and the new one in none. The sets were binary, cumulative, Gaussian
+  and Poisson, with `x` in two units 100 times apart, and nearly all the
+  losses were in the larger unit. In 14 of the 22 there was no warning
+  at all. The others warned that the standard deviation of the curve was
+  weakly identified or at the boundary, which did not say that a curve
+  was lost. The estimates of the other terms can be wrong in such a fit
+  too. There were two causes. The term ran on INLA’s own prior, which
+  depends on the units of `x`, and INLA’s search for the best fit
+  started from a value that did not follow those units. The default
+  prior is now `half_normal(s / c(x))`, where `c(x)` follows the units
+  and the spread of `x` (see
+  [`?fb_prior`](https://aagi-aus.github.io/flexyBayes/reference/fb_prior.md)),
+  and the start of the search follows them too. With no curve in the
+  data, the fitted curve can bend more than before. Its standard
+  deviation is then usually marked `weakly identified`, so read the
+  intervals of the curve. `KNOWN_ISSUES.md` gives the limits of these
+  checks.
+- Values of `x` in `spl(x)` that lie closer than 0.3% of the mean
+  spacing to the next lower value are fitted at that value, because
+  INLA’s fit is not stable below that spacing. A message names them.
+- A model with `spl(sigma)`, a spline on a column named `sigma`, is
+  refused under the default prior, which gives that name to the residual
+  standard deviation. The spline would take the prior meant for the
+  residual. Rename the column.
+- On a fit with `spl(x)`, ordinal fits included,
+  [`predict()`](https://rdrr.io/r/stats/predict.html) left the curve
+  out. So did `predict(classify = )`, `emmeans()` and marginaleffects:
+  2.99 on one model where the mean was 4.00, and a slope of 0 in `x`.
+  They are now refused (`spline_prediction_not_supported`).
+  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) includes the
+  curve at the rows of the fit. Contrasts between the levels of a factor
+  at the same `x` and slopes in other covariates did not need the curve,
+  and were as good as the fit itself (see the first item on `spl(x)`
+  above). These calls are refused as well, and
+  [`coef()`](https://rdrr.io/r/stats/coef.html) with
+  [`vcov()`](https://rdrr.io/r/stats/vcov.html) still gives both.
+- A grouping column named `sigma` took the prior of the residual
+  standard deviation. On `backend = "inla"` this happened with priors
+  stated in
+  [`fb_prior()`](https://aagi-aus.github.io/flexyBayes/reference/fb_prior.md),
+  and on `backend = "stan"` under `r2d2m2()`, since 0.21.0. Both are now
+  refused by name: rename the column and refit.
+- [`fb_refit()`](https://aagi-aus.github.io/flexyBayes/reference/fb_refit.md)
+  repeats a fit made with `prior_vc_sd`. It stopped before.
+- [`flexybayes_stream()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes_stream.md)
+  reads a delimited file again. It failed on every CSV. A file with a
+  line break inside a quoted field is refused (`stream_source_invalid`):
+  write it as `.fst`.
+- An object named `rhat`, `ess_bulk` or `ess_tail` in the workspace no
+  longer stops a native Stan fit, or removes the convergence record of a
+  brms fit.
+
 ## flexyBayes 0.21.2
 
 - [`fb_marginal_cov()`](https://aagi-aus.github.io/flexyBayes/reference/fb_marginal_cov.md)

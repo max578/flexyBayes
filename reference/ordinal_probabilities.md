@@ -6,7 +6,12 @@ category, at the fitted values of the random effects.
 [`predict()`](https://rdrr.io/r/stats/predict.html) returns the same
 probabilities for the rows of `newdata`, with the random effects set to
 zero, or with `marginal = TRUE` integrated over their fitted variances,
-which is the probability for a new unit in a new block.
+which is the probability for a new unit in a new block. On a fit with
+`spl(x)`, [`predict()`](https://rdrr.io/r/stats/predict.html) would
+leave the curve out, so it is refused
+(`spline_prediction_not_supported`).
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) includes the
+curve.
 
 ## Usage
 
@@ -70,7 +75,9 @@ predict(
 
 A matrix with one row per row of the data and one column per category,
 named by the category labels. With `summary = FALSE`, an array, draws by
-rows by categories.
+rows by categories. [`predict()`](https://rdrr.io/r/stats/predict.html)
+on a fit with `fixed_alias = "drop"` adds the attribute `status`, one
+value per row.
 
 ## Details
 
@@ -84,6 +91,14 @@ probability is integrated over it by 40-node Gauss-Hermite quadrature in
 each draw. On brms,
 [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) reads
 [`brms::posterior_epred()`](https://mc-stan.org/rstantools/reference/posterior_epred.html).
+
+On a fit with `fixed_alias = "drop"`,
+[`predict()`](https://rdrr.io/r/stats/predict.html) returns `NA` for a
+row the data do not estimate, as at an empty cell of a factorial. The
+`status` attribute reads `"Aliased"` there and `"Estimable"` elsewhere,
+and is `NA` for a row with a missing covariate.
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) returns `NA`
+for such a cell too, at a row whose response is missing.
 
 The probability of a set of categories is the sum of their columns, for
 example `rowSums(p[, c("Z5", "Z6")])` for a stage of Z5 or later.
@@ -107,6 +122,8 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   predict(fit, newdata = data.frame(trt = c("a", "b")), marginal = TRUE,
     seed = 1L)
 }
-#> Error in inla.require("sn", stop.on.error = TRUE): Package 'sn' is required to proceed, but is not installed. Please install.
+#>            low       mid      high       top
+#> [1,] 0.2992576 0.3127398 0.1913296 0.1966730
+#> [2,] 0.1966167 0.2789098 0.2236424 0.3008311
 # }
 ```

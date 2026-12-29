@@ -27,3 +27,11 @@ fitted(object, ...)
 ## Value
 
 A numeric vector of posterior-mean fitted values, one per observation.
+
+## Details
+
+A row with a missing response gets the fitted mean of the response, like
+every other row. On a fit saved by version 0.21.2 or earlier with a link
+other than the identity, INLA left those rows on the scale of the linear
+predictor, so they are `NA` until the model is refitted. A warning says
+so once per session.

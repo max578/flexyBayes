@@ -59,7 +59,7 @@ The `package` column names the package each reason belongs to:
 
 ``` r
 fb_refusals()
-#> flexyBayes refusal registry: 209 reasons
+#> flexyBayes refusal registry: 217 reasons
 #> 
 #>   [since 0.16.0] aggregate_argument_invalid
 #>       `aggregate` is not TRUE, FALSE or "auto".
@@ -345,6 +345,11 @@ fb_refusals()
 #>       separable ar1(r):ar1(c) field (ar1, us, ar1v, ...). It is refused
 #>       instead of silently reduced to a heteroscedastic residual.
 #> 
+#>   [since 0.21.3] emmeans_response_scale_unavailable
+#>       emmeans(type = "response") on a lognormal fit with one residual
+#>       standard deviation for each level of a factor. predict(newdata =
+#>       ) is the alternative.
+#> 
 #>   [since 0.5.0] engine_pin_backend_conflict
 #>       An engine pin (fb_inla / fb_brms) was given a `backend` argument
 #>       that conflicts with the engine it pins.
@@ -461,7 +466,9 @@ fb_refusals()
 #>       columns before them on the rows with a response, as in a
 #>       factorial with empty cells, so the data give no estimate for them
 #>       and an engine would report them at their prior. The refusal names
-#>       the columns, fixed_alias = "drop" drops them as asreml does.
+#>       the columns, fixed_alias = "drop" drops them as asreml does. On
+#>       such a fit, a marginaleffects call that needs a row the data do
+#>       not estimate.
 #> 
 #>   [since 0.11.0.9000] fixed_offset_invalid
 #>       An offset() term that does not evaluate against the data to a
@@ -551,6 +558,15 @@ fb_refusals()
 #>       configuration is not positive definite, and the fit's linear
 #>       constraints do not make it so: the posterior of the latent field
 #>       is improper in some direction.
+#> 
+#>   [since 0.21.3] inla_design_nearly_singular
+#>       A model other than Gaussian with the identity link, on INLA, with
+#>       a covariate whose mean is more than 850 times its standard
+#>       deviation, or about 30 times when its square is in the model too.
+#>       A cumulative model with K categories is refused from 4 / (K - 1)
+#>       times, and from twice with two categories. INLA can then return a
+#>       wrong slope or an interval that is too narrow, without a message.
+#>       Subtract the covariate's mean.
 #> 
 #>   [since 0.9.0] inla_gate_refused
 #>       An explicit backend = "inla" request that lgm_gate() refused. The
@@ -645,6 +661,13 @@ fb_refusals()
 #>       a route whose refit, covariance or predictive score would leave
 #>       it out. The message names the route that carries it.
 #> 
+#>   [since 0.21.3] level_has_no_nonzero_values
+#>       A hurdle gamma model with a factor level, or a cell of an
+#>       interaction, whose every response is 0, and no stated prior that
+#>       determines its mean. The fixed effects set the mean of the
+#>       non-zero values and are flat by default, so the coefficient has
+#>       no estimate. The fit refuses before any engine is called.
+#> 
 #>   [since 0.11.0.9000] log_density_producer_unavailable
 #>       fb_log_posterior() on a fit from either engine: flexyBayes has no
 #>       log-density producer for them. INLA's posterior is a Laplace
@@ -686,8 +709,9 @@ fb_refusals()
 #> 
 #>   [since 0.11.0.9000] marginaleffects_link_not_supported
 #>       A marginaleffects prediction on a fit whose link is not the
-#>       identity. Posterior draws from fb_as_draws_simple() are the
-#>       alternative.
+#>       identity, or of the lognormal or hurdle_gamma family, whose mean
+#>       is not the linear predictor. Posterior draws from
+#>       fb_as_draws_simple() are the alternative.
 #> 
 #>   [since 0.9.0] met_summary_not_available
 #>       fb_met_summary() was called on a fit it cannot summarise: the
@@ -815,6 +839,10 @@ fb_refusals()
 #>   [since 0.19.0] ordinal_response_unordered
 #>       An ordinal family was given a response whose order is not stated:
 #>       a factor that is not ordered, a character or a logical vector.
+#> 
+#>   [since 0.21.3] ordinal_two_categories_on_brms
+#>       An ordinal family with two response categories, on brms, whose
+#>       program for these families needs at least three.
 #> 
 #>   [since 0.15.0.9001] plan_argument_unknown
 #>       fb_plan() was given an argument it does not take, such as a
@@ -1000,6 +1028,22 @@ fb_refusals()
 #>       Aggregated Gaussian emit: the residual term type is outside the
 #>       supported aggregation scope.
 #> 
+#>   [since 0.21.3] response_has_no_events
+#>       A yes/no or count response with no events: every observed value
+#>       is 0, and the call states no prior that determines the rate. INLA
+#>       returned an upper limit of 100% for every treatment. The fit
+#>       refuses before any engine is called.
+#> 
+#>   [since 0.21.3] response_has_no_nonzero_values
+#>       A hurdle gamma response with no non-zero value, and no stated
+#>       prior that determines the fixed effects. The fit refuses before
+#>       any engine is called.
+#> 
+#>   [since 0.21.3] response_has_only_events
+#>       A yes/no response with only events: every observed value is 1,
+#>       and the call states no prior that determines the rate. The fit
+#>       refuses before any engine is called.
+#> 
 #>   [since 0.11.0.9000] response_not_finite
 #>       A response with NaN or infinite values, usually from a
 #>       transformation such as log(0) or from a data-entry error. They
@@ -1047,6 +1091,12 @@ fb_refusals()
 #>       plot(type = "spatial_field") draws the posterior mean of the
 #>       separable autoregressive field random = ~ ar1(row):ar1(col), and
 #>       the fit's random terms name no such field.
+#> 
+#>   [since 0.21.3] spline_prediction_not_supported
+#>       A population-level prediction, from predict(), emmeans or
+#>       marginaleffects, on a fit with spl(x). Those routes build on the
+#>       fixed effects alone and would leave the curve out. fitted()
+#>       includes it at the rows of the fit.
 #> 
 #>   [since 0.9.0] stan_cannot_represent_ar1_field
 #>       A random-side AR1 or separable AR1xAR1 latent field on brms.

@@ -23,7 +23,7 @@ tryCatch(fit, flexybayes_refusal_precision_not_symmetric = handler)."><meta prop
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -117,7 +117,7 @@ plug-in's name for the rest.</p>
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="fu">fb_refusals</span><span class="op">(</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> flexyBayes refusal registry: 209 reasons</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> flexyBayes refusal registry: 217 reasons</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.16.0] aggregate_argument_invalid</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       `aggregate` is not TRUE, FALSE or "auto".</span>
@@ -403,6 +403,11 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       separable ar1(r):ar1(c) field (ar1, us, ar1v, ...). It is refused</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       instead of silently reduced to a heteroscedastic residual.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] emmeans_response_scale_unavailable</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       emmeans(type = "response") on a lognormal fit with one residual</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       standard deviation for each level of a factor. predict(newdata =</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       ) is the alternative.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.5.0] engine_pin_backend_conflict</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       An engine pin (fb_inla / fb_brms) was given a `backend` argument</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       that conflicts with the engine it pins.</span>
@@ -519,7 +524,9 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       columns before them on the rows with a response, as in a</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       factorial with empty cells, so the data give no estimate for them</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       and an engine would report them at their prior. The refusal names</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       the columns, fixed_alias = "drop" drops them as asreml does.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       the columns, fixed_alias = "drop" drops them as asreml does. On</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       such a fit, a marginaleffects call that needs a row the data do</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       not estimate.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.11.0.9000] fixed_offset_invalid</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       An offset() term that does not evaluate against the data to a</span>
@@ -609,6 +616,15 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       configuration is not positive definite, and the fit's linear</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       constraints do not make it so: the posterior of the latent field</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       is improper in some direction.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] inla_design_nearly_singular</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       A model other than Gaussian with the identity link, on INLA, with</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       a covariate whose mean is more than 850 times its standard</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       deviation, or about 30 times when its square is in the model too.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       A cumulative model with K categories is refused from 4 / (K - 1)</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       times, and from twice with two categories. INLA can then return a</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       wrong slope or an interval that is too narrow, without a message.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       Subtract the covariate's mean.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.9.0] inla_gate_refused</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       An explicit backend = "inla" request that lgm_gate() refused. The</span>
@@ -703,6 +719,13 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       a route whose refit, covariance or predictive score would leave</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       it out. The message names the route that carries it.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] level_has_no_nonzero_values</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       A hurdle gamma model with a factor level, or a cell of an</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       interaction, whose every response is 0, and no stated prior that</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       determines its mean. The fixed effects set the mean of the</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       non-zero values and are flat by default, so the coefficient has</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       no estimate. The fit refuses before any engine is called.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.11.0.9000] log_density_producer_unavailable</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       fb_log_posterior() on a fit from either engine: flexyBayes has no</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       log-density producer for them. INLA's posterior is a Laplace</span>
@@ -744,8 +767,9 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.11.0.9000] marginaleffects_link_not_supported</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       A marginaleffects prediction on a fit whose link is not the</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       identity. Posterior draws from fb_as_draws_simple() are the</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>       alternative.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       identity, or of the lognormal or hurdle_gamma family, whose mean</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       is not the linear predictor. Posterior draws from</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       fb_as_draws_simple() are the alternative.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.9.0] met_summary_not_available</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       fb_met_summary() was called on a fit it cannot summarise: the</span>
@@ -873,6 +897,10 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.19.0] ordinal_response_unordered</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       An ordinal family was given a response whose order is not stated:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       a factor that is not ordered, a character or a logical vector.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] ordinal_two_categories_on_brms</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       An ordinal family with two response categories, on brms, whose</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       program for these families needs at least three.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.15.0.9001] plan_argument_unknown</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       fb_plan() was given an argument it does not take, such as a</span>
@@ -1058,6 +1086,22 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       Aggregated Gaussian emit: the residual term type is outside the</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       supported aggregation scope.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] response_has_no_events</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       A yes/no or count response with no events: every observed value</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       is 0, and the call states no prior that determines the rate. INLA</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       returned an upper limit of 100% for every treatment. The fit</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       refuses before any engine is called.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] response_has_no_nonzero_values</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       A hurdle gamma response with no non-zero value, and no stated</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       prior that determines the fixed effects. The fit refuses before</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       any engine is called.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] response_has_only_events</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       A yes/no response with only events: every observed value is 1,</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       and the call states no prior that determines the rate. The fit</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       refuses before any engine is called.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.11.0.9000] response_not_finite</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       A response with NaN or infinite values, usually from a</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       transformation such as log(0) or from a data-entry error. They</span>
@@ -1105,6 +1149,12 @@ plug-in's name for the rest.</p>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       plot(type = "spatial_field") draws the posterior mean of the</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       separable autoregressive field random = ~ ar1(row):ar1(col), and</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       the fit's random terms name no such field.</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.21.3] spline_prediction_not_supported</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       A population-level prediction, from predict(), emmeans or</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       marginaleffects, on a fit with spl(x). Those routes build on the</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       fixed effects alone and would leave the curve out. fitted()</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>       includes it at the rows of the fit.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [since 0.9.0] stan_cannot_represent_ar1_field</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       A random-side AR1 or separable AR1xAR1 latent field on brms.</span>

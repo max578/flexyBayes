@@ -2,10 +2,11 @@
 
 Specify mixed models using ASReml formula syntax and estimate them on
 one of two active engines: INLA (integrated nested Laplace
-approximation) or brms (the Stan passthrough). Returns a three-part
-result: a GLM-compatible object for use with standard R packages
-(emmeans, marginaleffects, etc.), the native backend object for
-engine-specific diagnostics, and extras for secondary analyses.
+approximation) or brms (the Stan passthrough). The fit works with
+standard R packages (emmeans, marginaleffects, etc.). It holds up to
+three parts: posterior summaries laid out as a GLM's, the native backend
+object for engine-specific diagnostics, and extras for secondary
+analyses.
 
 ## Usage
 
@@ -265,11 +266,11 @@ fb(
   its intercept, whose place the thresholds take. INLA fits both
   families with the random structures it fits for a binomial response,
   the `ar1(row):ar1(col)` field included, and the cumulative family with
-  at most 11 categories. brms fits both without the field. A factor that
-  is not ordered, or a character or logical response, is refused
-  (`ordinal_response_unordered`), and so is an offset
-  (`ordinal_offset_not_supported`). Category probabilities come from
-  [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
+  at most 11 categories. brms fits both from three categories up,
+  without the field. A factor that is not ordered, or a character or
+  logical response, is refused (`ordinal_response_unordered`), and so is
+  an offset (`ordinal_offset_not_supported`). Category probabilities
+  come from [`fitted()`](https://rdrr.io/r/stats/fitted.values.html) and
   [`predict()`](https://rdrr.io/r/stats/predict.html), and
   [`fb_kfold()`](https://aagi-aus.github.io/flexyBayes/reference/fb_kfold.md)
   cross-validates the fit.
@@ -352,6 +353,10 @@ fb(
   A response value that is `NaN` or infinite, as `log(0)` gives, is not
   a missing observation. It refuses by name under every setting
   (`response_not_finite`). Set it to `NA` to treat it as missing.
+
+  A call in the fixed part, such as `I(x^2)` or `log(x)`, counts as a
+  predictor. It is missing where it gives `NA` or `NaN`, as `log(x)`
+  does at a negative `x`.
 
   The argument also accepts the object an ASReml user already writes,
   `asreml::na.method(y = , x = )`, and the bare list of the same shape
@@ -441,7 +446,9 @@ fb(
   On INLA, a random-effect standard deviation the prior does not name
   takes the package's default, `half_normal(scale = s)` with the
   family-aware `s` described under `prior_vc_sd` (divided by the
-  covariate's standard deviation for an uncorrelated slope);
+  covariate's standard deviation for an uncorrelated slope, and by the
+  walk scale of `x` for `spl(x)`, see
+  [`fb_prior()`](https://aagi-aus.github.io/flexyBayes/reference/fb_prior.md));
   [`prior_summary()`](https://aagi-aus.github.io/flexyBayes/reference/prior_summary.md)
   lists what was filled. A standard deviation the prior does name is
   left exactly as written.
@@ -472,7 +479,32 @@ fb(
   identity link and `normal(0, sqrt(1000) / sd(x))` on a log or logit
   link, with `sd(x)` read over the rows whose response is observed, so a
   covariate's units do not change the fit, and keeps its own
-  `prec = 0.001` on factor contrasts and its flat intercept.
+  `prec = 0.001` on factor contrasts and its flat intercept. On a
+  `"binomial"`, `"poisson"` or `"negative_binomial"` model with an
+  intercept and a log or logit link, the contrast of a factor level with
+  no events, or a yes/no level with only events, takes `normal(0, 2.82)`
+  on both engines (Gunhan, Rover and Friede, *Research Synthesis
+  Methods* 11(1):74-90,
+  [doi:10.1002/jrsm.1370](https://doi.org/10.1002/jrsm.1370) ). Without
+  it, such a treatment had an upper limit near 0 on INLA. The level is
+  named in a warning, since its interval depends on this prior. Under
+  sum or polynomial contrasts, or when the level is the reference, every
+  coefficient of the factor that reads the level takes the prior, as
+  does any other contrast that only this level's rows determine. The
+  remaining contrasts keep the default above. On another link, with no
+  intercept, or on a slope that only the level's rows determine
+  (`trt * x`, or a dose given on that treatment alone), no such prior is
+  added and the warning asks for one. A response with no events at all
+  is refused (`response_has_no_events`), and so is a yes/no response
+  with only events (`response_has_only_events`), unless the call states
+  a prior on every fixed effect. On a `"hurdle_gamma"` model the fixed
+  effects set the mean of the non-zero values, so a factor level, or a
+  cell of an interaction, whose every response is 0 has no estimate. It
+  is refused (`level_has_no_nonzero_values`) unless a `b()` row of
+  [`fb_prior()`](https://aagi-aus.github.io/flexyBayes/reference/fb_prior.md)
+  or this argument states the prior that determines it, and so is a
+  response with no non-zero value at all
+  (`response_has_no_nonzero_values`).
   [`prior_summary()`](https://aagi-aus.github.io/flexyBayes/reference/prior_summary.md)
   names what a fit ran under. A supplied value is never rescaled by a
   covariate: it is a standard deviation in response units per covariate
@@ -488,12 +520,17 @@ fb(
   half-normal default on the SD scale (`half_normal(scale = s)` with
   family-aware `s`: `5 * sd(y)` for Gaussian, `5` on the logit scale for
   binomial / beta, `3` on the log scale for Poisson / negative-binomial
-  / gamma) to `sigma` and every named random-effect group, on both
-  engines, with the scale on the standard deviation of an uncorrelated
+  / gamma, `5 * sd(log(y))` for lognormal, and the response's scale
+  carried onto any other link) to `sigma` and every named random-effect
+  group, on every engine, with `5 * sd(y)` on the `sigma` of a Gaussian
+  model whatever its link, the scale on the standard deviation of a
   random slope divided by the standard deviation of its numeric
-  covariate. It is weakly informative and has no upper bound. A half-t
-  or half-Cauchy (Gelman 2006, *Bayesian Analysis* 1(3):515-534) is
-  stated through
+  covariate, and on that of `spl(x)` divided by the walk scale of `x`
+  (see
+  [`fb_prior()`](https://aagi-aus.github.io/flexyBayes/reference/fb_prior.md)).
+  It is weakly informative and has no upper bound. A half-t or
+  half-Cauchy (Gelman 2006, *Bayesian Analysis* 1(3):515-534) is stated
+  through
   [`fb_prior()`](https://aagi-aus.github.io/flexyBayes/reference/fb_prior.md).
   Before 0.13.0 the default was `uniform(0, U)` with `U` equal to the
   scale above. The legacy `lognormal(0, 1)` default fires only when
@@ -575,9 +612,13 @@ fb(
   neither can represent the model, the call refuses with
   `auto_no_active_route` instead of fitting something else. Nothing is
   translated silently. `auto` does change engine in one case after
-  starting: an INLA program failure is caught and re-routed to brms, and
-  a message reports it. The fit's class and `backend` field always
-  record which engine produced it.
+  starting: an INLA program failure, or a refusal of a fixed-effect
+  design INLA cannot solve accurately (a covariate far from zero for its
+  spread, which should be centred), is caught and re-routed to brms, and
+  a message reports it. An INLA fit that such a covariate can bias
+  without a refusal gives a warning that names it (class
+  `flexybayes_warning_covariate_far_from_zero`). The fit's class and
+  `backend` field always record which engine produced it.
   [`backend_decision()`](https://aagi-aus.github.io/flexyBayes/reference/backend_decision.md)
   surfaces the full dispatch trace (including `rejected_routes`)
   post-fit, and
@@ -753,10 +794,12 @@ An object of class `"flexybayes"`, a list with three components.
 
 - `$glm`:
 
-  A GLM-compatible object (class `c("flexybayes_glm", "glm", "lm")`)
-  with posterior mean coefficients, vcov, residuals, fitted values, etc.
-  Works with [`summary()`](https://rdrr.io/r/base/summary.html),
-  `emmeans()` and `marginaleffects()`.
+  On brms and native Stan fits, a list of class
+  `c("flexybayes_glm", "list")` with posterior mean coefficients, vcov,
+  residuals, fitted values, etc. Works with
+  [`summary()`](https://rdrr.io/r/base/summary.html) and
+  [`confint()`](https://rdrr.io/r/stats/confint.html). For emmeans and
+  marginaleffects, pass the fit itself.
 
 - `$brms`, `$inla` or `$stan`:
 
@@ -821,6 +864,18 @@ beside the session fit, at most
 them) and fewer, with a message, when the free memory holds fewer. The
 record gives each fit's time in seconds (`wall_s`) and whether they ran
 at once (`parallel`).
+
+INLA integrates over the variance parameters on a small set of points.
+Where the data determine a standard deviation weakly, that set covers
+its posterior badly. A fit with one to three variance parameters, one of
+them weakly determined, is therefore integrated again on up to 400
+points that follow the posterior. This takes two more INLA runs and
+stores a larger fit. `$extras$inla_refine` records the number of points
+before and after, and `options(flexyBayes.inla_refine = FALSE)` turns it
+off. With four or more variance parameters INLA's own points are used.
+The same happens, with a warning, where the second run returns no usable
+density, and `$extras$inla_refine$reason` then says why.
+`backend = "stan"` does not have this limit.
 
 ## Fitting in a separate process
 

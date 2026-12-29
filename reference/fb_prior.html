@@ -21,7 +21,7 @@ distributional name."><meta property="og:image" content="https://aagi-aus.github
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -163,10 +163,27 @@ parameter list and in the vocabulary the caller wrote.</p>
 <p>A fit that states neither <code>prior</code> nor <code>prior_vc_sd</code> runs under the
 package default: <code>half_normal(scale = s)</code> on the residual standard
 deviation and on the standard deviation of every variance component
-the default reaches, on both engines. <code>s</code> is <code>5 * sd(y)</code> on an identity
-link, <code>3</code> on a log link and <code>5</code> on a logit link. On an uncorrelated
-random slope on a numeric covariate <code>x</code> it is <code>s / sd(x)</code>. The default
-has no upper bound. <code><a href="prior_summary.html">prior_summary()</a></code> prints the scale a fit ran under.
+the default reaches, on every engine. <code>s</code> is <code>5 * sd(y)</code> on an identity
+link, <code>3</code> on a log link and <code>5</code> on a logit, probit, cloglog or cauchit
+link. On any other link <code>g</code> (inverse, sqrt, softplus, squareplus, and the
+identity of a count or positive family) it is <code>5 * sd(y) * |g'(mean(y))|</code>,
+the response's scale carried onto the link at its mean, so it does not
+move with the unit of <code>y</code> (since 0.21.3). The residual standard
+deviation of a Gaussian model is in the units of <code>y</code> on every link, so
+it takes <code>5 * sd(y)</code> on every link (since 0.21.3). A lognormal model
+takes <code>5 * sd(log(y))</code>, since its standard deviations act on <code>log(y)</code>
+(since 0.21.3). On a random slope on a numeric covariate <code>x</code>,
+<code>(x || g)</code> or <code>(x | g)</code>, it is <code>s / sd(x)</code>. On a spline
+<code>spl(x)</code> it is <code>s / c(x)</code>, where <code>c(x)</code> is the typical standard deviation
+of a unit second-order random walk around its straight line at the
+distinct values of <code>x</code> (Sørbye and Rue, 2014,
+<a href="https://doi.org/10.1016/j.spasta.2013.06.004" class="external-link">doi:10.1016/j.spasta.2013.06.004</a>
+), so the prior means the same in any
+units of <code>x</code>. A <code>smooth("x")</code> prior you state is used as written, on the
+standard deviation in the units of <code>x</code> you fit, so a scale that suits <code>x</code> in
+metres can flatten the curve with <code>x</code> in kilometres. The
+default has no upper bound. <code><a href="prior_summary.html">prior_summary()</a></code> prints the scale a fit ran
+under.
 A Gaussian identity-link fit on INLA runs on the response divided by
 <code>sd(y)</code>, where the same prior is <code>half_normal(scale = 5)</code>. The printed
 formula and <code><a href="prior_summary.html">prior_summary()</a></code> show it on both scales.</p>

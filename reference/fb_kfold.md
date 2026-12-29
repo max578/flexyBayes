@@ -97,6 +97,7 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   folds <- rep(rep(1:4, 6), each = 5)
   fb_kfold(fit, folds, group = "plot", seed = 1L)
 }
-#> Error in inla.require("sn", stop.on.error = TRUE): Package 'sn' is required to proceed, but is not installed. Please install.
+#> Exact 4-fold cross-validation (inla), 24 groups of `plot` scored jointly
+#>   elpd = -166.61 (SE 4.18)
 # }
 ```

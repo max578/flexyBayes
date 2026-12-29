@@ -115,10 +115,25 @@ list and in the vocabulary the caller wrote.
 A fit that states neither `prior` nor `prior_vc_sd` runs under the
 package default: `half_normal(scale = s)` on the residual standard
 deviation and on the standard deviation of every variance component the
-default reaches, on both engines. `s` is `5 * sd(y)` on an identity
-link, `3` on a log link and `5` on a logit link. On an uncorrelated
-random slope on a numeric covariate `x` it is `s / sd(x)`. The default
-has no upper bound.
+default reaches, on every engine. `s` is `5 * sd(y)` on an identity
+link, `3` on a log link and `5` on a logit, probit, cloglog or cauchit
+link. On any other link `g` (inverse, sqrt, softplus, squareplus, and
+the identity of a count or positive family) it is
+`5 * sd(y) * |g'(mean(y))|`, the response's scale carried onto the link
+at its mean, so it does not move with the unit of `y` (since 0.21.3).
+The residual standard deviation of a Gaussian model is in the units of
+`y` on every link, so it takes `5 * sd(y)` on every link (since 0.21.3).
+A lognormal model takes `5 * sd(log(y))`, since its standard deviations
+act on `log(y)` (since 0.21.3). On a random slope on a numeric covariate
+`x`, `(x || g)` or `(x | g)`, it is `s / sd(x)`. On a spline `spl(x)` it
+is `s / c(x)`, where `c(x)` is the typical standard deviation of a unit
+second-order random walk around its straight line at the distinct values
+of `x` (Sørbye and Rue, 2014,
+[doi:10.1016/j.spasta.2013.06.004](https://doi.org/10.1016/j.spasta.2013.06.004)
+), so the prior means the same in any units of `x`. A `smooth("x")`
+prior you state is used as written, on the standard deviation in the
+units of `x` you fit, so a scale that suits `x` in metres can flatten
+the curve with `x` in kilometres. The default has no upper bound.
 [`prior_summary()`](https://aagi-aus.github.io/flexyBayes/reference/prior_summary.md)
 prints the scale a fit ran under. A Gaussian identity-link fit on INLA
 runs on the response divided by `sd(y)`, where the same prior is

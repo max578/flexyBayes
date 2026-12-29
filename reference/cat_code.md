@@ -59,7 +59,7 @@ if (requireNamespace("brms", quietly = TRUE)) {
                      return_code = TRUE)
   cat(code)
 }
-#> // generated with brms 2.23.0
+#> // generated with brms 2.24.1
 #> functions {
 #> }
 #> data {

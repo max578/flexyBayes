@@ -15,7 +15,7 @@ for average predictions and slopes."><meta property="og:image" content="https://
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -94,7 +94,12 @@ for average predictions and slopes.</p>
 with a warning, when <code>classify</code> is supplied. On a model with an
 <code><a href="https://rdrr.io/r/stats/offset.html" class="external-link">offset()</a></code> the prediction includes the offset evaluated on <code>newdata</code>,
 so <code>newdata</code> needs every column the offset reads. An absent one
-refuses with <code>newdata_offset_missing</code> instead of being taken as zero.</p></dd>
+refuses with <code>newdata_offset_missing</code> instead of being taken as zero.
+A row with a missing covariate keeps its place, and its prediction is
+<code>NA</code>, unless the offset reads that covariate, which is refused.
+A call such as <code>scale(x)</code> keeps the mean and standard deviation of the
+fit's rows. <code>I(x - mean(x))</code> does not: it takes the mean of <code>newdata</code>, as
+it does in <code><a href="https://rdrr.io/r/stats/lm.html" class="external-link">stats::lm()</a></code>.</p></dd>
 
 
 <dt id="arg-type">type<a class="anchor" aria-label="anchor" href="#arg-type"></a></dt>
@@ -180,7 +185,10 @@ estimate is <code>NA</code>), with the joint predictive draws, draws by sets, in
     </div>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
-    <p>With <code>gen</code> random, <code>classify = "gen"</code> returns each genotype's fixed part
+    <p>On a fit with <code>spl(x)</code> these predictions would leave the curve out, so every
+form of <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code> is refused (<code>spline_prediction_not_supported</code>).
+<code><a href="https://rdrr.io/r/stats/fitted.values.html" class="external-link">fitted()</a></code> includes the curve at the rows of the fit.</p>
+<p>With <code>gen</code> random, <code>classify = "gen"</code> returns each genotype's fixed part
 plus its random effect, and on a multi-environment fit with <code>gen:env</code>
 random it also adds that genotype's <code>gen:env</code> effects averaged over
 environments. This matches ASReml's default <code><a href="https://rdrr.io/r/stats/predict.html" class="external-link">predict()</a></code>: equal-weight

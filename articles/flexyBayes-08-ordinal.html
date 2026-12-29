@@ -19,7 +19,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -262,16 +262,22 @@ data were simulated from the cumulative model.</p>
 </h2>
 <p>INLA fits both families with the random structures it fits for a
 binomial response, the field among them. brms fits both families without
-the field.</p>
+the field, and needs at least three categories.</p>
 <p>The thresholds carry a prior on each engine. On INLA the cumulative
 family’s thresholds are hyperparameters of the likelihood, with a
 uniform Dirichlet prior on the category probabilities at
 <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>η</mi><mo>=</mo><mn>0</mn></mrow><annotation encoding="application/x-tex">\eta = 0</annotation></semantics></math>.
 The continuation-ratio family’s thresholds are fixed effects with INLA’s
 fixed-effect prior. On brms the cumulative thresholds carry the same
-Dirichlet prior, and the continuation-ratio thresholds the prior of
-class <code>Intercept</code>. The printed fit names the threshold
-prior.</p>
+Dirichlet prior, with each covariate at its mean, and the
+continuation-ratio thresholds the prior of class <code>Intercept</code>.
+The printed fit names the threshold prior. On INLA, centre a covariate
+whose mean is far from zero. A cumulative model with
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mi>K</mi><annotation encoding="application/x-tex">K</annotation></semantics></math>
+categories is refused there when the mean is more than
+<math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>4</mn><mi>/</mi><mo stretchy="false" form="prefix">(</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false" form="postfix">)</mo></mrow><annotation encoding="application/x-tex">4 / (K - 1)</annotation></semantics></math>
+times the standard deviation, which is twice for three categories. Two
+categories have the limit of three.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit_cum</span></span>
 <span><span class="co">#&gt; Bayesian mixed model  [flexyBayes / inla]</span></span>

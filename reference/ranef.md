@@ -55,6 +55,7 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   re <- ranef(fit)
   str(re, max.level = 1)
 }
+#> Warning: flexyBayes: a variance component in this fit is weakly identified: sd_g (95% interval 0.00671 to 0.809, 15% of its prior's probability, 5.18 times its median). Its 95% interval spans 40% or more of its prior's probability, or is 4.24 or more times its posterior median, so the data say little about the reported value. Common causes are a grouping factor with few levels and a random term that splits the rows as a fixed term already does. Report the component as weakly identified, not as an estimate, state a prior you can defend with fb_prior(), or remove the term the data cannot separate. summary(fit)$varcomp marks the row `weakly identified`. Silence via options(flexyBayes.silence_weak_identification_warning = TRUE).
 #> List of 1
 #>  $ g:'data.frame':   6 obs. of  6 variables:
 # }

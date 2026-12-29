@@ -42,7 +42,12 @@ print(x, digits = 4L, ...)
   [`offset()`](https://rdrr.io/r/stats/offset.html) the prediction
   includes the offset evaluated on `newdata`, so `newdata` needs every
   column the offset reads. An absent one refuses with
-  `newdata_offset_missing` instead of being taken as zero.
+  `newdata_offset_missing` instead of being taken as zero. A row with a
+  missing covariate keeps its place, and its prediction is `NA`, unless
+  the offset reads that covariate, which is refused. A call such as
+  `scale(x)` keeps the mean and standard deviation of the fit's rows.
+  `I(x - mean(x))` does not: it takes the mean of `newdata`, as it does
+  in [`stats::lm()`](https://rdrr.io/r/stats/lm.html).
 
 - type:
 
@@ -129,6 +134,12 @@ estimate is `NA`), with the joint predictive draws, draws by sets, in
 `fit` / `se.fit` when `se.fit = TRUE`.
 
 ## Details
+
+On a fit with `spl(x)` these predictions would leave the curve out, so
+every form of [`predict()`](https://rdrr.io/r/stats/predict.html) is
+refused (`spline_prediction_not_supported`).
+[`fitted()`](https://rdrr.io/r/stats/fitted.values.html) includes the
+curve at the rows of the fit.
 
 With `gen` random, `classify = "gen"` returns each genotype's fixed part
 plus its random effect, and on a multi-environment fit with `gen:env`

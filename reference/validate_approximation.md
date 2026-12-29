@@ -66,6 +66,7 @@ if (requireNamespace("INLA", quietly = TRUE)) {
     message(conditionMessage(e)) # "carries no recognised approximation"
   })
 }
+#> Warning: flexyBayes: a variance component in this fit is weakly identified: sd_g (95% interval 0.00671 to 0.809, 15% of its prior's probability, 5.18 times its median). Its 95% interval spans 40% or more of its prior's probability, or is 4.24 or more times its posterior median, so the data say little about the reported value. Common causes are a grouping factor with few levels and a random term that splits the rows as a fixed term already does. Report the component as weakly identified, not as an estimate, state a prior you can defend with fb_prior(), or remove the term the data cannot separate. summary(fit)$varcomp marks the row `weakly identified`. Silence via options(flexyBayes.silence_weak_identification_warning = TRUE).
 #> validate_approximation(): this fit carries no recognised approximation to validate (exactness = 'exact'). validate_approximation() applies only to approximate fits (those routed through a registered approximation scheme such as low_rank_smooth); an exact fit has no bias bound to report.
 # }
 

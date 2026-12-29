@@ -189,15 +189,20 @@ simulated from the cumulative model.
 
 INLA fits both families with the random structures it fits for a
 binomial response, the field among them. brms fits both families without
-the field.
+the field, and needs at least three categories.
 
 The thresholds carry a prior on each engine. On INLA the cumulative
 family’s thresholds are hyperparameters of the likelihood, with a
 uniform Dirichlet prior on the category probabilities at $`\eta = 0`$.
 The continuation-ratio family’s thresholds are fixed effects with INLA’s
 fixed-effect prior. On brms the cumulative thresholds carry the same
-Dirichlet prior, and the continuation-ratio thresholds the prior of
-class `Intercept`. The printed fit names the threshold prior.
+Dirichlet prior, with each covariate at its mean, and the
+continuation-ratio thresholds the prior of class `Intercept`. The
+printed fit names the threshold prior. On INLA, centre a covariate whose
+mean is far from zero. A cumulative model with $`K`$ categories is
+refused there when the mean is more than $`4 / (K - 1)`$ times the
+standard deviation, which is twice for three categories. Two categories
+have the limit of three.
 
 ``` r
 

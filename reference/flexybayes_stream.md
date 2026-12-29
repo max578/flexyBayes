@@ -49,7 +49,9 @@ flexybayes_stream(
   [`data.table::fread()`](https://rdrr.io/pkg/data.table/man/fread.html),
   an in-memory `data.frame` / `data.table` (chunked internally, mainly
   for testing), or a function of one argument `i` returning the `i`-th
-  chunk as a `data.frame` and `NULL` once the chunks are exhausted.
+  chunk as a `data.frame` and `NULL` once the chunks are exhausted. A
+  delimited file with a line break inside a quoted field is refused:
+  write it as `.fst`.
 
 - family:
 
@@ -89,7 +91,9 @@ flexybayes_stream(
   [`flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes.md)
   applies, `half_normal(scale = 3)` for Poisson and
   `half_normal(scale = 5)` for binomial, on the link scale. The fixed
-  effects keep INLA's default priors.
+  effects keep INLA's default priors, but for the contrasts of a level
+  with no events (see `prior_fixed_sd` in
+  [`flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes.md)).
   [`prior_summary()`](https://aagi-aus.github.io/flexyBayes/reference/prior_summary.md)
   lists the prior on every parameter of the fit.
 
@@ -106,7 +110,9 @@ flexybayes_stream(
 
 - ...:
 
-  Further arguments passed to the aggregated emit.
+  `prior_fixed_sd` and `prior_vc_sd`, read as
+  [`flexybayes()`](https://aagi-aus.github.io/flexyBayes/reference/flexybayes.md)
+  reads them, and further arguments passed to the aggregated emit.
 
 ## Value
 

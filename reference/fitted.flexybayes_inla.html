@@ -13,7 +13,7 @@ NULL for an INLA fit because the object does not populate a $glm slot."><meta pr
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.2</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -78,6 +78,14 @@ observed rows, taken from <code>summary.fitted.values</code>. Without this metho
     <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
     <p>A numeric vector of posterior-mean fitted values, one per
 observation.</p>
+    </div>
+    <div class="section level2">
+    <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
+    <p>A row with a missing response gets the fitted mean of the response, like
+every other row. On a fit saved by version 0.21.2 or earlier with a link
+other than the identity, INLA left those rows on the scale of the linear
+predictor, so they are <code>NA</code> until the model is refitted. A warning says so
+once per session.</p>
     </div>
 
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
