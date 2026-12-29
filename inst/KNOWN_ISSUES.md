@@ -807,6 +807,20 @@ has priority.
     lost more than half of its cubic term with a warning and no refusal. The
     covariate of a random slope is not checked.
     *What is open*: centring inside the package, with the intercept mapped back.
+39. **Some brms models do not compile with RcppEigen 0.5.0.1-1 on Intel and AMD
+    machines.** The fit stops with `brms::brm() failed: invalid connection`,
+    which hides the compiler's own message. It happens where the compiler uses
+    AVX instructions: on Ubuntu 26.04 by default, and elsewhere with
+    `-march=native`. Apple silicon is not affected. The models are those whose
+    Stan program transforms a whole vector. Here a separate residual variance
+    per level, `lognormal` and `hurdle_gamma` failed. The fault is between
+    RcppEigen and StanHeaders, up to 2.39.2
+    (<https://github.com/stan-dev/rstan/issues/1204>).
+    *Workaround*: install the RcppEigen before it, with
+    `remotes::install_version("RcppEigen", "0.3.4.0.2")`, and restart R.
+    INLA compiles nothing, and native Stan does not use RcppEigen.
+    *What is open*: a StanHeaders on CRAN with the fix, which its authors have
+    merged.
 
 ## Closed since the previous revision
 

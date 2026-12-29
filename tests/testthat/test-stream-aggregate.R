@@ -179,16 +179,25 @@ test_that("a delimited source streams with and without a final newline", {
     geno = factor(sample(1:20, n, replace = TRUE))
   )
   with_nl <- withr::local_tempfile(fileext = ".csv")
-  data.table::fwrite(df, with_nl)
+  # The line end is stated: fwrite() ends lines with CR LF on Windows.
+  data.table::fwrite(df, with_nl, eol = "\n")
   bytes <- readBin(with_nl, "raw", file.size(with_nl))
   expect_identical(bytes[[length(bytes)]], as.raw(10L))
   no_nl <- withr::local_tempfile(fileext = ".csv")
   writeBin(bytes[-length(bytes)], no_nl)
+  crlf <- withr::local_tempfile(fileext = ".csv")
+  data.table::fwrite(df, crlf, eol = "\r\n")
+  bytes <- readBin(crlf, "raw", file.size(crlf))
+  expect_identical(utils::tail(bytes, 2L), as.raw(c(13L, 10L)))
+  crlf_no_nl <- withr::local_tempfile(fileext = ".csv")
+  writeBin(utils::head(bytes, -2L), crlf_no_nl)
   # write.csv() quotes every name and string.
   quoted <- withr::local_tempfile(fileext = ".csv")
   utils::write.csv(df, quoted, row.names = FALSE)
   expect_identical(.fb_stream_count_lines(with_nl), n + 1L)
   expect_identical(.fb_stream_count_lines(no_nl), n + 1L)
+  expect_identical(.fb_stream_count_lines(crlf), n + 1L)
+  expect_identical(.fb_stream_count_lines(crlf_no_nl), n + 1L)
   expect_identical(.fb_stream_count_lines(quoted), n + 1L)
 
   from_df <- flexybayes_stream(
@@ -202,7 +211,7 @@ test_that("a delimited source streams with and without a final newline", {
   key <- c(from_df$fixed_cols, from_df$random_cols)
   a <- data.table::as.data.table(from_df$sufficient_stats)
   data.table::setorderv(a, key)
-  for (path in c(with_nl, no_nl, quoted)) {
+  for (path in c(with_nl, no_nl, crlf, crlf_no_nl, quoted)) {
     from_csv <- flexybayes_stream(
       y ~ env,
       random = ~geno,

@@ -52,9 +52,13 @@ jobs:
           # to solve on CI. The light Suggests the test suite and the
           # VignetteBuilder need are listed explicitly; backend-specific
           # tests skip via skip_on_ci() / skip_if_not_installed().
+          # RcppEigen 0.5.0.1-1 does not compile some Stan models on a machine
+          # with AVX, which the Ubuntu runner has (stan-dev/rstan#1204). Remove
+          # the pin once CRAN's StanHeaders has the fix.
           extra-packages: >-
             any::rcmdcheck, any::knitr, any::rmarkdown, any::testthat,
-            any::withr
+            any::withr,
+            ${{ runner.os == 'Linux' && 'RcppEigen@0.3.4.0.2' || 'any::RcppEigen' }}
           needs: check
           # INLA is in Additional_repositories; install only on Linux
           # where the precompiled binaries are reliable.
