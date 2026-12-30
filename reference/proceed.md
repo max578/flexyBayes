@@ -66,8 +66,8 @@ if (requireNamespace("brms", quietly = TRUE)) {
 #> 
 #> SAMPLING FOR MODEL 'anon_model' NOW (CHAIN 1).
 #> Chain 1: 
-#> Chain 1: Gradient evaluation took 2.1e-05 seconds
-#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.21 seconds.
+#> Chain 1: Gradient evaluation took 2.3e-05 seconds
+#> Chain 1: 1000 transitions using 10 leapfrog steps per transition would take 0.23 seconds.
 #> Chain 1: Adjust your expectations accordingly!
 #> Chain 1: 
 #> Chain 1: 
@@ -83,9 +83,9 @@ if (requireNamespace("brms", quietly = TRUE)) {
 #> Chain 1: Iteration: 101 / 300 [ 33%]  (Sampling)
 #> Chain 1: Iteration: 300 / 300 [100%]  (Sampling)
 #> Chain 1: 
-#> Chain 1:  Elapsed Time: 0.01 seconds (Warm-up)
-#> Chain 1:                0.016 seconds (Sampling)
-#> Chain 1:                0.026 seconds (Total)
+#> Chain 1:  Elapsed Time: 0.015 seconds (Warm-up)
+#> Chain 1:                0.025 seconds (Sampling)
+#> Chain 1:                0.04 seconds (Total)
 #> Chain 1: 
 #> Warning: Bulk Effective Samples Size (ESS) is too low, indicating posterior means and medians may be unreliable.
 #> Running the chains for more iterations may help. See
@@ -93,6 +93,6 @@ if (requireNamespace("brms", quietly = TRUE)) {
 #> Warning: Tail Effective Samples Size (ESS) is too low, indicating posterior variances and tail quantiles may be unreliable.
 #> Running the chains for more iterations may help. See
 #> https://mc-stan.org/misc/warnings.html#tail-ess
-#> Warning: flexyBayes: the sampler may not have converged: min effective sample size 66. Treat the posterior with caution: increase `warmup` / `n_samples`, raise `control = list(adapt_delta = 0.95)` where the run reported divergent transitions, simplify the model, or supply a more informative prior. Inspect the full diagnostics with summary(). Silence this warning via options(flexyBayes.silence_convergence_warning = TRUE).
+#> Warning: flexyBayes: the sampler may not have converged: min effective sample size 30. Treat the posterior with caution: increase `warmup` / `n_samples`, raise `control = list(adapt_delta = 0.95)` where the run reported divergent transitions, simplify the model, or supply a more informative prior. Inspect the full diagnostics with summary(). Silence this warning via options(flexyBayes.silence_convergence_warning = TRUE).
 #> [1] "flexybayes_brms" "flexybayes"      "list"           
 ```

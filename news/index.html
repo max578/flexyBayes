@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">flexyBayes</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.3</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Released version">0.21.4</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -39,9 +39,14 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
       <img src="../logo.png" class="logo" alt=""><h1>Changelog</h1>
-      <small>Source: <a href="https://github.com/max578/flexyBayes/blob/v0.21.3/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
+      <small>Source: <a href="https://github.com/max578/flexyBayes/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.21.4" id="flexybayes-0214">flexyBayes 0.21.4<a class="anchor" aria-label="anchor" href="#flexybayes-0214"></a></h2>
+<ul><li>
+<code>backend = "stan"</code> works with cmdstanr 1.0.0, released in December 2026. With that version, 0.21.2 and 0.21.3 stopped every native Stan fit with <code>unused argument (compile = FALSE)</code>. Versions 0.20.0 to 0.21.1 fitted a model once and stopped when the same model was fitted again. Models that <code>backend = "auto"</code> sends to native Stan stopped too. cmdstanr 0.9.0 still works. The first fit of a model after the update to 1.0.0 compiles it again. No number changes, and fits on INLA and brms are not affected.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.21.3" id="flexybayes-0213">flexyBayes 0.21.3<a class="anchor" aria-label="anchor" href="#flexybayes-0213"></a></h2>
 <p>This release corrects wrong numbers that 0.21.2 and earlier versions returned, most of them without a message. If you used one of the calls below, run it again. A saved fit gives the right numbers once the package is updated, except where an item asks for a refit.</p>
