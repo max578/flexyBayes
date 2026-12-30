@@ -1,3 +1,13 @@
+# flexyBayes 0.21.4
+
+* `backend = "stan"` works with cmdstanr 1.0.0, released in December 2026. With
+  that version, 0.21.2 and 0.21.3 stopped every native Stan fit with
+  `unused argument (compile = FALSE)`. Versions 0.20.0 to 0.21.1 fitted a model
+  once and stopped when the same model was fitted again. Models that
+  `backend = "auto"` sends to native Stan stopped too. cmdstanr 0.9.0 still
+  works. The first fit of a model after the update to 1.0.0 compiles it
+  again. No number changes, and fits on INLA and brms are not affected.
+
 # flexyBayes 0.21.3
 
 This release corrects wrong numbers that 0.21.2 and earlier versions returned,

@@ -88,7 +88,7 @@ test_that("ADR 0024 (b): backend_decision() carries representation_plan slot (NU
 # ---------------------------------------------------------------- #
 
 test_that("ADR 0024 (c): backend_decision()$rejected_routes lists non-chosen backends with reason codes", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   # backend = "auto" exercises the rejected_routes population path.
   fx <- mk_routing_fit(backend = "auto")
   bd <- backend_decision(fx$fit)

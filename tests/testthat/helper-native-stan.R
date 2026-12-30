@@ -10,3 +10,14 @@ skip_if_no_native_stan <- function() {
     "CmdStan (>= 2.40) is not set in cmdstanr; external toolchain unavailable"
   )
 }
+
+# TRUE when stanc accepts the program in `file`, with its pedantic messages.
+# cmdstanr 1.0.0 moved this check from a method of the model to a function.
+stan_syntax_ok <- function(file, quiet = FALSE) {
+  if ("check_syntax_stan_file" %in% getNamespaceExports("cmdstanr")) {
+    check <- getExportedValue("cmdstanr", "check_syntax_stan_file")
+    return(check(file, pedantic = TRUE, quiet = quiet))
+  }
+  model <- cmdstanr::cmdstan_model(file, compile = FALSE)
+  model$check_syntax(quiet = quiet, pedantic = TRUE)
+}

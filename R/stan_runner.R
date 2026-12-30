@@ -171,20 +171,34 @@
     cache,
     paste0(name, if (.Platform$OS.type == "windows") ".exe" else "")
   )
-  if (file.exists(exe)) {
+  if (!file.exists(exe)) {
+    # Build in a private folder inside the cache, then move the executable in:
+    # two sessions that build the same program at once each write their own
+    # file, the first to finish fills the cache, and the cache never holds a
+    # half-written one. cmdstanr 1.0.0 and later also writes a hidden record
+    # of the build, which moves with the executable.
+    build_dir <- tempfile("build_", tmpdir = cache)
+    dir.create(build_dir)
+    on.exit(unlink(build_dir, recursive = TRUE), add = TRUE)
+    built <- cmdstanr::cmdstan_model(stan_file, dir = build_dir, quiet = TRUE)
+    if (!file.exists(exe)) {
+      records <- setdiff(
+        list.files(build_dir, all.files = TRUE, no.. = TRUE),
+        basename(built$exe_file())
+      )
+      file.rename(file.path(build_dir, records), file.path(cache, records))
+      if (!file.rename(built$exe_file(), exe) && !file.exists(exe)) {
+        stop("Cannot move the Stan executable into ", cache, ".", call. = FALSE)
+      }
+    }
+  }
+  # Before 1.0.0, cmdstanr takes the program and its executable together. From
+  # 1.0.0 it finds the executable in `dir`, and builds it again if the record
+  # beside it is missing or out of date.
+  if ("compile" %in% names(formals(cmdstanr::cmdstan_model))) {
     return(cmdstanr::cmdstan_model(stan_file, exe_file = exe, compile = FALSE))
   }
-  # Build in a private folder inside the cache, then move the executable in
-  # with one rename: two sessions that build the same program at once each
-  # write their own file, and the cache never holds a half-written one.
-  build_dir <- tempfile("build_", tmpdir = cache)
-  dir.create(build_dir)
-  on.exit(unlink(build_dir, recursive = TRUE), add = TRUE)
-  built <- cmdstanr::cmdstan_model(stan_file, dir = build_dir, quiet = TRUE)
-  if (!file.rename(built$exe_file(), exe) && !file.exists(exe)) {
-    stop("Cannot move the Stan executable into ", cache, ".", call. = FALSE)
-  }
-  cmdstanr::cmdstan_model(stan_file, exe_file = exe, compile = FALSE)
+  cmdstanr::cmdstan_model(stan_file, dir = cache, quiet = TRUE)
 }
 
 

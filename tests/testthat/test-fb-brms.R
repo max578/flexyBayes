@@ -272,7 +272,7 @@ test_that("fb_brms() refuses LHS-pipe addition forms cleanly", {
 # ---------------------------------------------------------------- #
 
 test_that("fb(..., backend = 'auto') routes to INLA when LGM-feasible", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   testthat::skip_on_cran()
   testthat::skip_on_ci()
   d <- mk_brms_gaussian_data()

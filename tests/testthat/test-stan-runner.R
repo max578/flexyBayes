@@ -119,6 +119,9 @@ test_that("a new CmdStan version's cache folder removes the older ones", {
   expect_true(file.exists(file.path(new, "fb_new")))
 })
 
+# Windows writes one path with either slash.
+slashes <- function(path) gsub("\\", "/", path, fixed = TRUE)
+
 test_that("a new program is built in a private folder, then moved into the cache", {
   skip_if_not_installed("cmdstanr")
   root <- withr::local_tempdir()
@@ -148,9 +151,9 @@ test_that("a new program is built in a private folder, then moved into the cache
   # Two sessions building one program at once each write their own folder,
   # so neither writes the cached file itself.
   expect_length(build_dirs, 1L)
-  expect_identical(dirname(build_dirs), cache)
+  expect_identical(slashes(dirname(build_dirs)), slashes(cache))
   expect_match(basename(build_dirs), "^build_")
-  expect_identical(dirname(model$exe_file()), cache)
+  expect_identical(slashes(dirname(model$exe_file())), slashes(cache))
   expect_identical(readLines(model$exe_file()), "built")
   expect_false(dir.exists(build_dirs))
   expect_identical(list.files(cache), basename(model$exe_file()))
@@ -158,6 +161,47 @@ test_that("a new program is built in a private folder, then moved into the cache
   # A second compile reuses the cached executable and builds nothing.
   .fb_stan_compile(ri_program)
   expect_length(build_dirs, 1L)
+})
+
+test_that("a cmdstanr without `compile` reuses the executable from the cache", {
+  skip_if_not_installed("cmdstanr")
+  withr::local_options(flexyBayes.stan_cache_dir = withr::local_tempdir())
+  testthat::local_mocked_bindings(.fb_stan_toolchain = function(...) "2.40.0")
+  # cmdstanr 1.0.0: no `compile`, never both files, and a build record beside
+  # the executable, without which it builds again.
+  builds <- character()
+  testthat::local_mocked_bindings(
+    cmdstan_model = function(
+      stan_file = NULL,
+      exe_file = NULL,
+      quiet = TRUE,
+      dir = NULL
+    ) {
+      stopifnot(is.null(stan_file) != is.null(exe_file))
+      name <- sub("\\.stan$", "", basename(stan_file))
+      exe <- file.path(
+        dir,
+        paste0(name, if (.Platform$OS.type == "windows") ".exe" else "")
+      )
+      record <- file.path(dir, paste0(".", name, ".cmdstanr.json"))
+      if (!file.exists(exe) || !file.exists(record)) {
+        builds <<- c(builds, dir)
+        writeLines("built", exe)
+        writeLines("{}", record)
+      }
+      list(exe_file = function() exe)
+    },
+    .package = "cmdstanr"
+  )
+  cache <- .fb_stan_cache_dir("2.40.0")
+
+  first <- .fb_stan_compile(ri_program)
+  second <- .fb_stan_compile(ri_program)
+  expect_length(builds, 1L)
+  expect_match(basename(builds), "^build_")
+  expect_identical(slashes(dirname(first$exe_file())), slashes(cache))
+  expect_identical(second$exe_file(), first$exe_file())
+  expect_length(list.files(cache, all.files = TRUE, no.. = TRUE), 2L)
 })
 
 test_that("a call wrapped by the runner leaves the user's stream unchanged", {

@@ -31,7 +31,7 @@ mk_canon_data <- function() {
 # ---------------------------------------------------------------- #
 
 test_that("canonical_names() on an INLA fit translates Precision-for and attaches sqrt(1/prec)", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   d <- mk_canon_data()
   # aggregate = FALSE: the aggregated fit (ADR 0022) has no per-row
   # `$inla$summary.hyperpar`.
@@ -123,7 +123,7 @@ test_that("as_draws_df() resolves brms and INLA to common names on a Gaussian ra
   # devtools::check() path and runs under devtools::test().
   skip_on_cran()
   testthat::skip_if_not_installed("brms")
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   testthat::skip_if_not_installed("posterior")
   skip_if_not_long_tier()
   d <- mk_canon_data()

@@ -197,18 +197,29 @@ test_that("the stored fits were written by the recipe in data-raw", {
   )
 })
 
+# .ap_data_md5() with the line ends the stored sums were made with. On Windows
+# a file opened as text has others.
+.ap_data_md5_lf <- function(d) {
+  path <- tempfile(fileext = ".csv")
+  on.exit(unlink(path), add = TRUE)
+  con <- file(path, open = "wb")
+  utils::write.csv(format(d, digits = 15L), con, row.names = FALSE)
+  close(con)
+  unname(tools::md5sum(path))
+}
+
 test_that("each shape's data rebuild to the rows ASReml fitted", {
   skip_if_not_installed("agridat")
   for (rec in .ap_reference()$fits) {
     d <- .ap_data(rec$shape)
     expect_identical(nrow(d), rec$n, label = rec$shape)
-    expect_identical(.ap_data_md5(d), rec$data_md5, label = rec$shape)
+    expect_identical(.ap_data_md5_lf(d), rec$data_md5, label = rec$shape)
   }
   # A changed yield is a different data set.
   d <- .ap_data("04_dsum_residual")
   d$yield[[1L]] <- d$yield[[1L]] + 0.01
   expect_false(identical(
-    .ap_data_md5(d),
+    .ap_data_md5_lf(d),
     .ap_reference()$fits[["04_dsum_residual"]]$data_md5
   ))
 })

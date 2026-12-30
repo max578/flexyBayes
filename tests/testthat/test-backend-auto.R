@@ -104,7 +104,7 @@ test_that("backend = 'brms' records the explicit-brms trace", {
 # ---------------------------------------------------------------- #
 
 test_that("backend = 'auto' routes a Gaussian random-intercept model to INLA", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   d <- mk_lgm_data()
   # aggregate = FALSE: scope the test to the per-row INLA dispatch
   # path. A Gaussian model is no longer aggregated under "auto" (its
@@ -181,7 +181,7 @@ test_that("the heterogeneous residual that used to drive this now fits", {
 # INLA genuinely cannot take still falls back by the documented path.
 
 test_that("backend = 'auto' keeps the multi-stratum residual on INLA", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   d <- mk_lgm_data()
   fit <- suppressMessages(flexybayes(
     yield ~ env,

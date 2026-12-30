@@ -519,7 +519,7 @@ test_that("INLA path fits (x || g) instead of deferring", {
   # been hiding, the emit wrote an index column it never created, which
   # is now fixed. Agreement with lme4 REML is checked in
   # test-inla-slope-and-interaction-verified.R.
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   testthat::skip_on_cran()
   withr::local_options(flexyBayes.silence_default_prior_note = TRUE)
   d <- mk_slope_data()

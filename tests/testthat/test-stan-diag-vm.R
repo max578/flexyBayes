@@ -456,8 +456,7 @@ test_that("stanc accepts the diagonal and vm programs on the CmdStan floor", {
   for (ir in irs) {
     file <- withr::local_tempfile(fileext = ".stan")
     writeLines(.fb_emit_stan(ir), file)
-    model <- cmdstanr::cmdstan_model(file, compile = FALSE)
-    expect_true(model$check_syntax(quiet = TRUE, pedantic = TRUE))
+    expect_true(stan_syntax_ok(file, quiet = TRUE))
   }
 })
 

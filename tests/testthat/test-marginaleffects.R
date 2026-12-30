@@ -228,10 +228,11 @@ test_that("marginaleffects refuses a row the fit does not estimate", {
   )
   # Only the second set of rows of these comparisons holds the empty cell.
   b3 <- grid[7L, ]
-  expect_error(marginaleffects::avg_slopes(fit), class = refused)
+  # marginaleffects 1.0.0 puts the refusal inside an error of its own.
+  expect_error(marginaleffects::avg_slopes(fit), "do not estimate")
   expect_error(
     marginaleffects::comparisons(fit, variables = "a", newdata = b3),
-    class = refused
+    "do not estimate"
   )
   # What the data estimate is the cell means' own arithmetic. The first call
   # makes marginaleffects add the empty cell to the rows, and take it out.

@@ -314,7 +314,7 @@ test_that("fb(backend='brms'): Bernoulli RI fits cleanly", {
 
 test_that("fb(backend='auto') does NOT route to Stan", {
   testthat::skip_if_not_installed("brms")
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   testthat::skip_on_cran()
   testthat::skip_on_ci()
 

@@ -74,7 +74,7 @@ mk_agg_data <- function(seed = 1L, N = 500L, J = 15L) {
 # ---------------------------------------------------------------- #
 
 test_that("(h) per-row fit carries exactness = 'exact'", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     y ~ f1 + f2 + (1 | g),
@@ -89,7 +89,7 @@ test_that("(h) per-row fit carries exactness = 'exact'", {
 })
 
 test_that("(h) aggregated fit carries exactness = 'aggregated_exact'", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     count ~ f1 + f2 + (1 | g),
@@ -110,7 +110,7 @@ test_that("(h) aggregated fit carries exactness = 'aggregated_exact'", {
 # ---------------------------------------------------------------- #
 
 test_that("(e) eligible plan routes to aggregated_count path", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     count ~ f1 + f2 + (1 | g),
@@ -129,7 +129,7 @@ test_that("(e) eligible plan routes to aggregated_count path", {
 })
 
 test_that("(e) backend_decision reason carries N, K, ratio", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     count ~ f1 + f2 + (1 | g),
@@ -171,7 +171,7 @@ test_that("(e) backend_decision reason carries N, K, ratio", {
 # ---------------------------------------------------------------- #
 
 test_that("(f) continuous fixed term falls through to per-row", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   dat$x_cont <- rnorm(nrow(dat))
   fit <- suppressMessages(flexybayes(
@@ -189,7 +189,7 @@ test_that("(f) continuous fixed term falls through to per-row", {
 })
 
 test_that("(f) a Bernoulli binomial auto-aggregates exactly", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   dat$y_bin <- as.integer(dat$y > median(dat$y))
   fit <- suppressMessages(flexybayes(
@@ -215,7 +215,7 @@ test_that("(f) a Bernoulli binomial auto-aggregates exactly", {
 # ---------------------------------------------------------------- #
 
 test_that("(j) aggregate = TRUE on out-of-scope IR raises refusal", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   dat$x_cont <- rnorm(nrow(dat))
   err <- tryCatch(
@@ -308,7 +308,7 @@ test_that("(j) aggregate = 'foo' (invalid) raises clear validation error", {
 # / per-cell algebraic identity breaks and the emit refuses.
 
 test_that("(g) at(f):units refuses when f is not a cell key", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   # f3 is NOT in the formula's cell key but referenced in residual.
   dat$f3 <- factor(sample(letters[1:2], nrow(dat), replace = TRUE))
@@ -342,7 +342,7 @@ test_that("(g) at(f):units refuses when f is not a cell key", {
 # ---------------------------------------------------------------- #
 
 test_that("(i) summary() prints compression line on aggregated fit", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     count ~ f1 + f2 + (1 | g),
@@ -360,7 +360,7 @@ test_that("(i) summary() prints compression line on aggregated fit", {
 })
 
 test_that("(i) per-row summary does NOT print compression line", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     y ~ f1 + f2 + (1 | g),
@@ -376,7 +376,7 @@ test_that("(i) per-row summary does NOT print compression line", {
 })
 
 test_that("(i) print() shows Exact. line on per-row and aggregated", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit_row <- suppressMessages(flexybayes(
     y ~ f1 + f2 + (1 | g),
@@ -421,7 +421,7 @@ test_that("(i) print() shows Exact. line on per-row and aggregated", {
 # the residual prior, tested against the aggregation derivation's checks.
 
 test_that("intercept-only aggregated INLA fit summarises (1-coef beta_vcov guard)", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   # Regression guard: diag(sd^2) on a length-one vector (intercept-only)
   # was read as diag(n) and returned a 0 x 0 matrix, crashing
   # .agg_inla_summarise() with a dimnames-extent mismatch.
@@ -450,7 +450,7 @@ test_that("intercept-only aggregated INLA fit summarises (1-coef beta_vcov guard
 # ---------------------------------------------------------------- #
 
 test_that("aggregation_meta carries N, K, compression, residual kind", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     count ~ f1 + f2 + (1 | g),
@@ -476,7 +476,7 @@ test_that("aggregation_meta carries N, K, compression, residual kind", {
 # ---------------------------------------------------------------- #
 
 test_that("flexybayes_aggregated inherits from flexybayes", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     count ~ f1 + f2 + (1 | g),
@@ -515,7 +515,7 @@ test_that("flexybayes_aggregated inherits from flexybayes", {
 # class vector this test pinned.
 
 test_that("aggregation_meta carries prior_parametrization, surfaced by canonical_names", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   # The legacy scalar bridge -> per-row-equivalent (the matched-prior
   # guarantee). `prior_vc_sd = 1` is what selects that route, and it is
@@ -604,7 +604,7 @@ test_that("aggregation_meta carries prior_parametrization, surfaced by canonical
 # above.
 
 test_that("$glm shim carries per-row reconstructed fitted values", {
-  testthat::skip_if_not_installed("INLA")
+  skip_if_not_installed("INLA")
   dat <- mk_agg_data()
   fit <- suppressMessages(flexybayes(
     count ~ f1 + f2 + (1 | g),
