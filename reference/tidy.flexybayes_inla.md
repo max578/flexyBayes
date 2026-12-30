@@ -90,13 +90,13 @@ fit <- flexybayes(yield ~ env, random = ~block, data = dat,
 #> Warning: flexyBayes: a variance component in this fit is weakly identified: sd_block (95% interval 0.00892 to 0.969, 17% of its prior's probability, 5.65 times its median). Its 95% interval spans 40% or more of its prior's probability, or is 4.24 or more times its posterior median, so the data say little about the reported value. Common causes are a grouping factor with few levels and a random term that splits the rows as a fixed term already does. Report the component as weakly identified, not as an estimate, state a prior you can defend with fb_prior(), or remove the term the data cannot separate. summary(fit)$varcomp marks the row `weakly identified`. Silence via options(flexyBayes.silence_weak_identification_warning = TRUE).
 tidy(fit)
 #>          term   estimate std.error   conf.low conf.high
-#> 1 (Intercept)  0.1321840 0.3411790 -0.5405037 0.8048684
-#> 2        env2  0.1166473 0.4292249 -0.7301167 0.9634123
-#> 3        env3 -0.2658260 0.4292249 -1.1125863 0.5809427
-#> 4        env4 -0.0114524 0.4292249 -0.8582152 0.8353138
+#> 1 (Intercept)  0.1321840 0.3411838 -0.5405108 0.8048754
+#> 2        env2  0.1166473 0.4292248 -0.7301162 0.9634118
+#> 3        env3 -0.2658260 0.4292248 -1.1125858 0.5809422
+#> 4        env4 -0.0114524 0.4292248 -0.8582147 0.8353133
 tidy(fit, effects = "random")
 #>       term  estimate std.error    conf.low conf.high
-#> 1    sigma 0.9526344 0.1178544 0.758025698 1.2023569
-#> 2 sd_block 0.2500742 0.3015876 0.008923438 0.9691406
+#> 1    sigma 0.9526345 0.1178511 0.758025457 1.2023091
+#> 2 sd_block 0.2501097 0.3015866 0.008923429 0.9691427
 # }
 ```

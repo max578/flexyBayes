@@ -98,6 +98,6 @@ if (requireNamespace("INLA", quietly = TRUE)) {
   fb_kfold(fit, folds, group = "plot", seed = 1L)
 }
 #> Exact 4-fold cross-validation (inla), 24 groups of `plot` scored jointly
-#>   elpd = -166.61 (SE 4.18)
+#>   elpd = -166.63 (SE 4.18)
 # }
 ```
